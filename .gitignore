@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Builds (backend tsc output, frontend vite bundle)
+dist/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Test tooling
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

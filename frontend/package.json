@@ -1,0 +1,29 @@
+{
+  "name": "memo-nest-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.5.0",
+    "@trpc/client": "^11.18.0",
+    "keycloak-js": "^26.2.4",
+    "vue": "^3.5.41"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.5.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@trpc/server": "^11.18.0",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3",
+    "vite": "^8.2.2",
+    "vue-tsc": "^3.3.11",
+    "zod": "^4.4.3"
+  }
+}

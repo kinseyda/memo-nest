@@ -1,0 +1,14 @@
+{
+  "name": "memo-nest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "test:e2e": "npm run test:e2e --prefix e2e"
+  }
+}
