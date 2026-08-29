@@ -1,4 +1,5 @@
 import Keycloak from "keycloak-js";
+import { Capacitor } from "@capacitor/core";
 
 const keycloakUrl = import.meta.env.VITE_KEYCLOAK_URL ?? "http://localhost:8180";
 const keycloakRealm = import.meta.env.VITE_KEYCLOAK_REALM ?? "memo-nest";
@@ -11,6 +12,12 @@ export const keycloak = new Keycloak({
   clientId: keycloakClientId,
 });
 
+const platform = Capacitor.getPlatform();
+const isNative = platform === "android" || platform === "ios";
+const nativeRedirectUri =
+  platform === "ios" ? "capacitor://localhost/" : "https://localhost/";
+const nativeOptions = isNative ? { redirectUri: nativeRedirectUri } : {};
+
 let refreshTokenTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function initAuth(): Promise<boolean> {
@@ -18,13 +25,15 @@ export async function initAuth(): Promise<boolean> {
     onLoad: "login-required",
     checkLoginIframe: false,
     pkceMethod: "S256",
+    adapter: "default",
+    ...nativeOptions,
   });
 
   if (authenticated && !refreshTokenTimer) {
     refreshTokenTimer = setInterval(() => {
       keycloak
         .updateToken(70)
-        .catch(() => void keycloak.login());
+        .catch(() => void keycloak.login(nativeOptions));
     }, 60_000);
   }
 

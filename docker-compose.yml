@@ -3,28 +3,37 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      target: build
+    command: npm run dev --workspace backend
     ports:
       - "3000:3000"
     environment:
       PORT: 3000
       DATA_DIR: /data
-      KEYCLOAK_ISSUER: http://localhost:8180/realms/memo-nest
+      KEYCLOAK_ISSUER: http://localhost:8180/realms/memo-nest,http://10.0.2.2:8180/realms/memo-nest
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/memo-nest/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: memo-nest-frontend
     volumes:
-      - backend-data:/data
+      - ./backend/src:/app/backend/src
+      - ./shared:/app/shared
+      - ./data:/data
     restart: unless-stopped
 
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      target: build
       args:
         VITE_KEYCLOAK_URL: http://localhost:8180
         VITE_KEYCLOAK_REALM: memo-nest
         VITE_KEYCLOAK_CLIENT_ID: memo-nest-frontend
+    command: npm run dev --workspace frontend -- --host 0.0.0.0
     ports:
-      - "8080:80"
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app/frontend
+      - ./shared:/app/shared
     depends_on:
       - backend
     restart: unless-stopped
@@ -64,5 +73,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  backend-data:
   keycloak-db-data:

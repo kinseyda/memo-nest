@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { router, publicProcedure, protectedProcedure } from "./trpc.js";
 
 export const appRouter = router({
@@ -24,6 +26,22 @@ export const appRouter = router({
       claims: user,
     };
   }),
+
+  storeJson: protectedProcedure
+    .input(
+      z.object({
+        fileName: z.string().min(1),
+        data: z.any(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const dataDir = process.env.DATA_DIR ?? "data";
+      const userDir = join(dataDir, ctx.user.sub);
+      await mkdir(userDir, { recursive: true });
+      const filePath = join(userDir, `${input.fileName}.json`);
+      await writeFile(filePath, JSON.stringify(input.data, null, 2));
+      return { path: filePath };
+    }),
 });
 
 export type AppRouter = typeof appRouter;

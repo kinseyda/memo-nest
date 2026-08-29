@@ -57,6 +57,25 @@ async function tryAgain() {
   await keycloak.login();
 }
 
+const storeStatus = ref<"idle" | "loading" | "success" | "error">("idle");
+const storeMessage = ref<string | null>(null);
+
+async function storeJson() {
+  storeStatus.value = "loading";
+  storeMessage.value = null;
+  try {
+    await trpc.storeJson.mutate({
+      fileName: "timestamp",
+      data: { time: Date.now() },
+    });
+    storeStatus.value = "success";
+    storeMessage.value = "Saved!";
+  } catch (error) {
+    storeStatus.value = "error";
+    storeMessage.value = error instanceof Error ? error.message : String(error);
+  }
+}
+
 function signOut() {
   void keycloak.logout({ redirectUri: window.location.origin });
 }
@@ -132,12 +151,30 @@ function signOut() {
         Could not load auth data from the API: {{ meError }}
       </p>
 
-      <button
-        class="absolute right-6 bottom-6 rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
-        @click="signOut"
-      >
-        Sign out
-      </button>
+      <div class="absolute right-6 bottom-6 flex items-center gap-3">
+        <p
+          v-if="storeMessage"
+          :class="[
+            'text-sm',
+            storeStatus === 'success' ? 'text-emerald-400' : 'text-red-400',
+          ]"
+        >
+          {{ storeMessage }}
+        </p>
+        <button
+          class="rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-400 disabled:opacity-50"
+          :disabled="storeStatus === 'loading'"
+          @click="storeJson"
+        >
+          {{ storeStatus === "loading" ? "Saving…" : "Store timestamp" }}
+        </button>
+        <button
+          class="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+          @click="signOut"
+        >
+          Sign out
+        </button>
+      </div>
     </div>
   </main>
 </template>
