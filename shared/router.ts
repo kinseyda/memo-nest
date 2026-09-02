@@ -1,7 +1,24 @@
 import { z } from "zod";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { router, publicProcedure, protectedProcedure } from "./trpc.js";
+import {
+  router,
+  publicProcedure,
+  protectedProcedure,
+  AuthenticatedUser,
+} from "./trpc.js";
+
+export interface MePayload {
+  id: string;
+  username: string | null;
+  email: string | null;
+  fullName: string | null;
+  realmRoles: string[];
+  issuer: string | null;
+  sessionExpiresAt: string | null;
+  claims: AuthenticatedUser;
+}
+
 
 export const appRouter = router({
   greeting: publicProcedure
@@ -10,7 +27,7 @@ export const appRouter = router({
       return { message: `Hello ${input?.name ?? "world"}` };
     }),
 
-  me: protectedProcedure.query(({ ctx }) => {
+  me: protectedProcedure.query(({ ctx }): MePayload => {
     const user = ctx.user;
     return {
       id: user.sub,
