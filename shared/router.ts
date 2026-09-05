@@ -1,12 +1,164 @@
 import { z } from "zod";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { TRPCError } from "@trpc/server";
 import {
   router,
   publicProcedure,
   protectedProcedure,
   AuthenticatedUser,
 } from "./trpc.js";
+import {
+  FieldType,
+  type DayRecord,
+  type JournalConfiguration,
+} from "./types.js";
+
+const fieldValueSchema = z.object({
+  id: z.string(),
+  fieldId: z.string(),
+  value: z.string(),
+});
+
+const formEntrySchema = z.object({
+  id: z.string(),
+  formId: z.string(),
+  fieldValues: z.array(fieldValueSchema),
+});
+
+const dayRecordSchema = z.object({
+  id: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+  dailyFormEntry: formEntrySchema,
+  quickFormEntries: z.array(formEntrySchema),
+});
+
+const storeDayRecordInputSchema = z.object({
+  journalId: z.string(),
+  dayRecord: dayRecordSchema,
+});
+
+const getDayRecordInputSchema = z.object({
+  journalId: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+});
+
+const journalExistsInputSchema = z.object({
+  journalId: z.string(),
+});
+
+const journalExistsByNameInputSchema = z.object({
+  name: z.string().min(1, "name must not be empty"),
+});
+
+const fieldTypeSchema = z.nativeEnum(FieldType);
+
+const formFieldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  label: z.string(),
+  type: fieldTypeSchema,
+});
+
+const fieldGroupSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  fields: z.array(formFieldSchema),
+});
+
+const formConfigurationSchema = z.object({
+  id: z.string(),
+  groups: z.array(fieldGroupSchema),
+});
+
+const journalConfigSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1, "name must not be empty"),
+  dailyFormConfiguration: formConfigurationSchema,
+  quickFormConfiguration: formConfigurationSchema,
+});
+
+const storeJournalConfigInputSchema = z.object({
+  journalId: z.string(),
+  config: journalConfigSchema,
+});
+
+function isEnoent(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    "code" in err &&
+    (err as NodeJS.ErrnoException).code === "ENOENT"
+  );
+}
+
+// Docker Desktop bind mounts on Windows intermittently fail a directory
+// listing with EINVAL/EIO; retrying a few times usually clears it.
+async function withFsRetry<T>(operation: () => Promise<T>): Promise<T> {
+  const transientCodes = ["EINVAL", "EIO", "EAGAIN", "EBUSY"];
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      const code =
+        error instanceof Error && "code" in error
+          ? (error as NodeJS.ErrnoException).code
+          : undefined;
+      if (!code || !transientCodes.includes(code)) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
+function dataDir(): string {
+  return process.env.DATA_DIR ?? "data";
+}
+
+function userDirFor(userId: string): string {
+  return join(dataDir(), userId);
+}
+
+async function journalDirExists(userId: string, journalId: string): Promise<boolean> {
+  try {
+    await stat(join(userDirFor(userId), journalId));
+    return true;
+  } catch (err) {
+    if (isEnoent(err)) return false;
+    throw err;
+  }
+}
+
+async function userHasJournalNamed(
+  userId: string,
+  name: string,
+  excludeJournalId?: string,
+): Promise<boolean> {
+  let entries;
+  try {
+    entries = await withFsRetry(() =>
+      readdir(userDirFor(userId), { withFileTypes: true }),
+    );
+  } catch (err) {
+    if (isEnoent(err)) return false;
+    throw err;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === excludeJournalId) continue;
+    try {
+      const raw = await readFile(join(userDirFor(userId), entry.name, "config.json"), "utf8");
+      const config = journalConfigSchema.parse(JSON.parse(raw));
+      if (config.name === name) return true;
+    } catch {
+      // A journal without a readable config cannot claim the name.
+      continue;
+    }
+  }
+  return false;
+}
 
 export interface MePayload {
   id: string;
@@ -44,20 +196,140 @@ export const appRouter = router({
     };
   }),
 
-  storeJson: protectedProcedure
-    .input(
-      z.object({
-        fileName: z.string().min(1),
-        data: z.any(),
-      }),
-    )
+  storeJournalConfig: protectedProcedure
+    .input(storeJournalConfigInputSchema)
     .mutation(async ({ ctx, input }) => {
+      if (
+        await userHasJournalNamed(ctx.user.sub, input.config.name, input.journalId)
+      ) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `A journal named "${input.config.name}" already exists`,
+        });
+      }
+      const journalDir = join(userDirFor(ctx.user.sub), input.journalId);
+      await mkdir(journalDir, { recursive: true });
+      const filePath = join(journalDir, "config.json");
+      await writeFile(filePath, JSON.stringify(input.config, null, 2));
+      return { path: filePath };
+    }),
+
+  journalExists: protectedProcedure
+    .input(journalExistsInputSchema)
+    .query(async ({ ctx, input }) => ({
+      exists: await journalDirExists(ctx.user.sub, input.journalId),
+    })),
+
+  journalExistsByName: protectedProcedure
+    .input(journalExistsByNameInputSchema)
+    .query(async ({ ctx, input }) => ({
+      exists: await userHasJournalNamed(ctx.user.sub, input.name),
+    })),
+
+  getJournalConfig: protectedProcedure
+    .input(journalExistsInputSchema)
+    .query(async ({ ctx, input }): Promise<JournalConfiguration> => {
+      const filePath = join(
+        userDirFor(ctx.user.sub),
+        input.journalId,
+        "config.json",
+      );
+      try {
+        const raw = await withFsRetry(() => readFile(filePath, "utf8"));
+        return journalConfigSchema.parse(JSON.parse(raw));
+      } catch (err) {
+        if (isEnoent(err)) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `Journal ${input.journalId} does not exist`,
+          });
+        }
+        throw err;
+      }
+    }),
+
+  listJournals: protectedProcedure
+    .query(async ({ ctx }): Promise<JournalConfiguration[]> => {
+      let entries;
+      try {
+        entries = await withFsRetry(() =>
+          readdir(userDirFor(ctx.user.sub), { withFileTypes: true }),
+        );
+      } catch (err) {
+        if (isEnoent(err)) return [];
+        throw err;
+      }
+      const journals: JournalConfiguration[] = [];
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        try {
+          const raw = await readFile(
+            join(userDirFor(ctx.user.sub), entry.name, "config.json"),
+            "utf8",
+          );
+          journals.push(journalConfigSchema.parse(JSON.parse(raw)));
+        } catch {
+          // A directory without a readable config is not a configured journal.
+          continue;
+        }
+      }
+      return journals.sort((a, b) => a.name.localeCompare(b.name));
+    }),
+
+  deleteJournal: protectedProcedure
+    .input(journalExistsInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const journalDir = join(userDirFor(ctx.user.sub), input.journalId);
+      if (!(await journalDirExists(ctx.user.sub, input.journalId))) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `Journal ${input.journalId} does not exist`,
+        });
+      }
+      await withFsRetry(() => rm(journalDir, { recursive: true, force: true }));
+      return { path: journalDir };
+    }),
+
+  storeDayRecord: protectedProcedure
+    .input(storeDayRecordInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      if (!(await journalDirExists(ctx.user.sub, input.journalId))) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `Journal ${input.journalId} has not been created yet; store journal config first`,
+        });
+      }
+      const filePath = join(
+        userDirFor(ctx.user.sub),
+        input.journalId,
+        `${input.dayRecord.date}.json`,
+      );
+      await writeFile(filePath, JSON.stringify(input.dayRecord, null, 2));
+      return { path: filePath };
+    }),
+
+  getDayRecord: protectedProcedure
+    .input(getDayRecordInputSchema)
+    .query(async ({ ctx, input }): Promise<DayRecord> => {
       const dataDir = process.env.DATA_DIR ?? "data";
       const userDir = join(dataDir, ctx.user.sub);
-      await mkdir(userDir, { recursive: true });
-      const filePath = join(userDir, `${input.fileName}.json`);
-      await writeFile(filePath, JSON.stringify(input.data, null, 2));
-      return { path: filePath };
+      const filePath = join(userDir, `/${input.journalId}/${input.date}.json`);
+      try {
+        const raw = await readFile(filePath, "utf8");
+        return dayRecordSchema.parse(JSON.parse(raw));
+      } catch (err) {
+        const isMissing =
+          err instanceof Error &&
+          "code" in err &&
+          (err as NodeJS.ErrnoException).code === "ENOENT";
+        if (isMissing) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `No day record found for date ${input.date} in journal ${input.journalId}`,
+          });
+        }
+        throw err;
+      }
     }),
 });
 

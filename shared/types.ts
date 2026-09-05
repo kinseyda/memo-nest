@@ -3,11 +3,10 @@ import type { AuthenticatedUser } from "./trpc.js";
 export interface Entity {
   id: string; // UUID
 }
-export interface Journal extends Entity {
-  userId: string;
+export interface JournalConfiguration extends Entity {
+  name: string;
   dailyFormConfiguration: FormConfiguration;
   quickFormConfiguration: FormConfiguration;
-  dayRecords: DayRecord[];
 }
 
 export interface DayRecord extends Entity {

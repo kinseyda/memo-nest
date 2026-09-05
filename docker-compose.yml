@@ -31,8 +31,15 @@ services:
     command: npm run dev --workspace frontend -- --host 0.0.0.0
     ports:
       - "5173:5173"
+    environment:
+      VITE_KEYCLOAK_URL: http://localhost:8180
+      VITE_KEYCLOAK_REALM: memo-nest
+      VITE_KEYCLOAK_CLIENT_ID: memo-nest-frontend
+      # Poll the filesystem so Vite/HMR picks up edits through the bind mount
+      VITE_USE_POLLING: "true"
     volumes:
       - ./frontend:/app/frontend
+      - /app/frontend/node_modules
       - ./shared:/app/shared
     depends_on:
       - backend

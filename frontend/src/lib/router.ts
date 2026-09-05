@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from "vue-router";
-import JournalEntriesView from "../components/views/JournalEntriesView.vue";
+import JournalListView from "../components/views/JournalListView.vue";
+import JournalDetailView from "../components/views/JournalDetailView.vue";
 import ReportsView from "../components/views/ReportsView.vue";
 import FormConfigView from "../components/views/FormConfigView.vue";
 import AccountSettingsView from "../components/views/AccountSettingsView.vue";
@@ -9,7 +10,13 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: "/", redirect: "/entries" },
-    { path: "/entries", name: "entries", component: JournalEntriesView },
+    { path: "/entries", name: "entries", component: JournalListView },
+    {
+      path: "/entries/:journalId",
+      name: "journalEntries",
+      component: JournalDetailView,
+      props: true,
+    },
     { path: "/reports", name: "reports", component: ReportsView },
     { path: "/config", name: "config", component: FormConfigView },
     { path: "/account", name: "account", component: AccountSettingsView },

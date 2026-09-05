@@ -10,4 +10,10 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  server: {
+    watch: {
+      // Docker bind mounts sometimes miss fs events; poll in that case.
+      usePolling: process.env.VITE_USE_POLLING === "true",
+    },
+  },
 });

@@ -5,11 +5,13 @@ import { trpc } from "./lib/trpc";
 import { MePayload } from "../../shared/router";
 import HorizontalLayout from "./components/layouts/HorizontalLayout.vue";
 import VerticalLayout from "./components/layouts/VerticalLayout.vue";
+import { Toaster } from "@/components/ui/sonner";
+import "vue-sonner/style.css";
 
 type AuthState = "initializing" | "authenticated" | "error";
 
 export default defineComponent({
-	components: { HorizontalLayout, VerticalLayout },
+	components: { HorizontalLayout, VerticalLayout, Toaster },
 	data() {
 		return {
 			state: "initializing" as AuthState,
@@ -118,5 +120,7 @@ export default defineComponent({
 				<RouterView />
 			</component>
 		</div>
+
+		<Toaster position="top-center" richColors />
 	</div>
 </template>
