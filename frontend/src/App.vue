@@ -1,7 +1,8 @@
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineComponent, onBeforeUnmount } from "vue";
 import { initAuth, keycloak } from "./lib/auth";
 import { trpc } from "./lib/trpc";
+import { useLayoutStore } from "./stores/layout";
 import { MePayload } from "../../shared/router";
 import HorizontalLayout from "./components/layouts/HorizontalLayout.vue";
 import VerticalLayout from "./components/layouts/VerticalLayout.vue";
@@ -15,31 +16,27 @@ export default defineComponent({
 	data() {
 		return {
 			state: "initializing" as AuthState,
-			layout: "horizontal" as "horizontal" | "vertical",
 			me: null as MePayload | null,
 			meError: null as string | null,
 		};
 	},
 	computed: {
 		currentLayout() {
-			return this.layout === "vertical" ? VerticalLayout : HorizontalLayout;
+			const layoutStore = useLayoutStore();
+			return layoutStore.layout === "vertical" ? VerticalLayout : HorizontalLayout;
 		},
 	},
 	mounted() {
-		this.updateLayout();
-		window.addEventListener("resize", this.updateLayout);
+		const layoutStore = useLayoutStore();
+		layoutStore.update();
+		const onResize = () => layoutStore.update();
+		window.addEventListener("resize", onResize);
+		onBeforeUnmount(() => {
+			window.removeEventListener("resize", onResize);
+		});
 		this.authenticate();
 	},
-	beforeUnmount() {
-		window.removeEventListener("resize", this.updateLayout);
-	},
 	methods: {
-		updateLayout() {
-			// Portrait phone screens get the bottom-docked vertical layout;
-			// landscape and wide screens use the top header/nav layout.
-			this.layout =
-				window.innerHeight > window.innerWidth ? "vertical" : "horizontal";
-		},
 		async authenticate() {
 			try {
 				const authenticated = await initAuth();

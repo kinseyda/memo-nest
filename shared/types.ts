@@ -15,6 +15,11 @@ export interface DayRecord extends Entity {
   quickFormEntries: FormEntry[];
 }
 
+export interface DayRecordPayload {
+  fileName: string;
+  id: string;
+}
+
 export interface FormConfiguration extends Entity {
   groups: FieldGroup[];
 }

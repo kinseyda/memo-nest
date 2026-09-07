@@ -11,8 +11,17 @@ import {
 import {
   FieldType,
   type DayRecord,
+  type DayRecordPayload,
   type JournalConfiguration,
 } from "./types.js";
+
+const dayRecordByIdInputSchema = z.object({
+  dayRecordId: z.string(),
+});
+
+const deleteDayRecordInputSchema = z.object({
+  dayRecordId: z.string(),
+});
 
 const fieldValueSchema = z.object({
   id: z.string(),
@@ -330,6 +339,135 @@ export const appRouter = router({
         }
         throw err;
       }
+    }),
+
+  listDayRecords: protectedProcedure
+    .input(journalExistsInputSchema)
+    .query(async ({ ctx, input }): Promise<DayRecordPayload[]> => {
+      const journalDir = join(userDirFor(ctx.user.sub), input.journalId);
+      let entries;
+      try {
+        entries = await withFsRetry(() =>
+          readdir(journalDir, { withFileTypes: true }),
+        );
+      } catch (err) {
+        if (isEnoent(err)) return [];
+        throw err;
+      }
+      const results: DayRecordPayload[] = [];
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+        const filePath = join(journalDir, entry.name);
+        try {
+          const raw = await readFile(filePath, "utf8");
+          const record = dayRecordSchema.parse(JSON.parse(raw));
+          results.push({ fileName: entry.name, id: record.id });
+        } catch {
+          // Skip files that are not valid day records.
+          continue;
+        }
+      }
+      return results.sort((a, b) => a.fileName.localeCompare(b.fileName));
+    }),
+
+  getDayRecordById: protectedProcedure
+    .input(dayRecordByIdInputSchema)
+    .query(async ({ ctx, input }): Promise<{ record: DayRecord; journal: JournalConfiguration }> => {
+      let entries;
+      try {
+        entries = await withFsRetry(() =>
+          readdir(userDirFor(ctx.user.sub), { withFileTypes: true }),
+        );
+      } catch (err) {
+        if (isEnoent(err)) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `No day record found with id ${input.dayRecordId}`,
+          });
+        }
+        throw err;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const journalDir = join(userDirFor(ctx.user.sub), entry.name);
+        let files;
+        try {
+          files = await withFsRetry(() =>
+            readdir(journalDir, { withFileTypes: true }),
+          );
+        } catch {
+          continue;
+        }
+        for (const file of files) {
+          if (!file.isFile() || !file.name.endsWith(".json")) continue;
+          const filePath = join(journalDir, file.name);
+          try {
+            const raw = await readFile(filePath, "utf8");
+            const record = dayRecordSchema.parse(JSON.parse(raw));
+            if (record.id === input.dayRecordId) {
+              const configPath = join(journalDir, "config.json");
+              const configRaw = await readFile(configPath, "utf8");
+              const journal = journalConfigSchema.parse(JSON.parse(configRaw));
+              return { record, journal };
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: `No day record found with id ${input.dayRecordId}`,
+      });
+    }),
+
+  deleteDayRecord: protectedProcedure
+    .input(deleteDayRecordInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      let entries;
+      try {
+        entries = await withFsRetry(() =>
+          readdir(userDirFor(ctx.user.sub), { withFileTypes: true }),
+        );
+      } catch (err) {
+        if (isEnoent(err)) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `No day record found with id ${input.dayRecordId}`,
+          });
+        }
+        throw err;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const journalDir = join(userDirFor(ctx.user.sub), entry.name);
+        let files;
+        try {
+          files = await withFsRetry(() =>
+            readdir(journalDir, { withFileTypes: true }),
+          );
+        } catch {
+          continue;
+        }
+        for (const file of files) {
+          if (!file.isFile() || !file.name.endsWith(".json")) continue;
+          const filePath = join(journalDir, file.name);
+          try {
+            const raw = await readFile(filePath, "utf8");
+            const record = dayRecordSchema.parse(JSON.parse(raw));
+            if (record.id === input.dayRecordId) {
+              await rm(filePath);
+              return { path: filePath };
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: `No day record found with id ${input.dayRecordId}`,
+      });
     }),
 });
 
