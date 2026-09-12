@@ -3,6 +3,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appRouter } from "../../shared/router.js";
+import { FieldType, type FieldValue } from "../../shared/types.js";
 
 let tempDir: string | undefined;
 
@@ -141,6 +142,111 @@ describe("appRouter via caller", () => {
     await expect(
       caller.getDayRecord({ journalId, date: "2026-09-01" })
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("storeFormEntry creates a day record when none exists", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+    process.env.DATA_DIR = tempDir;
+    const caller = appRouter.createCaller({ user: demoUser });
+
+    await caller.storeJournalConfig({
+      journalId,
+      config: journalConfigFixture("Travel Diary"),
+    });
+
+    const formEntry = {
+      id: "daily-1",
+      formId: "daily-form",
+      fieldValues: [fieldValueFixture("v1", "mood", "great")],
+    };
+    const result = await caller.storeFormEntry({
+      journalId,
+      date: "2026-09-01",
+      formEntry,
+      entryType: "daily",
+    });
+
+    expect(result).toMatchObject({
+      id: expect.any(String),
+      date: "2026-09-01",
+      dailyFormEntry: formEntry,
+      quickFormEntries: [],
+    });
+  });
+
+  it("storeFormEntry overwrites the daily form entry when one exists", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+    process.env.DATA_DIR = tempDir;
+    const caller = appRouter.createCaller({ user: demoUser });
+
+    await caller.storeJournalConfig({
+      journalId,
+      config: journalConfigFixture("Travel Diary"),
+    });
+
+    const original = {
+      id: "daily-1",
+      formId: "daily-form",
+      fieldValues: [fieldValueFixture("v1", "mood", "great")],
+    };
+    await caller.storeFormEntry({
+      journalId,
+      date: "2026-09-01",
+      formEntry: original,
+      entryType: "daily",
+    });
+
+    const replacement = {
+      id: "daily-2",
+      formId: "daily-form",
+      fieldValues: [fieldValueFixture("v3", "mood", "tired")],
+    };
+    const result = await caller.storeFormEntry({
+      journalId,
+      date: "2026-09-01",
+      formEntry: replacement,
+      entryType: "daily",
+    });
+
+    expect(result.dailyFormEntry).toEqual(replacement);
+    expect(result.quickFormEntries).toHaveLength(0);
+  });
+
+  it("storeFormEntry appends to quick form entries", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+    process.env.DATA_DIR = tempDir;
+    const caller = appRouter.createCaller({ user: demoUser });
+
+    await caller.storeJournalConfig({
+      journalId,
+      config: journalConfigFixture("Travel Diary"),
+    });
+
+    const first = {
+      id: "quick-1",
+      formId: "quick-form",
+      fieldValues: [fieldValueFixture("v1", "tired", "false")],
+    };
+    await caller.storeFormEntry({
+      journalId,
+      date: "2026-09-01",
+      formEntry: first,
+      entryType: "quick",
+    });
+
+    const second = {
+      id: "quick-2",
+      formId: "quick-form",
+      fieldValues: [fieldValueFixture("v2", "hungry", "true")],
+    };
+    const result = await caller.storeFormEntry({
+      journalId,
+      date: "2026-09-01",
+      formEntry: second,
+      entryType: "quick",
+    });
+
+    expect(result.quickFormEntries).toEqual([first, second]);
   });
 
   it("reports journalExists false before the journal is created", async () => {
@@ -346,14 +452,29 @@ const dayRecordFixture = (date: string) => ({
     id: "daily-1",
     formId: "daily-form",
     fieldValues: [
-      { id: "v1", fieldId: "mood", value: "great" },
+      fieldValueFixture("v1", "mood", "great"),
     ],
   },
   quickFormEntries: [
     {
       id: "quick-1",
       formId: "quick-form",
-      fieldValues: [{ id: "v2", fieldId: "tired", value: "false" }],
+      fieldValues: [fieldValueFixture("v2", "tired", "false")],
     },
   ],
+});
+
+const fieldValueFixture = (
+  id: string,
+  fieldId: string,
+  value: string
+): FieldValue => ({
+  id,
+  fieldConfig: {
+    id: fieldId,
+    name: `Field ${fieldId}`,
+    label: `Field ${fieldId}`,
+    type: FieldType.Text,
+  },
+  value,
 });

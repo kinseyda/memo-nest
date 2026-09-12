@@ -48,6 +48,9 @@ export default defineComponent({
 		backToJournal() {
 			this.$router.push({ name: "journalEntries" });
 		},
+		formatJson(value: unknown): string {
+			return JSON.stringify(value, null, 2);
+		},
 		async deleteEntry() {
 			if (!this.record) return;
 			this.loading = true;
@@ -94,6 +97,23 @@ export default defineComponent({
 
 			<p class="text-sm text-slate-400">ID: {{ record.id }}</p>
 			<p class="text-sm text-slate-400">Date: {{ record.date }}</p>
+
+			<div class="flex flex-col gap-3">
+				<h3 class="font-semibold text-slate-200">Daily Form</h3>
+				<pre class="overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-300">{{ formatJson(record.dailyFormEntry) }}</pre>
+
+				<h3 class="font-semibold text-slate-200">Quick Forms</h3>
+				<div v-if="record.quickFormEntries.length === 0" class="text-sm text-slate-400">
+					No quick form entries.
+				</div>
+				<div v-else class="flex flex-col gap-3">
+					<pre
+						v-for="entry in record.quickFormEntries"
+						:key="entry.id"
+						class="overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-300"
+					>{{ formatJson(entry) }}</pre>
+				</div>
+			</div>
 		</div>
 	</section>
 </template>

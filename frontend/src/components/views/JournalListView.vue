@@ -3,7 +3,7 @@ import { defineComponent } from "vue";
 import { z } from "zod";
 import { toast } from "vue-sonner";
 import { trpc } from "@/lib/trpc";
-import { defaultJournal } from "../../../../shared/defaults";
+import { createDefaultJournal } from "../../../../shared/defaults";
 import { Button } from "@/components/ui/button";
 import JournalList from "../journals/JournalList.vue";
 import type { JournalConfiguration } from "../../../../shared/types";
@@ -48,7 +48,7 @@ export default defineComponent({
 			try {
 				const journalId = crypto.randomUUID();
 				const config = {
-					...defaultJournal,
+					...createDefaultJournal(),
 					id: journalId,
 					name: parsed.data,
 				};

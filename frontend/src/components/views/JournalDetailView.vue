@@ -3,7 +3,7 @@ import { defineComponent } from "vue";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import JournalEntryList from "../journals/JournalEntryList.vue";
-import type { DayRecord, DayRecordPayload, JournalConfiguration } from "../../../../shared/types";
+import type { DayRecordPayload, JournalConfiguration } from "../../../../shared/types";
 
 export default defineComponent({
 	name: "JournalDetailView",
@@ -49,39 +49,13 @@ export default defineComponent({
 			backToJournals() {
 				this.$router.push({ name: "entries" });
 			},
-			async storePlaceholderEntry() {
-				if (!this.journal) return;
-				this.loading = true;
-				this.error = null;
-				try {
-					const today = new Date();
-					const yyyy = today.getFullYear();
-					const mm = String(today.getMonth() + 1).padStart(2, "0");
-					const dd = String(today.getDate()).padStart(2, "0");
-					const dateStr = `${yyyy}-${mm}-${dd}`;
-					await trpc.storeDayRecord.mutate({
-						journalId: this.journalId,
-						dayRecord: {
-							id: crypto.randomUUID(),
-							date: dateStr,
-							dailyFormEntry: {
-								id: crypto.randomUUID(),
-								formId: this.journal.dailyFormConfiguration.id,
-								fieldValues: [],
-							},
-							quickFormEntries: [],
-						},
-					});
-					this.$emit("entry-stored");
-					await this.loadJournal();
-				} catch (error) {
-					this.error =
-						error instanceof Error ? error.message : String(error);
-				} finally {
-				this.loading = false;
-			}
-		},
-		async deleteEntry(entry: DayRecordPayload) {
+			openForm(entryType: "daily" | "quick") {
+				this.$router.push({
+					name: "journalForm",
+					params: { journalId: this.journalId, entryType },
+				});
+			},
+			async deleteEntry(entry: DayRecordPayload) {
 			if (!this.journal) return;
 			this.loading = true;
 			this.error = null;
@@ -121,10 +95,9 @@ export default defineComponent({
 			@delete="deleteEntry"
 		/>
 
-		<div v-if="journal" class="flex justify-end">
-			<Button variant="outline" @click="storePlaceholderEntry">
-				Add Today's Entry
-			</Button>
+		<div v-if="journal" class="flex justify-end gap-2">
+			<Button variant="outline" @click="openForm('daily')">Daily</Button>
+			<Button variant="outline" @click="openForm('quick')">Quick</Button>
 		</div>
 	</section>
 </template>

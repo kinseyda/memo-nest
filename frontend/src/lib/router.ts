@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import JournalListView from "../components/views/JournalListView.vue";
 import JournalDetailView from "../components/views/JournalDetailView.vue";
 import JournalEntryDetail from "../components/views/JournalEntryDetail.vue";
+import JournalFormView from "../components/views/JournalFormView.vue";
 import ReportsView from "../components/views/ReportsView.vue";
 import FormConfigView from "../components/views/FormConfigView.vue";
 import AccountSettingsView from "../components/views/AccountSettingsView.vue";
@@ -22,6 +23,12 @@ export const router = createRouter({
       path: "/entries/:journalId/:dayRecordId",
       name: "journalEntryDetail",
       component: JournalEntryDetail,
+      props: true,
+    },
+    {
+      path: "/entries/:journalId/form/:entryType",
+      name: "journalForm",
+      component: JournalFormView,
       props: true,
     },
     { path: "/reports", name: "reports", component: ReportsView },

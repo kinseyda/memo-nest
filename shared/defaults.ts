@@ -1,44 +1,88 @@
 import { FieldType, FormConfiguration, JournalConfiguration } from "./types.js";
 
-export const defaultDayformConfiguration: FormConfiguration = {
-  id: "default-dayform-configuration",
-  groups: [
-    {
-      id: "default-dayform-group",
-      name: "Default Dayform Group",
-      fields: [
-        {
-          id: "default-dayform-field-1-id",
-          name: "Default Dayform Field 1 Name",
-          label: "Default Dayform Field 1 Label",
-          type: FieldType.Text,
-        },
-      ],
-    },
-  ],
-};
+export function createDefaultDayformConfiguration(): FormConfiguration {
+  return {
+    id: crypto.randomUUID(),
+    groups: [
+      {
+        id: crypto.randomUUID(),
+        name: "Default Dayform Group",
+        fields: [
+          {
+            id: crypto.randomUUID(),
+            name: "Default Dayform Text Field",
+            label: "Default Dayform Text Field",
+            type: FieldType.Text,
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Default Dayform Number Field",
+            label: "Default Dayform Number Field",
+            type: FieldType.Number,
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Default Dayform Boolean Field",
+            label: "Default Dayform Boolean Field",
+            type: FieldType.Boolean,
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Default Dayform Multiselect Field",
+            label: "Default Dayform Multiselect Field",
+            type: FieldType.Multiselect,
+            options: ["Option 1", "Option 2", "Option 3"],
+          },
+        ],
+      },
+    ],
+  };
+}
 
-export const defaultQuickformConfiguration: FormConfiguration = {
-  id: "default-quickform-configuration",
-  groups: [
-    {
-      id: "default-quickform-group",
-      name: "Default Quickform Group",
-      fields: [
-        {
-          id: "default-quickform-field-1-id",
-          name: "Default Quickform Field 1 Name",
-          label: "Default Quickform Field 1 Label",
-          type: FieldType.Text,
-        },
-      ],
-    },
-  ],
-};
+export function createDefaultQuickformConfiguration(): FormConfiguration {
+  return {
+    id: crypto.randomUUID(),
+    groups: [
+      {
+        id: crypto.randomUUID(),
+        name: "Default Quickform Group",
+        fields: [
+          {
+            id: crypto.randomUUID(),
+            name: "Default Quickform Text Field",
+            label: "Default Quickform Text Field",
+            type: FieldType.Text,
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Default Quickform Number Field",
+            label: "Default Quickform Number Field",
+            type: FieldType.Number,
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Default Quickform Boolean Field",
+            label: "Default Quickform Boolean Field",
+            type: FieldType.Boolean,
+          },
+          {
+            id: crypto.randomUUID(),
+            name: "Default Quickform Multiselect Field",
+            label: "Default Quickform Multiselect Field",
+            type: FieldType.Multiselect,
+            options: ["Option 1", "Option 2", "Option 3"],
+          },
+        ],
+      },
+    ],
+  };
+}
 
-export const defaultJournal: JournalConfiguration = {
-  id: "default-journal-id",
-  name: "Default Journal",
-  dailyFormConfiguration: defaultDayformConfiguration,
-  quickFormConfiguration: defaultQuickformConfiguration,
-};
+export function createDefaultJournal(): JournalConfiguration {
+  return {
+    id: crypto.randomUUID(),
+    name: "Default Journal",
+    dailyFormConfiguration: createDefaultDayformConfiguration(),
+    quickFormConfiguration: createDefaultQuickformConfiguration(),
+  };
+}

@@ -23,9 +23,64 @@ const deleteDayRecordInputSchema = z.object({
   dayRecordId: z.string(),
 });
 
+
+const textFieldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  label: z.string(),
+  type: z.literal(FieldType.Text),
+});
+
+const numberFieldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  label: z.string(),
+  type: z.literal(FieldType.Number),
+});
+
+const booleanFieldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  label: z.string(),
+  type: z.literal(FieldType.Boolean),
+});
+
+const multiselectFieldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  label: z.string(),
+  type: z.literal(FieldType.Multiselect),
+  options: z.array(z.string()),
+});
+
+const formFieldConfigurationSchema = z.discriminatedUnion("type", [
+  textFieldSchema,
+  numberFieldSchema,
+  booleanFieldSchema,
+  multiselectFieldSchema,
+]);
+
+const fieldGroupSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  fields: z.array(formFieldConfigurationSchema),
+});
+
+const formConfigurationSchema = z.object({
+  id: z.string(),
+  groups: z.array(fieldGroupSchema),
+});
+
+const journalConfigSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1, "name must not be empty"),
+  dailyFormConfiguration: formConfigurationSchema,
+  quickFormConfiguration: formConfigurationSchema,
+});
+
 const fieldValueSchema = z.object({
   id: z.string(),
-  fieldId: z.string(),
+  fieldConfig: formFieldConfigurationSchema,
   value: z.string(),
 });
 
@@ -33,6 +88,13 @@ const formEntrySchema = z.object({
   id: z.string(),
   formId: z.string(),
   fieldValues: z.array(fieldValueSchema),
+});
+
+const storeFormEntryInputSchema = z.object({
+  journalId: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+  formEntry: formEntrySchema,
+  entryType: z.enum(["daily", "quick"]),
 });
 
 const dayRecordSchema = z.object({
@@ -60,32 +122,6 @@ const journalExistsByNameInputSchema = z.object({
   name: z.string().min(1, "name must not be empty"),
 });
 
-const fieldTypeSchema = z.nativeEnum(FieldType);
-
-const formFieldSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  type: fieldTypeSchema,
-});
-
-const fieldGroupSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  fields: z.array(formFieldSchema),
-});
-
-const formConfigurationSchema = z.object({
-  id: z.string(),
-  groups: z.array(fieldGroupSchema),
-});
-
-const journalConfigSchema = z.object({
-  id: z.string(),
-  name: z.string().min(1, "name must not be empty"),
-  dailyFormConfiguration: formConfigurationSchema,
-  quickFormConfiguration: formConfigurationSchema,
-});
 
 const storeJournalConfigInputSchema = z.object({
   journalId: z.string(),
@@ -209,7 +245,11 @@ export const appRouter = router({
     .input(storeJournalConfigInputSchema)
     .mutation(async ({ ctx, input }) => {
       if (
-        await userHasJournalNamed(ctx.user.sub, input.config.name, input.journalId)
+        await userHasJournalNamed(
+          ctx.user.sub,
+          input.config.name,
+          input.journalId,
+        )
       ) {
         throw new TRPCError({
           code: "CONFLICT",
@@ -257,8 +297,8 @@ export const appRouter = router({
       }
     }),
 
-  listJournals: protectedProcedure
-    .query(async ({ ctx }): Promise<JournalConfiguration[]> => {
+  listJournals: protectedProcedure.query(
+    async ({ ctx }): Promise<JournalConfiguration[]> => {
       let entries;
       try {
         entries = await withFsRetry(() =>
@@ -283,7 +323,8 @@ export const appRouter = router({
         }
       }
       return journals.sort((a, b) => a.name.localeCompare(b.name));
-    }),
+    },
+  ),
 
   deleteJournal: protectedProcedure
     .input(journalExistsInputSchema)
@@ -315,6 +356,49 @@ export const appRouter = router({
       );
       await writeFile(filePath, JSON.stringify(input.dayRecord, null, 2));
       return { path: filePath };
+    }),
+
+  storeFormEntry: protectedProcedure
+    .input(storeFormEntryInputSchema)
+    .mutation(async ({ ctx, input }): Promise<DayRecord> => {
+      if (!(await journalDirExists(ctx.user.sub, input.journalId))) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `Journal ${input.journalId} has not been created yet; store journal config first`,
+        });
+      }
+      const filePath = join(
+        userDirFor(ctx.user.sub),
+        input.journalId,
+        `${input.date}.json`,
+      );
+      let dayRecord: DayRecord;
+      try {
+        const raw = await withFsRetry(() => readFile(filePath, "utf8"));
+        dayRecord = dayRecordSchema.parse(JSON.parse(raw));
+      } catch (err) {
+        if (isEnoent(err)) {
+          dayRecord = {
+            id: crypto.randomUUID(),
+            date: input.date,
+            dailyFormEntry: {
+              id: crypto.randomUUID(),
+              formId: "",
+              fieldValues: [],
+            },
+            quickFormEntries: [],
+          };
+        } else {
+          throw err;
+        }
+      }
+      if (input.entryType === "daily") {
+        dayRecord.dailyFormEntry = input.formEntry;
+      } else {
+        dayRecord.quickFormEntries.push(input.formEntry);
+      }
+      await writeFile(filePath, JSON.stringify(dayRecord, null, 2));
+      return dayRecord;
     }),
 
   getDayRecord: protectedProcedure
@@ -372,54 +456,61 @@ export const appRouter = router({
 
   getDayRecordById: protectedProcedure
     .input(dayRecordByIdInputSchema)
-    .query(async ({ ctx, input }): Promise<{ record: DayRecord; journal: JournalConfiguration }> => {
-      let entries;
-      try {
-        entries = await withFsRetry(() =>
-          readdir(userDirFor(ctx.user.sub), { withFileTypes: true }),
-        );
-      } catch (err) {
-        if (isEnoent(err)) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: `No day record found with id ${input.dayRecordId}`,
-          });
-        }
-        throw err;
-      }
-      for (const entry of entries) {
-        if (!entry.isDirectory()) continue;
-        const journalDir = join(userDirFor(ctx.user.sub), entry.name);
-        let files;
+    .query(
+      async ({
+        ctx,
+        input,
+      }): Promise<{ record: DayRecord; journal: JournalConfiguration }> => {
+        let entries;
         try {
-          files = await withFsRetry(() =>
-            readdir(journalDir, { withFileTypes: true }),
+          entries = await withFsRetry(() =>
+            readdir(userDirFor(ctx.user.sub), { withFileTypes: true }),
           );
-        } catch {
-          continue;
+        } catch (err) {
+          if (isEnoent(err)) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: `No day record found with id ${input.dayRecordId}`,
+            });
+          }
+          throw err;
         }
-        for (const file of files) {
-          if (!file.isFile() || !file.name.endsWith(".json")) continue;
-          const filePath = join(journalDir, file.name);
+        for (const entry of entries) {
+          if (!entry.isDirectory()) continue;
+          const journalDir = join(userDirFor(ctx.user.sub), entry.name);
+          let files;
           try {
-            const raw = await readFile(filePath, "utf8");
-            const record = dayRecordSchema.parse(JSON.parse(raw));
-            if (record.id === input.dayRecordId) {
-              const configPath = join(journalDir, "config.json");
-              const configRaw = await readFile(configPath, "utf8");
-              const journal = journalConfigSchema.parse(JSON.parse(configRaw));
-              return { record, journal };
-            }
+            files = await withFsRetry(() =>
+              readdir(journalDir, { withFileTypes: true }),
+            );
           } catch {
             continue;
           }
+          for (const file of files) {
+            if (!file.isFile() || !file.name.endsWith(".json")) continue;
+            const filePath = join(journalDir, file.name);
+            try {
+              const raw = await readFile(filePath, "utf8");
+              const record = dayRecordSchema.parse(JSON.parse(raw));
+              if (record.id === input.dayRecordId) {
+                const configPath = join(journalDir, "config.json");
+                const configRaw = await readFile(configPath, "utf8");
+                const journal = journalConfigSchema.parse(
+                  JSON.parse(configRaw),
+                );
+                return { record, journal };
+              }
+            } catch {
+              continue;
+            }
+          }
         }
-      }
-      throw new TRPCError({
-        code: "NOT_FOUND",
-        message: `No day record found with id ${input.dayRecordId}`,
-      });
-    }),
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: `No day record found with id ${input.dayRecordId}`,
+        });
+      },
+    ),
 
   deleteDayRecord: protectedProcedure
     .input(deleteDayRecordInputSchema)

@@ -26,13 +26,7 @@ export interface FormConfiguration extends Entity {
 
 export interface FieldGroup extends Entity {
   name: string;
-  fields: FormField[];
-}
-
-export interface FormField extends Entity {
-  name: string;
-  label: string;
-  type: FieldType;
+  fields: FormFieldConfiguration[];
 }
 
 export enum FieldType {
@@ -42,12 +36,40 @@ export enum FieldType {
   Multiselect = "multiselect",
 }
 
+interface BaseFieldConfiguration extends Entity {
+  name: string;
+  label: string;
+}
+
+export interface TextFieldConfiguration extends BaseFieldConfiguration {
+  type: FieldType.Text;
+}
+
+export interface NumberFieldConfiguration extends BaseFieldConfiguration {
+  type: FieldType.Number;
+}
+
+export interface BooleanFieldConfiguration extends BaseFieldConfiguration {
+  type: FieldType.Boolean;
+}
+
+export interface MultiselectFieldConfiguration extends BaseFieldConfiguration {
+  type: FieldType.Multiselect;
+  options: string[];
+}
+
+export type FormFieldConfiguration =
+  | TextFieldConfiguration
+  | NumberFieldConfiguration
+  | BooleanFieldConfiguration
+  | MultiselectFieldConfiguration;
+
 export interface FormEntry extends Entity {
   formId: string;
   fieldValues: FieldValue[];
 }
 
 export interface FieldValue extends Entity {
-  fieldId: string;
+  fieldConfig: FormFieldConfiguration;
   value: string;
 }
