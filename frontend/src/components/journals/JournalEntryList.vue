@@ -31,23 +31,23 @@ export default defineComponent({
 
 <template>
 	<div class="flex flex-col gap-4">
-		<div class="flex items-center justify-between gap-4">
+		<div class="row-between">
 			<div>
-				<h2 class="font-semibold text-slate-100">{{ journal.name }}</h2>
-				<p class="mt-1 text-sm text-slate-400">
+				<h2 class="heading">{{ journal.name }}</h2>
+				<p class="muted mt-1">
 					{{ entries.length }} {{ entries.length === 1 ? "entry" : "entries" }}
 				</p>
 			</div>
 			<Button variant="outline" @click="back">Back to journals</Button>
 		</div>
 
-		<p v-if="entries.length === 0" class="text-sm text-slate-400">
+		<p v-if="entries.length === 0" class="muted">
 			No entries yet.
 		</p>
 
 		<ul v-else class="flex flex-col gap-2">
 			<li v-for="entry in entries" :key="entry.id"
-				class="flex items-center gap-3 rounded-lg border border-slate-700/60 bg-slate-800/40 px-4 py-3">
+				class="panel--row">
 				<RouterLink :to="{ name: 'journalEntryDetail', params: { dayRecordId: entry.id } }"
 					class="flex flex-1 items-center gap-3 no-underline hover:text-sky-400">
 					<span class="text-sm text-slate-300">{{ entry.fileName }}</span>

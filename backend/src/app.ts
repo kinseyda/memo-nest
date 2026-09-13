@@ -1,13 +1,120 @@
 import express from "express";
 import cors from "cors";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { getUser } from "supertokens-node";
 import { appRouter } from "../../shared/router.js";
 import { createContext } from "./trpc.js";
+import {
+  authErrorHandler,
+  authMiddleware,
+  findUserIdByUsername,
+  initAuth,
+} from "./auth.js";
+import {
+  generateRecoveryCodes,
+  redeemRecoveryCode,
+  verifyRecoveryCode,
+} from "./userStore.js";
+import Session from "supertokens-node/recipe/session";
+import EmailPassword from "supertokens-node/recipe/emailpassword";
+
+const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
 
 export function createApp(): express.Express {
+  initAuth();
+
   const app = express();
 
-  app.use(cors({ origin: true }));
+  // credentials: true matches the SuperTokens web-js SDK, whose fetch
+  // interceptor always sends credentials and thus needs the preflight header.
+  app.use(cors({ origin: true, credentials: true }));
+
+  // Registers the SuperTokens /auth/* API routes (signin, signup, refresh, …).
+  app.use(authMiddleware());
+
+  // Issues a fresh set of recovery codes for the signed-in user. Plain codes
+  // are returned once; only salted hashes are persisted. Outside /auth because
+  // the recipe has no route for custom APIs (see EmailPassword.getAPIsHandled).
+  app.post("/recovery/codes", async (req, res) => {
+    let session:
+      | import("supertokens-node/recipe/session").SessionContainer
+      | undefined;
+    try {
+      session = await Session.getSession(req, res, { sessionRequired: true });
+    } catch {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+    const codes = await generateRecoveryCodes(session!.getUserId());
+    res.json({ codes });
+  });
+
+  // Logged-out password reset for accounts that have recovery codes: verify
+  // the code, change the password, consume the code, and end all sessions.
+  app.post("/recovery/change-password", express.json(), async (req, res) => {
+    const { username, code, newPassword } = (req.body ?? {}) as {
+      username?: unknown;
+      code?: unknown;
+      newPassword?: unknown;
+    };
+    if (
+      typeof username !== "string" ||
+      typeof code !== "string" ||
+      typeof newPassword !== "string"
+    ) {
+      res.status(400).json({
+        error: "username, code and newPassword are required",
+      });
+      return;
+    }
+    const normalizedUsername = username.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(normalizedUsername)) {
+      res.status(400).json({ error: "Invalid username." });
+      return;
+    }
+
+    // Unknown usernames and wrong codes get the same response so this endpoint
+    // cannot be used to enumerate accounts.
+    const userId = await findUserIdByUsername(normalizedUsername);
+    if (userId === undefined) {
+      res.status(401).json({ error: "Invalid recovery code or username." });
+      return;
+    }
+    if (!(await verifyRecoveryCode(userId, code))) {
+      res.status(401).json({ error: "Invalid recovery code or username." });
+      return;
+    }
+
+    const fullUser = await getUser(userId);
+    const loginMethod = fullUser?.loginMethods.find(
+      (loginMethod) => loginMethod.recipeId === "emailpassword",
+    );
+    if (!loginMethod) {
+      res.status(401).json({ error: "Invalid recovery code or username." });
+      return;
+    }
+
+    const result = await EmailPassword.updateEmailOrPassword({
+      recipeUserId: loginMethod.recipeUserId,
+      password: newPassword,
+      tenantIdForPasswordPolicy: "public",
+    });
+    if (result.status !== "OK") {
+      // The code is not consumed so a typo (e.g. weak password) is retryable.
+      if (result.status === "PASSWORD_POLICY_VIOLATED_ERROR") {
+        res.status(400).json({ error: result.failureReason });
+        return;
+      }
+      res.status(400).json({ error: "Could not update the password." });
+      return;
+    }
+
+    await redeemRecoveryCode(userId, code);
+    // The password is a shared secret; end every existing session so a
+    // stolen-code attacker cannot also replay an old session.
+    await Session.revokeAllSessionsForUser(userId);
+    res.json({ ok: true });
+  });
 
   app.use(
     "/trpc",
@@ -20,6 +127,9 @@ export function createApp(): express.Express {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+
+  // Converts SuperTokens session errors into proper 401 responses.
+  app.use(authErrorHandler());
 
   return app;
 }

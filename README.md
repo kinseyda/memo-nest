@@ -22,7 +22,7 @@ can arrange by month.
 - **Offline-first** — the frontend caches changes locally (IndexedDB) and syncs
   with the backend when online.
 - **Self-hosted** — runs entirely in Docker; no third-party hosting services.
-- **Auth via Keycloak** — full OpenID Connect / PKCE login flow.
+- **Auth via SuperTokens** — hosted auth APIs + custom sign-in/register pages.
 - **Exportable data** — data is stored as plain JSON files, easy to back up or
   move elsewhere.
 - **Cross-platform** — web browsers, Android, and iOS via Capacitor.
@@ -37,16 +37,18 @@ can arrange by month.
 | Mobile     | Capacitor (Android + iOS wrappers around the Vue build) |
 | Backend    | Node.js, Express, tRPC server |
 | Type safety| tRPC with Zod validation, shared router + types in a `shared` workspace |
-| Auth       | Keycloak 26 (OIDC, PKCE S256), Postgres for Keycloak state, JWT verification via `jose` + remote JWKS |
+| Auth       | SuperTokens (email/password), Postgres for auth state, bearer-header sessions via `supertokens-node` |
 | Storage    | Plain JSON files on disk (`data/`), separated per user |
 | Deploy     | Docker + docker compose (multi-stage builds) |
 | Tests      | Vitest (backend), Playwright (end-to-end) |
 
 The client and server use **tRPC** for fully type-safe API calls — the router is
 defined once in `shared/` and consumed by both sides. Authentication uses
-**Keycloak** as a dedicated identity server; the backend validates the access
-token against Keycloak's JWKS endpoint and only trusts the configured issuers and
-audience.
+**SuperTokens** as a self-hosted auth service; the backend verifies sessions and
+exposes the auth APIs at `/auth`, while the frontend renders the sign-in,
+sign-up, and password-reset pages itself (styled with the app's design system).
+Sessions are exchanged as bearer tokens, which the frontend attaches to tRPC
+requests automatically.
 
 ---
 
@@ -56,18 +58,19 @@ audience.
 .
 ├── backend/            # Express + tRPC API server
 │   ├── src/
-│   │   ├── index.ts    # entry point (HTTP server bootstrap)
-│   │   ├── app.ts      # express app, CORS, /trpc and /health routes
-│   │   ├── auth.ts     # JWT verification against Keycloak JWKS
-│   │   └── trpc.ts     # tRPC context (parses Bearer token)
+│   │   ├── index.ts    # entry point (HTTP server bootstrap + demo-user seed)
+│   │   ├── app.ts      # express app, CORS, SuperTokens middleware, /trpc and /health routes
+│   │   ├── auth.ts     # SuperTokens init + session→user resolution
+│   │   └── trpc.ts     # tRPC context (resolves the bearer session)
 │   └── test/           # Vitest unit/integration tests
 │
 ├── frontend/           # Vue 3 single-page app (web + Capacitor mobile)
 │   ├── src/
-│   │   ├── App.vue     # root component
+│   │   ├── App.vue     # root component (session-gated layout)
+│   │   ├── components/views/   # includes the custom auth pages
 │   │   └── lib/
-│   │       ├── auth.ts # Keycloak client init (web + native redirects)
-│   │       └── trpc.ts # typed tRPC client (attaches JWT header)
+│   │       ├── auth.ts # supertokens-web-js init + auth API wrappers
+│   │       └── trpc.ts # typed tRPC client (auth header attached automatically)
 │   ├── android/        # generated Capacitor Android project
 │   ├── ios/            # generated Capacitor iOS project
 │   ├── capacitor.config.ts
@@ -83,11 +86,8 @@ audience.
 │   ├── auth.spec.ts
 │   └── stack-up.mjs    # boots the Docker stack before tests
 │
-├── keycloak/           # Keycloak realm import (realm, client, demo user)
-│   └── memo-nest-realm.json
-│
 ├── data/               # runtime JSON data storage (gitignored)
-├── docker-compose.yml  # backend + frontend + keycloak + keycloak-db
+├── docker-compose.yml  # backend + frontend + supertokens + supertokens-db
 └── package.json        # npm workspaces root (shared, backend, frontend)
 ```
 
@@ -96,7 +96,7 @@ audience.
 ## Prerequisites
 
 - **Docker** with Docker Compose (v2) — required for the full stack and for local
-  development against Keycloak.
+  development against SuperTokens.
 - **Node.js 22+** and **npm** — for running the app outside Docker and for mobile
   builds.
 - **Mobile only:**
@@ -116,39 +116,42 @@ docker compose up --build
 
 This brings up four services:
 
-| Service      | URL                                              | Notes |
-| ------------ | ------------------------------------------------ | ----- |
-| Frontend     | http://localhost:5173                            | Vite dev server (hot reload) |
-| Backend API  | http://localhost:3000                            | tRPC at `/trpc`, health at `/health` |
-| Keycloak     | http://localhost:8180                            | Admin console + OIDC issuer |
-| Keycloak DB  | internal (Postgres 17)                           | Keycloak state only |
+| Service         | URL                   | Notes |
+| --------------- | --------------------- | ----- |
+| Frontend        | http://localhost:5173 | Vite dev server (hot reload) |
+| Backend API     | http://localhost:3000 | tRPC at `/trpc`, health at `/health` |
+| SuperTokens core| http://localhost:3567 | Auth APIs are exposed by the backend at `/auth` |
+| SuperTokens DB  | internal (Postgres 17) | Auth state only |
 
 **Sign in with the seeded demo user:**
 
 - Username: `demo`
-- Password: `demopassword`
+- Email: `demo@memo-nest.local` (optional; used only for password recovery)
+- Password: `demopassword1`
 
-**Keycloak admin console** (http://localhost:8180, "Administration Console"):
-- Username: `admin`
-- Password: `admin`
+The backend seeds this demo user into SuperTokens on startup (disable with
+`SEED_DEMO_USER=0`). Override the credentials with `SUPERTOKENS_DEMO_USERNAME` /
+`SUPERTOKENS_DEMO_EMAIL` / `SUPERTOKENS_DEMO_PASSWORD`.
 
-On startup Keycloak imports `keycloak/memo-nest-realm.json`, which configures the
-`memo-nest` realm, the `memo-nest-frontend` public client (with PKCE S256 and
-redirect origins for web + mobile), and the demo user.
+Accounts are identified by a **username**; their email address is optional and
+is used only for password recovery. Sign-in and password reset always use the
+username. Accounts without an email can recover a forgotten password with
+**recovery codes** (one-time codes generated from Account settings), which work
+for every account.
 
 > Data written by the backend is persisted to `./data/` on your host via the
 > compose volume mount.
 
 ### 2. Manual local development (without the compose frontend/backend services)
 
-You still need Keycloak running for authentication:
+You still need the SuperTokens core running for authentication:
 
 ```bash
-docker compose up -d keycloak
+docker compose up -d supertokens
 npm install
 ```
 
-**Backend** (defaults assume Keycloak is at `localhost:8180`):
+**Backend** (defaults assume SuperTokens core is at `localhost:3567`):
 
 ```bash
 npm run dev --workspace backend
@@ -156,13 +159,19 @@ npm run dev --workspace backend
 
 Required environment variables (with defaults):
 
-| Variable             | Default                                     |
-| -------------------- | ------------------------------------------- |
-| `PORT`               | `3000`                                       |
-| `DATA_DIR`           | `data`                                       |
-| `KEYCLOAK_ISSUER`    | `http://localhost:8180/realms/memo-nest`     |
-| `KEYCLOAK_JWKS_URL`  | derived from the first issuer (`.../certs`)  |
-| `KEYCLOAK_AUDIENCE`  | `memo-nest-frontend`                         |
+| Variable                     | Default                          |
+| ---------------------------- | -------------------------------- |
+| `PORT`                       | `3000`                           |
+| `DATA_DIR`                   | `data`                           |
+| `SUPERTOKENS_CONNECTION_URI` | `http://localhost:3567`          |
+| `SUPERTOKENS_API_DOMAIN`     | `http://localhost:3000`          |
+| `SUPERTOKENS_WEBSITE_DOMAIN` | `http://localhost:5173`          |
+| `SUPERTOKENS_API_BASE_PATH`  | `/auth`                          |
+| `SUPERTOKENS_WEBSITE_BASE_PATH` | `/`                           |
+| `SUPERTOKENS_DEMO_USERNAME` | `demo`                          |
+| `SUPERTOKENS_DEMO_EMAIL`     | `demo@memo-nest.local`           |
+| `SUPERTOKENS_DEMO_PASSWORD`  | `demopassword1`                 |
+| `SEED_DEMO_USER`             | seed the demo user (default on)  |
 
 **Frontend**:
 
@@ -176,20 +185,21 @@ calls the backend directly via `VITE_BACKEND_URL`.
 
 Frontend environment variables (`frontend/.env`):
 
-| Variable                 | Default                          |
-| ------------------------ | -------------------------------- |
-| `VITE_KEYCLOAK_URL`      | `http://localhost:8180`          |
-| `VITE_KEYCLOAK_REALM`    | `memo-nest`                      |
-| `VITE_KEYCLOAK_CLIENT_ID`| `memo-nest-frontend`             |
-| `VITE_BACKEND_URL`       | `http://localhost:3000`          |
+| Variable           | Default                 |
+| ------------------ | ----------------------- |
+| `VITE_BACKEND_URL` | `http://localhost:3000` |
+
+In development the password-reset email is not actually sent; the reset link is
+printed to the backend console instead.
 
 ### 3. Production build
 
 - **Backend:** the `backend/Dockerfile` ships a production stage that compiles
   TypeScript and runs `node dist/backend/src/index.js` on port `3000`.
 - **Frontend:** the `frontend/Dockerfile` has a production stage that builds the
-  Vite bundle and serves it with **nginx** on port `80`. The Keycloak/backend
-  URLs are baked in at build time via the `VITE_*` build args.
+  Vite bundle and serves it with **nginx** on port `80`. The backend URL is baked
+  in at build time via the `VITE_BACKEND_URL` build arg, and nginx falls back to
+  `index.html` so emailed reset links (`/reset-password?token=…`) reach the app.
 
 To build a production image locally:
 
@@ -205,7 +215,7 @@ docker build -f backend/Dockerfile --target build -t memonest-backend .
 The Vue app is wrapped with **Capacitor** for Android and iOS. The generated
 platform projects live in `frontend/android/` and `frontend/ios/`.
 
-> **Important:** Keycloak must be reachable from the device or emulator. The
+> **Important:** the backend must be reachable from the device or emulator. The
 > platform-specific Vite env files select the right host:
 > - `frontend/.env.android` → `http://10.0.2.2` (the Android emulator's alias for
 >   the host machine's loopback)
@@ -214,8 +224,8 @@ platform projects live in `frontend/android/` and `frontend/ios/`.
 
 ### 1. Start the backend stack
 
-The app needs the backend and Keycloak running on your host machine (so the device
-provably reach it):
+The app needs the backend and SuperTokens running on your host machine (so the
+device can reach them):
 
 ```bash
 docker compose up -d
@@ -259,14 +269,13 @@ Replace the host addresses in the platform env files with your machine's LAN IP
 and re-sync:
 
 ```bash
-# frontend/.env.android  -> VITE_KEYCLOAK_URL=http://<LAN-IP>:8180, VITE_BACKEND_URL=http://<LAN-IP>:3000
+# frontend/.env.android  -> VITE_BACKEND_URL=http://<LAN-IP>:3000
 # frontend/.env.ios      -> same, with <LAN-IP>
 ```
 
-Then rebuild and re-sync with `npm run sync:android` / `npm run sync:ios`. The
-Keycloak realm declares redirect URIs for `https://localhost` (Android) and
-`capacitor://localhost` (iOS); `capacitor.config.ts` automatically whitelists the
-Keycloak host parsed from the platform env files for in-app navigation.
+Then rebuild and re-sync with `npm run sync:android` / `npm run sync:ios`.
+`capacitor.config.ts` automatically whitelists the backend host parsed from the
+platform env files for in-app navigation.
 
 ---
 
@@ -292,9 +301,10 @@ npm run test:e2e
 ```
 
 The e2e suite auto-starts the Docker stack via `e2e/stack-up.mjs` and exercises
-the Keycloak login flow against the seeded demo user in Chromium. Note that
-`e2e/playwright.config.ts` is configured to reach the frontend at
-`http://localhost:8080`.
+the sign-in, sign-up, and password-reset flows against the seeded demo user in
+Chromium. Note that `e2e/playwright.config.ts` targets the frontend at
+`http://localhost:5173` and waits for the SuperTokens core, backend, and
+frontend to come up.
 
 ---
 
@@ -303,13 +313,18 @@ the Keycloak login flow against the seeded demo user in Chromium. Note that
 User data is stored as **plain JSON files** on disk, organized per user:
 
 ```
-data/<keycloak-user-sub>/
+data/<supertokens-user-id>/
   <fileName>.json
 ```
 
 The directory is controlled by the backend `DATA_DIR` env var (`data` by default,
 mounted from the compose volume). Because it is plain JSON, it can be backed up,
 inspected, or exported to other formats directly.
+
+Account data (the optional email, recovery-code hashes) is kept out of this
+directory: it is stored in the SuperTokens core via the `usermetadata` recipe,
+so the auth Postgres volume (named `supertokens-db-data` in `docker-compose.yml`)
+holds accounts and sessions, and `data/` holds journal content only.
 
 > Security note: traffic between the client and all services should be encrypted
 > in transit (e.g. a reverse proxy terminating TLS in front of the compose stack
@@ -320,18 +335,21 @@ inspected, or exported to other formats directly.
 
 ## Configuration Reference
 
-| Where        | Variable                 | Purpose                                                      |
-| ------------ | ------------------------ | ------------------------------------------------------------ |
-| Backend env  | `PORT`                   | HTTP port for the API (default `3000`)                        |
-| Backend env  | `DATA_DIR`               | Directory for user JSON data (default `data`)                 |
-| Backend env  | `KEYCLOAK_ISSUER`        | Comma-separated accepted JWT issuers                          |
-| Backend env  | `KEYCLOAK_JWKS_URL`      | JWKS endpoint for token verification                          |
-| Backend env  | `KEYCLOAK_AUDIENCE`      | Required JWT audience (default `memo-nest-frontend`)          |
-| Frontend env | `VITE_KEYCLOAK_URL`      | Keycloak base URL                                             |
-| Frontend env | `VITE_KEYCLOAK_REALM`    | Keycloak realm name                                           |
-| Frontend env | `VITE_KEYCLOAK_CLIENT_ID`| Keycloak client id                                            |
-| Frontend env | `VITE_BACKEND_URL`       | Backend base URL                                              |
-| Compose      | Build args `VITE_*`      | Baked into the frontend production bundle                     |
+| Where        | Variable                     | Purpose                                                      |
+| ------------ | ---------------------------- | ------------------------------------------------------------ |
+| Backend env  | `PORT`                       | HTTP port for the API (default `3000`)                        |
+| Backend env  | `DATA_DIR`                   | Directory for user JSON data (default `data`)                 |
+| Backend env  | `SUPERTOKENS_CONNECTION_URI` | SuperTokens core URL (default `http://localhost:3567`)        |
+| Backend env  | `SUPERTOKENS_API_DOMAIN`     | Public URL of this backend (default `http://localhost:3000`)  |
+| Backend env  | `SUPERTOKENS_WEBSITE_DOMAIN` | Public URL of the frontend (default `http://localhost:5173`)  |
+| Backend env  | `SUPERTOKENS_API_BASE_PATH`  | Base path for auth APIs (default `/auth`)                     |
+| Backend env  | `SUPERTOKENS_WEBSITE_BASE_PATH` | Base path of the frontend (default `/`)                    |
+| Backend env  | `SUPERTOKENS_DEMO_USERNAME` | Demo user username (default `demo`)                          |
+| Backend env  | `SUPERTOKENS_DEMO_EMAIL`     | Demo user email (default `demo@memo-nest.local`)             |
+| Backend env  | `SUPERTOKENS_DEMO_PASSWORD`  | Demo user password (default `demopassword1`)                 |
+| Backend env  | `SEED_DEMO_USER`             | Set to `0` to skip the demo-user seed                         |
+| Frontend env | `VITE_BACKEND_URL`           | Backend base URL                                              |
+| Compose      | Build arg `VITE_BACKEND_URL` | Baked into the frontend production bundle                     |
 
 ---
 

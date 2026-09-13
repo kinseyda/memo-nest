@@ -1,18 +1,19 @@
 <script lang="ts">
 import { defineComponent, onBeforeUnmount } from "vue";
-import { initAuth, keycloak } from "./lib/auth";
+import { onSessionExpired, signOutUser } from "./lib/auth";
 import { trpc } from "./lib/trpc";
 import { useLayoutStore } from "./stores/layout";
-import { MePayload } from "../../shared/router";
+import type { MePayload } from "../../shared/router";
 import HorizontalLayout from "./components/layouts/HorizontalLayout.vue";
 import VerticalLayout from "./components/layouts/VerticalLayout.vue";
+import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import "vue-sonner/style.css";
 
-type AuthState = "initializing" | "authenticated" | "error";
+type AuthState = "initializing" | "ready";
 
 export default defineComponent({
-	components: { HorizontalLayout, VerticalLayout, Toaster },
+	components: { HorizontalLayout, VerticalLayout, Toaster, Button },
 	data() {
 		return {
 			state: "initializing" as AuthState,
@@ -25,6 +26,26 @@ export default defineComponent({
 			const layoutStore = useLayoutStore();
 			return layoutStore.layout === "vertical" ? VerticalLayout : HorizontalLayout;
 		},
+		isPublicRoute() {
+			return this.$route.meta.public === true;
+		},
+		displayName() {
+			return (
+				this.me?.username ??
+				this.me?.fullName ??
+				this.me?.email ??
+				this.me?.id ??
+				"Account"
+			);
+		},
+	},
+	watch: {
+		// After signing in (or back), fetch the profile for the layout header.
+		"$route.meta.public"(isPublic: boolean | undefined) {
+			if (!isPublic && !this.me) {
+				this.loadMe();
+			}
+		},
 	},
 	mounted() {
 		const layoutStore = useLayoutStore();
@@ -34,21 +55,22 @@ export default defineComponent({
 		onBeforeUnmount(() => {
 			window.removeEventListener("resize", onResize);
 		});
-		this.authenticate();
+
+		onSessionExpired(() => {
+			this.me = null;
+			this.$router.push({ name: "signIn" });
+		});
+
+		this.bootstrap();
 	},
 	methods: {
-		async authenticate() {
-			try {
-				const authenticated = await initAuth();
-				this.state = authenticated ? "authenticated" : "error";
-				if (authenticated) {
-					await this.loadMe();
-				}
-			} catch (error) {
-				console.error("Authentication initialization failed:", error);
-				this.state = "error";
-			}
-		},
+async bootstrap() {
+		// initAuth already ran in main.ts before the app was mounted.
+		this.state = "ready";
+		if (this.$route.meta.public !== true) {
+			await this.loadMe();
+		}
+	},
 		async loadMe() {
 			this.meError = null;
 			this.me = null;
@@ -56,15 +78,16 @@ export default defineComponent({
 				this.me = await trpc.me.query();
 			} catch (error) {
 				console.error("Failed to load auth data:", error);
-				this.meError =
-					error instanceof Error ? error.message : String(error);
+				this.meError = error instanceof Error ? error.message : String(error);
 			}
 		},
-		async tryAgain() {
-			await keycloak.login();
-		},
-		signOut() {
-			void keycloak.logout({ redirectUri: window.location.origin });
+		async signOut() {
+			try {
+				await signOutUser();
+			} finally {
+				this.me = null;
+				this.$router.push({ name: "signIn" });
+			}
 		},
 	},
 });
@@ -73,49 +96,35 @@ export default defineComponent({
 <template>
 <div class="min-h-screen bg-slate-950">
 		<div v-if="state === 'initializing'" class="flex min-h-screen items-center justify-center">
-			<p class="text-lg text-slate-400">Redirecting to sign-in…</p>
+			<p class="text-lg text-slate-400">Loading…</p>
 		</div>
 
-    <div
-      v-else-if="state === 'error'"
-		class="flex min-h-screen flex-col items-center justify-center gap-6 text-center"
-    >
-      <div>
-        <h1 class="text-3xl font-bold text-slate-50">Sign-in failed</h1>
-        <p class="mt-3 max-w-md text-slate-400">
-          We could not authenticate you with the sign-in server. Please try
-          again.
-        </p>
-      </div>
-      <button
-        class="rounded-lg bg-indigo-500 px-6 py-2.5 font-medium text-white transition hover:bg-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
-        @click="tryAgain"
-      >
-        Try again
-      </button>
-    </div>
+		<div v-else>
+			<!-- Public pages (sign-in, sign-up, reset) render their own shell. -->
+			<RouterView v-if="isPublicRoute" />
 
-<div v-else class="flex min-h-screen flex-col">
-			<div
-				v-if="meError"
-				class="border-b border-amber-700/50 bg-amber-950/40 px-6 py-3 text-sm text-amber-300"
-			>
-				Could not load auth data from the API: {{ meError }}
+			<div v-else class="flex min-h-screen flex-col">
+				<div
+					v-if="meError"
+					class="border-b border-amber-700/50 bg-amber-950/40 px-6 py-3 text-sm text-amber-300"
+				>
+					Could not load auth data from the API: {{ meError }}
+				</div>
+
+				<component :is="currentLayout">
+					<template #header-actions>
+						<span v-if="me" class="text-sm text-slate-400">
+							{{ displayName }}
+						</span>
+						<Button
+							variant="outline-muted"
+							@click="signOut">
+							Sign out
+						</Button>
+					</template>
+					<RouterView />
+				</component>
 			</div>
-
-			<component :is="currentLayout">
-				<template #header-actions>
-					<span v-if="me" class="text-sm text-slate-400">
-						{{ me.username ?? me.email ?? me.id }}
-					</span>
-					<button
-						class="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
-						@click="signOut">
-						Sign out
-					</button>
-				</template>
-				<RouterView />
-			</component>
 		</div>
 
 		<Toaster position="top-center" richColors />

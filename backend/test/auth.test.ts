@@ -1,68 +1,84 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startTestJwks, type TestJwks } from "./jwks-server.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-let jwks: TestJwks;
-let verifyAccessToken: (token: string) => Promise<Record<string, unknown> & { sub: string }>;
+const mocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  getUser: vi.fn(),
+  getAccount: vi.fn(),
+}));
 
-beforeAll(async () => {
-  jwks = await startTestJwks();
-  process.env.KEYCLOAK_ISSUER = jwks.issuer;
-  process.env.KEYCLOAK_JWKS_URL = jwks.url;
-  process.env.KEYCLOAK_AUDIENCE = jwks.audience;
-  ({ verifyAccessToken } = await import("../src/auth.js"));
-});
+vi.mock("supertokens-node/recipe/session", () => ({
+  __esModule: true,
+  default: { getSession: mocks.getSession },
+}));
 
-afterAll(async () => {
-  await jwks.close();
-});
+vi.mock("supertokens-node", () => ({
+  __esModule: true,
+  default: { init: vi.fn() },
+  getUser: mocks.getUser,
+  listUsersByAccountInfo: vi.fn(),
+}));
 
-const baseClaims = () => ({
-  iss: jwks.issuer,
-  aud: jwks.audience,
-  sub: "user-123",
-  preferred_username: "demo",
-  exp: Math.floor(Date.now() / 1000) + 300,
-  iat: Math.floor(Date.now() / 1000),
-});
+vi.mock("../src/userStore.js", () => ({
+  __esModule: true,
+  getAccount: mocks.getAccount,
+  setAccount: vi.fn(),
+}));
 
-describe("verifyAccessToken", () => {
-  it("accepts a valid token and returns its claims", async () => {
-    const token = await jwks.sign(baseClaims());
-    const payload = await verifyAccessToken(token);
-    expect(payload.sub).toBe("user-123");
-    expect(payload.preferred_username).toBe("demo");
+const { resolveSession } = await import("../src/auth.js");
+
+const expressRequest = () => ({});
+
+describe("resolveSession", () => {
+  beforeEach(() => {
+    mocks.getSession.mockReset();
+    mocks.getUser.mockReset();
+    mocks.getAccount.mockReset();
   });
 
-  it("rejects a token from the wrong issuer", async () => {
-    const token = await jwks.sign({ ...baseClaims(), iss: "http://evil.example" });
-    await expect(verifyAccessToken(token)).rejects.toThrow(/iss/);
+  it("returns null when no session exists", async () => {
+    mocks.getSession.mockResolvedValue(undefined);
+    const user = await resolveSession(expressRequest() as any, {} as any);
+    expect(user).toBeNull();
   });
 
-  it("rejects a token with the wrong audience", async () => {
-    const token = await jwks.sign({ ...baseClaims(), aud: "other-client" });
-    await expect(verifyAccessToken(token)).rejects.toThrow();
+  it("returns null when session resolution throws", async () => {
+    mocks.getSession.mockRejectedValue(new Error("invalid token"));
+    const user = await resolveSession(expressRequest() as any, {} as any);
+    expect(user).toBeNull();
   });
 
-  it("rejects an expired token", async () => {
-    const token = await jwks.sign({
-      ...baseClaims(),
-      iat: Math.floor(Date.now() / 1000) - 600,
-      exp: Math.floor(Date.now() / 1000) - 300,
+  it("returns { sub } when the recipe user cannot be loaded", async () => {
+    mocks.getSession.mockResolvedValue({ getUserId: () => "user-123" });
+    mocks.getUser.mockRejectedValue(new Error("core unreachable"));
+    const user = await resolveSession(expressRequest() as any, {} as any);
+    expect(user).toEqual({ sub: "user-123" });
+  });
+
+  it("maps the user's username and real email from account metadata", async () => {
+    mocks.getSession.mockResolvedValue({ getUserId: () => "user-123" });
+    mocks.getUser.mockResolvedValue({
+      loginMethods: [{ recipeId: "emailpassword", email: "demo", verified: true }],
     });
-    await expect(verifyAccessToken(token)).rejects.toThrow(/exp/);
+    mocks.getAccount.mockResolvedValue({
+      username: "demo",
+      email: "demo@memo-nest.local",
+    });
+    const user = await resolveSession(expressRequest() as any, {} as any);
+    expect(user).toEqual({
+      sub: "user-123",
+      username: "demo",
+      email: "demo@memo-nest.local",
+      email_verified: true,
+    });
   });
 
-  it("rejects a token signed by an unknown key", async () => {
-    const rogue = await startTestJwks({ issuer: jwks.issuer, audience: jwks.audience });
-    try {
-      const token = await rogue.sign(baseClaims());
-      await expect(verifyAccessToken(token)).rejects.toThrow();
-    } finally {
-      await rogue.close();
-    }
-  });
-
-  it("rejects garbage input", async () => {
-    await expect(verifyAccessToken("not-a-jwt")).rejects.toThrow();
+  it("maps only the username for accounts without an email", async () => {
+    mocks.getSession.mockResolvedValue({ getUserId: () => "user-123" });
+    mocks.getUser.mockResolvedValue({
+      loginMethods: [{ recipeId: "emailpassword", email: "demo", verified: true }],
+    });
+    mocks.getAccount.mockResolvedValue({ username: "demo" });
+    const user = await resolveSession(expressRequest() as any, {} as any);
+    expect(user).toEqual({ sub: "user-123", username: "demo" });
   });
 });

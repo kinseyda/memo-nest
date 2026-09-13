@@ -2,17 +2,10 @@ import { initTRPC, TRPCError } from "@trpc/server";
 
 export interface AuthenticatedUser {
   sub: string;
-  iss?: string;
-  aud?: string | string[];
-  exp?: number;
-  iat?: number;
-  preferred_username?: string;
+  username?: string;
   email?: string;
   email_verified?: boolean;
   name?: string;
-  given_name?: string;
-  family_name?: string;
-  realm_access?: { roles?: string[] };
   [claim: string]: unknown;
 }
 

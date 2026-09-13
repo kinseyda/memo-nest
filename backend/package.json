@@ -15,7 +15,7 @@
     "@trpc/server": "^11.18.0",
     "cors": "^2.8.6",
     "express": "^5.2.1",
-    "jose": "^6.2.10",
+    "supertokens-node": "^24.0.3",
     "zod": "^4.4.3"
   },
   "devDependencies": {

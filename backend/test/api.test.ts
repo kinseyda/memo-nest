@@ -1,20 +1,24 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTRPCClient, httpBatchLink, TRPCClientError } from "@trpc/client";
 import type { AppRouter } from "../../shared/router.js";
-import { startTestJwks, type TestJwks } from "./jwks-server.js";
 
-let jwks: TestJwks;
+vi.mock("../src/auth.js", () => ({
+  initAuth: () => {},
+  authMiddleware: () => (_req: any, _res: any, next: any) => next(),
+  authErrorHandler: () => (_err: any, _req: any, _res: any, next: any) => next(),
+  resolveSession: vi.fn(),
+  seedDemoUser: vi.fn(),
+}));
+
+const { resolveSession } = await import("../src/auth.js");
+const mockedResolveSession = vi.mocked(resolveSession);
+
 let closeServer: () => Promise<void>;
 let baseUrl: string;
 let bearer: string | null = null;
 let client: ReturnType<typeof createTRPCClient<AppRouter>>;
 
 beforeAll(async () => {
-  jwks = await startTestJwks();
-  process.env.KEYCLOAK_ISSUER = jwks.issuer;
-  process.env.KEYCLOAK_JWKS_URL = jwks.url;
-  process.env.KEYCLOAK_AUDIENCE = jwks.audience;
-
   const { createApp } = await import("../src/app.js");
   const server = createApp().listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -38,20 +42,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await closeServer();
-  await jwks.close();
 });
 
-const validClaims = () => ({
-  iss: jwks.issuer,
-  aud: jwks.audience,
+const validUser = {
   sub: "user-123",
-  preferred_username: "demo",
+  username: "demo",
   email: "demo@memo-nest.local",
-  name: "Demo User",
-  realm_access: { roles: ["user"] },
-  exp: Math.floor(Date.now() / 1000) + 300,
-  iat: Math.floor(Date.now() / 1000),
-});
+  email_verified: true,
+};
 
 describe("HTTP API", () => {
   it("reports health without authentication", async () => {
@@ -66,8 +64,9 @@ describe("HTTP API", () => {
     });
   });
 
-  it("rejects me with UNAUTHORIZED when no token is sent", async () => {
+  it("rejects me with UNAUTHORIZED when no session exists", async () => {
     bearer = null;
+    mockedResolveSession.mockResolvedValue(null);
     try {
       await client.me.query();
       expect.unreachable("expected me to fail");
@@ -81,8 +80,9 @@ describe("HTTP API", () => {
     }
   });
 
-  it("rejects me with UNAUTHORIZED for a garbage token", async () => {
+  it("rejects me with UNAUTHORIZED for an invalid token", async () => {
     bearer = "garbage.token.value";
+    mockedResolveSession.mockResolvedValue(null);
     try {
       await client.me.query();
       expect.unreachable("expected me to fail");
@@ -97,21 +97,16 @@ describe("HTTP API", () => {
     }
   });
 
-  it("returns the verified user's data for a valid token", async () => {
-    const claims = validClaims();
-    bearer = await jwks.sign(claims);
+  it("returns the session user's data for a valid session", async () => {
+    bearer = "valid.session.token";
+    mockedResolveSession.mockResolvedValue(validUser);
     const me = await client.me.query();
     expect(me).toMatchObject({
       id: "user-123",
       username: "demo",
       email: "demo@memo-nest.local",
-      fullName: "Demo User",
-      realmRoles: ["user"],
-      issuer: jwks.issuer,
+      fullName: null,
     });
-    expect(me.sessionExpiresAt).toBe(
-      new Date(claims.exp * 1000).toISOString()
-    );
     expect(me.claims.sub).toBe("user-123");
   });
 });

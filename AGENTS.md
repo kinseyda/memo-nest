@@ -7,14 +7,14 @@ full project documentation.
 
 MemoNest is a self-hostable journaling application for web and mobile. Vue 3 +
 TypeScript + Vite + Tailwind on the frontend (wrapped with Capacitor for
-Android/iOS), Express + tRPC on the backend, Keycloak for auth, JSON files on
+Android/iOS), Express + tRPC on the backend, SuperTokens for auth, JSON files on
 disk for storage, and tRPC shared types in `shared/`. Deployed with Docker.
 
 - Frontend: `frontend/`
 - Backend: `backend/`
 - Shared tRPC router/types: `shared/`
 - End-to-end tests: `e2e/` (Playwright)
-- Auth config: `keycloak/`
+- Auth: SuperTokens core + Postgres via `docker-compose.yml`; auth API surface in `backend/src/auth.ts` and `frontend/src/lib/auth.ts`
 
 ## Commands (run from repo root)
 

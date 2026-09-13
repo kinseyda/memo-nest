@@ -76,11 +76,10 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="mx-auto flex w-full max-w-3xl flex-col gap-6">
-		<p v-if="loading" class="text-sm text-slate-400">Loading journal…</p>
+	<section class="page">
+		<p v-if="loading" class="muted">Loading journal…</p>
 
-		<div v-else-if="error"
-			class="flex flex-col gap-4 rounded-xl border border-rose-800/60 bg-rose-950/30 p-5">
+		<div v-else-if="error" class="panel--error">
 			<p class="text-sm text-rose-300">{{ error }}</p>
 			<Button variant="outline" class="self-start" @click="backToJournals">
 				Back to journals

@@ -3,6 +3,8 @@ import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { FieldType } from "../../../../shared/types";
 import type {
 	FormConfiguration,
@@ -12,7 +14,7 @@ import type {
 
 export default defineComponent({
 	name: "JournalFormView",
-	components: { Button },
+	components: { Button, Input, Label },
 	props: {
 		journalId: { type: String, required: true },
 		entryType: { type: String, required: true },
@@ -132,11 +134,10 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="mx-auto flex w-full max-w-3xl flex-col gap-6">
-		<p v-if="loading" class="text-sm text-slate-400">Loading form…</p>
+	<section class="page">
+		<p v-if="loading" class="muted">Loading form…</p>
 
-		<div v-else-if="error"
-			class="flex flex-col gap-4 rounded-xl border border-rose-800/60 bg-rose-950/30 p-5">
+		<div v-else-if="error" class="panel--error">
 			<p class="text-sm text-rose-300">{{ error }}</p>
 			<Button variant="outline" class="self-start" @click="backToJournal">
 				Back to journal
@@ -146,10 +147,10 @@ export default defineComponent({
 		<form v-else-if="journal && formConfiguration"
 			@submit.prevent="submitEntry"
 			class="flex flex-col gap-4">
-			<div class="flex items-center justify-between">
+			<div class="row-between">
 				<div>
-					<h2 class="font-semibold text-slate-100">{{ journal.name }}</h2>
-					<p class="mt-1 text-sm text-slate-400">
+					<h2 class="heading">{{ journal.name }}</h2>
+					<p class="muted mt-1">
 						{{ formEntryType === "daily" ? "Daily" : "Quick" }} form
 					</p>
 				</div>
@@ -160,31 +161,31 @@ export default defineComponent({
 
 			<div v-for="group in formConfiguration.groups"
 				:key="group.id"
-				class="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-				<p class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+				class="panel">
+				<p class="eyebrow">
 					{{ group.name }}
 				</p>
 
 				<div v-for="field in group.fields"
 					:key="field.id"
-					class="flex items-center justify-between gap-4">
-					<label :for="field.id" class="text-sm font-medium text-slate-200">
+					class="row-between">
+					<Label :for="field.id">
 						{{ field.label }}
-					</label>
+					</Label>
 
-					<input
+					<Input
 						v-if="field.type === FieldType.Text"
 						:id="field.id"
 						v-model="fieldValues[field.id]"
 						type="text"
-						class="w-52 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+						class="w-52"
 					/>
-					<input
+					<Input
 						v-else-if="field.type === FieldType.Number"
 						:id="field.id"
 						v-model="fieldValues[field.id]"
 						type="number"
-						class="w-52 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+						class="w-52"
 					/>
 					<input
 						v-else-if="field.type === FieldType.Boolean"
@@ -198,7 +199,7 @@ export default defineComponent({
 						v-else-if="field.type === FieldType.Multiselect"
 						:id="field.id"
 						v-model="fieldValues[field.id]"
-						class="w-52 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+						class="input w-52"
 					>
 						<option
 							v-for="opt in getMultiselectOptions(field)"

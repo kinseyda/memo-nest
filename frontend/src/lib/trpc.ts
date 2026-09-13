@@ -1,20 +1,9 @@
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import type { AppRouter } from "../../../shared/router";
-import { keycloak } from "./auth";
+import { backendUrl } from "./auth";
 
-const backendUrl =
-  import.meta.env.VITE_BACKEND_URL ?? "http://localhost:3000";
-
+// supertokens-web-js patches fetch, so the Authorization header for this host
+// is attached (and refreshed) automatically; no manual header wiring needed.
 export const trpc = createTRPCClient<AppRouter>({
-  links: [
-    httpBatchLink({
-      url: `${backendUrl}/trpc`,
-      headers: () => {
-        if (keycloak.authenticated && keycloak.token) {
-          return { Authorization: `Bearer ${keycloak.token}` };
-        }
-        return {};
-      },
-    }),
-  ],
+  links: [httpBatchLink({ url: `${backendUrl}/trpc` })],
 });

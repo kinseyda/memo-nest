@@ -20,6 +20,9 @@ export default defineComponent({
 
 <template>
 	<nav-bar>
+		<template #header-actions>
+			<slot name="header-actions" />
+		</template>
 	</nav-bar>
 	<main class="flex-1 px-6 py-8">
 		<slot />

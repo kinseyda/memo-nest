@@ -5,6 +5,8 @@ import { toast } from "vue-sonner";
 import { trpc } from "@/lib/trpc";
 import { createDefaultJournal } from "../../../../shared/defaults";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import JournalList from "../journals/JournalList.vue";
 import type { JournalConfiguration } from "../../../../shared/types";
 
@@ -12,7 +14,7 @@ const journalNameSchema = z.string().trim().min(1, "Provide a journal name.");
 
 export default defineComponent({
 	name: "JournalListView",
-	components: { Button, JournalList },
+	components: { Button, Input, Label, JournalList },
 	data() {
 		return {
 			journalName: "",
@@ -91,28 +93,28 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="mx-auto flex w-full max-w-3xl flex-col gap-6">
+	<section class="page">
 		<header>
-			<h1 class="text-3xl font-bold text-slate-50">Journals</h1>
-			<p class="mt-1 text-sm text-slate-400">
+			<h1 class="page-title">Journals</h1>
+			<p class="page-lead">
 				{{ journals.length }} {{ journals.length === 1 ? "journal" : "journals" }} created
 			</p>
 		</header>
 
 		<form @submit.prevent="createJournal"
-			class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-			<label for="journal-name" class="mb-2 block text-sm font-medium text-slate-200">
+			class="panel">
+			<Label for="journal-name" class="mb-2 block">
 				New journal
-			</label>
+			</Label>
 			<div class="flex gap-3">
-				<input
+				<Input
 					id="journal-name"
 					v-model="journalName"
 					type="text"
 					placeholder="Journal name"
 					autocomplete="off"
 					:disabled="creating"
-					class="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:opacity-60"
+					class="flex-1"
 				/>
 				<Button type="submit" :disabled="creating">
 					{{ creating ? "Creating…" : "Create journal" }}

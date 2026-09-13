@@ -55,21 +55,21 @@ export default defineComponent({
 
 <template>
 	<div>
-		<p v-if="loading && journals.length === 0" class="text-sm text-slate-400">
+		<p v-if="loading && journals.length === 0" class="muted">
 			Loading journals…
 		</p>
 
-		<p v-else-if="journals.length === 0" class="text-sm text-slate-400">
+		<p v-else-if="journals.length === 0" class="muted">
 			No journals yet. Create your first journal above.
 		</p>
 
 		<div v-else class="flex flex-col gap-4">
 			<article v-for="journal in journals" :key="journal.id"
-				class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
-				<div class="flex items-center justify-between gap-4">
+				class="panel">
+				<div class="row-between">
 					<div>
-						<h2 class="font-semibold text-slate-100">{{ journal.name }}</h2>
-						<span class="text-xs uppercase tracking-wider text-slate-500">
+						<h2 class="heading">{{ journal.name }}</h2>
+						<span class="eyebrow">
 							{{ journal.dailyFormConfiguration.groups.length }} daily · {{ journal.quickFormConfiguration.groups.length }} quick
 						</span>
 					</div>
@@ -97,12 +97,11 @@ export default defineComponent({
 								<AlertDialogFooter>
 									<AlertDialogCancel>Cancel</AlertDialogCancel>
 									<AlertDialogAction
-										class="bg-destructive text-white hover:bg-destructive/90"
-										:disabled="deletingId === journal.id"
-										@click="deleteJournal(journal)"
-									>
-										Delete
-									</AlertDialogAction>
+									:disabled="deletingId === journal.id"
+									@click="deleteJournal(journal)"
+								>
+									Delete
+								</AlertDialogAction>
 								</AlertDialogFooter>
 							</AlertDialogContent>
 						</AlertDialog>

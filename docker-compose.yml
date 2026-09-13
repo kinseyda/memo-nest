@@ -8,15 +8,23 @@ services:
     ports:
       - "3000:3000"
     environment:
-      PORT: 3000
+      PORT: "3000"
       DATA_DIR: /data
-      KEYCLOAK_ISSUER: http://localhost:8180/realms/memo-nest,http://10.0.2.2:8180/realms/memo-nest
-      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/memo-nest/protocol/openid-connect/certs
-      KEYCLOAK_AUDIENCE: memo-nest-frontend
+      SUPERTOKENS_CONNECTION_URI: http://supertokens:3567
+      SUPERTOKENS_API_DOMAIN: http://localhost:3000
+      SUPERTOKENS_WEBSITE_DOMAIN: http://localhost:5173
+      SUPERTOKENS_API_BASE_PATH: /auth
+      SUPERTOKENS_WEBSITE_BASE_PATH: /
+      SUPERTOKENS_DEMO_USERNAME: demo
+      SUPERTOKENS_DEMO_EMAIL: demo@memo-nest.local
+      SUPERTOKENS_DEMO_PASSWORD: demopassword1
     volumes:
       - ./backend/src:/app/backend/src
       - ./shared:/app/shared
       - ./data:/data
+    depends_on:
+      supertokens:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -24,18 +32,11 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
       target: build
-      args:
-        VITE_KEYCLOAK_URL: http://localhost:8180
-        VITE_KEYCLOAK_REALM: memo-nest
-        VITE_KEYCLOAK_CLIENT_ID: memo-nest-frontend
     command: npm run dev --workspace frontend -- --host 0.0.0.0
     ports:
       - "5173:5173"
     environment:
-      VITE_KEYCLOAK_URL: http://localhost:8180
-      VITE_KEYCLOAK_REALM: memo-nest
-      VITE_KEYCLOAK_CLIENT_ID: memo-nest-frontend
-      # Poll the filesystem so Vite/HMR picks up edits through the bind mount
+      VITE_BACKEND_URL: http://localhost:3000
       VITE_USE_POLLING: "true"
     volumes:
       - ./frontend:/app/frontend
@@ -45,39 +46,36 @@ services:
       - backend
     restart: unless-stopped
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.3
-    command: start-dev --import-realm
-    volumes:
-      - ./keycloak/memo-nest-realm.json:/opt/keycloak/data/import/memo-nest-realm.json:ro
+  supertokens:
+    image: supertokens/supertokens-postgresql:latest
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: keycloak
+      POSTGRESQL_CONNECTION_URI: postgresql://supertokens:supertokens@supertokens-db:5432/supertokens
     ports:
-      - "8180:8080"
+      - "3567:3567"
     depends_on:
-      keycloak-db:
+      supertokens-db:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:3567/hello || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
-  keycloak-db:
+  supertokens-db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: keycloak
-      POSTGRES_USER: keycloak
-      POSTGRES_PASSWORD: keycloak
+      POSTGRES_DB: supertokens
+      POSTGRES_USER: supertokens
+      POSTGRES_PASSWORD: supertokens
     volumes:
-      - keycloak-db-data:/var/lib/postgresql/data
+      - supertokens-db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      test: ["CMD-SHELL", "pg_isready -U supertokens -d supertokens"]
       interval: 5s
       timeout: 5s
       retries: 10
     restart: unless-stopped
 
 volumes:
-  keycloak-db-data:
+  supertokens-db-data:

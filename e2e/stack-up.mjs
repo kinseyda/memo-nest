@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 
 const endpoints = [
-  "http://localhost:8180/realms/memo-nest/.well-known/openid-configuration",
+  "http://localhost:3567/hello",
   "http://localhost:3000/health",
-  "http://localhost:8080",
+  "http://localhost:5173",
 ];
 
 const up = spawnSync("docker", ["compose", "up", "-d"], {

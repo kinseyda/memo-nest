@@ -15,14 +15,10 @@ afterEach(async () => {
 });
 
 const demoUser = {
-  iss: "http://localhost:8180/realms/memo-nest",
-  aud: "memo-nest-frontend",
   sub: "user-123",
-  preferred_username: "demo",
+  username: "demo",
   email: "demo@memo-nest.local",
-  name: "Demo User",
-  exp: 1_700_000_000,
-  realm_access: { roles: ["user", "offline_access"] },
+  email_verified: true,
 };
 
 const journalId = "journal-1";
@@ -52,14 +48,10 @@ describe("appRouter via caller", () => {
       id: "user-123",
       username: "demo",
       email: "demo@memo-nest.local",
-      fullName: "Demo User",
-      realmRoles: ["user", "offline_access"],
-      issuer: "http://localhost:8180/realms/memo-nest",
+      fullName: null,
     });
-    expect(result.sessionExpiresAt).toBe(
-      new Date(1_700_000_000 * 1000).toISOString()
-    );
     expect(result.claims.sub).toBe("user-123");
+    expect(result.claims.email_verified).toBe(true);
   });
 
   it("rejects storeDayRecord for unauthenticated callers", async () => {

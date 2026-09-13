@@ -40,10 +40,10 @@ export default defineComponent({
 </script>
 
 <template>
-  <section class="mx-auto flex w-full max-w-4xl flex-col gap-8">
+  <section class="page page--wide">
     <header>
-      <h1 class="text-3xl font-bold text-slate-50">Reports</h1>
-      <p class="mt-1 text-sm text-slate-400">
+      <h1 class="page-title">Reports</h1>
+      <p class="page-lead">
         Overview of the last 30 days
       </p>
     </header>
@@ -52,9 +52,9 @@ export default defineComponent({
       <div
         v-for="item in summary"
         :key="item.label"
-        class="rounded-xl border border-slate-800 bg-slate-900/60 p-5"
+        class="panel"
       >
-        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <p class="eyebrow">
           {{ item.label }}
         </p>
         <p class="mt-2 text-2xl font-bold text-slate-50">{{ item.value }}</p>
@@ -62,8 +62,8 @@ export default defineComponent({
     </div>
 
     <div class="grid gap-6 lg:grid-cols-2">
-      <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-        <h2 class="text-lg font-semibold text-slate-100">Mood breakdown</h2>
+      <div class="panel p-6">
+        <h2 class="heading text-lg">Mood breakdown</h2>
         <ul class="mt-5 space-y-4">
           <li v-for="mood in moods" :key="mood.label">
             <div class="mb-1 flex items-center justify-between text-sm">
@@ -81,8 +81,8 @@ export default defineComponent({
         </ul>
       </div>
 
-      <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-6">
-        <h2 class="text-lg font-semibold text-slate-100">Top tags</h2>
+      <div class="panel p-6">
+        <h2 class="heading text-lg">Top tags</h2>
         <ul class="mt-5 space-y-4">
           <li
             v-for="item in tags"
