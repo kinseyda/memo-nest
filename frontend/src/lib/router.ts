@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
+import { useSessionStore } from "@/stores/session";
 import JournalListView from "../components/views/JournalListView.vue";
 import JournalDetailView from "../components/views/JournalDetailView.vue";
 import JournalEntryDetail from "../components/views/JournalEntryDetail.vue";
@@ -82,14 +83,19 @@ router.beforeEach(async (to) => {
     hasSession = false;
   }
 
+  // An offline unlock counts as signed-in for routing, so a device that was
+  // unlocked offline is never kicked back to the login screen on navigation.
+  const sessionStore = useSessionStore();
+  const authorized = hasSession || sessionStore.isOfflineUnlocked;
+
   const isPublic = to.meta.public === true;
   if (isPublic) {
-    if (hasSession && to.name !== "resetPassword") {
+    if (authorized && to.name !== "resetPassword") {
       return { name: "entries" };
     }
     return true;
   }
-  if (!hasSession) {
+  if (!authorized) {
     return { name: "signIn" };
   }
   return true;

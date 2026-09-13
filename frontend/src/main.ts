@@ -3,6 +3,8 @@ import { createPinia } from "pinia";
 import App from "./App.vue";
 import { router } from "./lib/router";
 import { initAuth } from "./lib/auth";
+import { useConnectivityStore } from "./stores/connectivity";
+import { useSessionStore } from "./stores/session";
 import "./style.css";
 
 async function bootstrap() {
@@ -16,6 +18,23 @@ async function bootstrap() {
   const pinia = createPinia();
   const app = createApp(App);
   app.use(pinia as any);
+
+  // Start connectivity tracking before mount so the offline banner and the
+  // repository's cache fallback reflect the real network state immediately.
+  const connectivity = useConnectivityStore(pinia);
+  void connectivity.start();
+
+  // Restore the offline-account state before the router's first navigation so
+  // the guard can correctly route a cold start (online session vs. locked/
+  // unlocked offline device) instead of always assuming anonymous.
+  try {
+    await useSessionStore(pinia).restore();
+  } catch (error) {
+    // Without storage there is no offline mode; fall back to anonymous and
+    // keep going so the app still renders (online sign-in still works).
+    console.error("Could not restore offline session:", error);
+  }
+
   app.use(router);
   app.mount("#app");
 }

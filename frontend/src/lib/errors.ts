@@ -1,0 +1,24 @@
+import { TRPCClientError } from "@trpc/client";
+
+// Shared error classification for the repository (cache fallback) and the sync
+// engine (outbox replay).
+
+// tRPC only attaches an error shape when the server produced an error. A fetch
+// failure (offline, unreachable backend, timeout) surfaces with empty shape,
+// which is the signal to fall back to the local cache / keep an outbox item.
+export function isNetworkFailure(error: unknown): boolean {
+	if (error instanceof TRPCClientError) {
+		return error.shape == null || error.data == null;
+	}
+	return true;
+}
+
+// Returns the tRPC error code ("NOT_FOUND", "CONFLICT", …) when the server
+// rendered the error, or undefined for transport-level failures.
+export function errorCode(error: unknown): string | undefined {
+	if (!(error instanceof TRPCClientError)) return undefined;
+	const data = error.data as { code?: string } | undefined;
+	if (data?.code) return data.code;
+	const shape = error.shape as { code?: string } | undefined;
+	return shape?.code;
+}

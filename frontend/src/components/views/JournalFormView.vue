@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
-import { trpc } from "@/lib/trpc";
+import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,7 +56,7 @@ export default defineComponent({
 			this.journal = null;
 			this.error = null;
 			try {
-				this.journal = await trpc.getJournalConfig.query({
+				this.journal = await repository.getJournalConfig({
 					journalId: this.journalId,
 				});
 			} catch (error) {
@@ -95,7 +95,7 @@ export default defineComponent({
 					fieldConfig: { ...field },
 					value: String(this.fieldValues[field.id] ?? ""),
 				}));
-				await trpc.storeFormEntry.mutate({
+				await repository.storeFormEntry({
 					journalId: this.journalId,
 					date: dateStr,
 					entryType: this.formEntryType,

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getRecoveryCodes } from "@/lib/auth";
-import { trpc } from "@/lib/trpc";
+import * as repository from "@/lib/repository";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 
@@ -18,7 +18,7 @@ export default defineComponent({
 	},
 	async mounted() {
 		try {
-			const me = await trpc.me.query();
+			const me = await repository.getMe();
 			this.username = me.username;
 			this.email = me.email;
 		} catch {

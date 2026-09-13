@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { trpc } from "@/lib/trpc";
+import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
 import type { DayRecord, JournalConfiguration } from "../../../../shared/types";
 
@@ -33,7 +33,7 @@ export default defineComponent({
 			this.journal = null;
 			this.error = null;
 			try {
-				const result = await trpc.getDayRecordById.query({
+				const result = await repository.getDayRecordById({
 					dayRecordId: this.dayRecordId,
 				});
 				this.record = result.record;
@@ -56,7 +56,7 @@ export default defineComponent({
 			this.loading = true;
 			this.error = null;
 			try {
-				await trpc.deleteDayRecord.mutate({
+				await repository.deleteDayRecord({
 					dayRecordId: this.record.id,
 				});
 				this.backToJournal();

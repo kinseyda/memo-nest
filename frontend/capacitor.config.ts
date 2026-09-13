@@ -32,6 +32,14 @@ const config: CapacitorConfig = {
     allowNavigation: backendHosts(),
   },
   allowMixedContent: true,
+  ios: {
+    infoPlist: {
+      // Required by LocalAuthentication/plausibility for Face ID; without it
+      // the biometric prompt crashes or is refused on devices with Face ID.
+      NSFaceIDUsageDescription:
+        "MemoNest uses Face ID to unlock your journal when you're offline.",
+    },
+  },
 };
 
 export default config;

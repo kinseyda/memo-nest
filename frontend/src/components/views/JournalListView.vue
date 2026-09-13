@@ -2,7 +2,7 @@
 import { defineComponent } from "vue";
 import { z } from "zod";
 import { toast } from "vue-sonner";
-import { trpc } from "@/lib/trpc";
+import * as repository from "@/lib/repository";
 import { createDefaultJournal } from "../../../../shared/defaults";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,7 @@ export default defineComponent({
 		async loadJournals() {
 			this.loadingJournals = true;
 			try {
-				this.journals = await trpc.listJournals.query();
+				this.journals = await repository.listJournals();
 			} catch (error) {
 				const message =
 					error instanceof Error ? error.message : String(error);
@@ -54,7 +54,7 @@ export default defineComponent({
 					id: journalId,
 					name: parsed.data,
 				};
-				await trpc.storeJournalConfig.mutate({ journalId, config });
+				await repository.storeJournalConfig({ journalId, config });
 				toast.success(`Journal "${parsed.data}" created.`);
 				this.journalName = "";
 				await this.loadJournals();
@@ -75,7 +75,7 @@ export default defineComponent({
 		async deleteJournal(journal: JournalConfiguration) {
 			this.deletingId = journal.id;
 			try {
-				await trpc.deleteJournal.mutate({ journalId: journal.id });
+				await repository.deleteJournal({ journalId: journal.id });
 				this.journals = this.journals.filter(
 					(j) => j.id !== journal.id,
 				);

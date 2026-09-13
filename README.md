@@ -263,19 +263,185 @@ into the iOS project.
 - Or open `frontend/ios/App/App.xcodeproj` in **Xcode** and press Run.
 - The simulator reaches the host stack through `localhost`.
 
-### 3. Physical device
+### 3. Physical Android device
 
-Replace the host addresses in the platform env files with your machine's LAN IP
-and re-sync:
+> The Android **emulator** reaches your host through the special `10.0.2.2` alias
+> (already in `frontend/.env.android`). A **physical phone** cannot use that
+> alias, so the steps below point the app at your machine over the network
+> instead.
+
+#### 3.1 What you'll need
+
+- An Android phone with **Android 7.0 or newer** (the build targets `minSdk 24`).
+- The phone and your development machine on the **same Wi-Fi network** — the
+  simplest option (phone reaches the host via its LAN IP).
+  **or** a USB cable with USB debugging enabled (keywords: `adb reverse`, no
+  network needed).
+- Android Studio / Android SDK + a JDK installed on your machine, and the
+  phone connected with **USB debugging** enabled either way, because installs
+  go over `adb`.
+
+#### 3.2 Start the backend stack
+
+The device hits the backend running **on your machine**, so start it there:
 
 ```bash
-# frontend/.env.android  -> VITE_BACKEND_URL=http://<LAN-IP>:3000
-# frontend/.env.ios      -> same, with <LAN-IP>
+docker compose up -d
 ```
 
-Then rebuild and re-sync with `npm run sync:android` / `npm run sync:ios`.
-`capacitor.config.ts` automatically whitelists the backend host parsed from the
-platform env files for in-app navigation.
+Confirm the API is up:
+
+```bash
+curl http://localhost:3000/health
+```
+
+You should see `{"status":"ok"}`. If `curl` is unavailable, open
+`http://localhost:3000/health` in a browser.
+
+#### 3.3 Prepare the phone
+
+1. Open **Settings → About phone**.
+2. Tap **Build number** seven times until "You are now a developer" appears.
+3. Go to **Settings → System → Developer options** and enable:
+   - **USB debugging**
+4. Plug the phone into your machine with a USB cable and, on the phone, tap
+   **Allow** on the "Allow USB debugging" prompt.
+5. Optional but recommended for testing offline unlock: enroll a **fingerprint**
+   or set a **PIN/pattern/password** under **Settings → Security**, so the
+   biometric/PIN gate has something to prompt with.
+
+Verify the machine sees the phone:
+
+```bash
+adb devices
+```
+
+The phone should be listed as `device`. If it shows `unauthorized`, unlock the
+phone and re-tap Allow.
+
+#### 3.4 Tell the app where the backend lives
+
+The app's backend URL is baked into the bundle at **build time** from
+`frontend/.env.android` (used by `vite build --mode android`). Two ways to make
+the phone reach your machine — pick **one**:
+
+**Option A — same Wi-Fi, host LAN IP (recommended).**
+
+Find your machine's LAN IP:
+
+```bash
+ipconfig            # Windows — look for the IPv4 address of the active adapter
+ipconfig getifaddr en0   # macOS
+ip a                # Linux
+```
+
+Edit `frontend/.env.android`:
+
+```text
+# frontend/.env.android
+VITE_BACKEND_URL=http://192.168.1.42:3000     # <- your LAN IP
+```
+
+> Keep a note of the original `http://10.0.2.2:3000` so you can switch back for
+> the emulator later. `capacitor.config.ts` automatically whitelists whichever
+> host it parses from this file, so nothing else needs editing.
+
+**Option B — USB with `adb reverse` (no LAN/IP config).**
+
+Forward the phone's `localhost:3000` to your machine's port `3000`, so the app
+can point at `localhost` just like the iOS simulator does:
+
+```bash
+adb reverse tcp:3000 tcp:3000
+```
+
+Edit `frontend/.env.android`:
+
+```text
+# frontend/.env.android
+VITE_BACKEND_URL=http://localhost:3000
+```
+
+`adb reverse` lasts only while the USB cable stays connected, so Option A is
+better when you're not tethered.
+
+#### 3.5 Build the app and sync it into the Android project
+
+```bash
+npm run sync:android
+```
+
+This runs `vite build --mode android` (picking up `.env.android`) and copies the
+bundle into `frontend/android`. Re-run it every time you change an env file.
+
+#### 3.6 Install and run on the device
+
+**Option A — command line:**
+
+```bash
+npx cap run android
+```
+
+Capacitor compiles with Gradle, installs, and launches the app on the connected
+device. If more than one device/emulator is connected it will ask which target
+to use.
+
+**Option B — Android Studio:**
+
+1. Open **`frontend/android`** in Android Studio and wait for the Gradle sync to
+   finish (first open downloads dependencies, so allow a few minutes).
+2. Make sure the phone is selected in the device dropdown (top toolbar).
+3. Press **Run** (▶). Android Studio builds, installs, and launches the app.
+
+Both options need a second*Allow from this computer* adb authorization on the
+phone the first time.
+
+#### 3.7 Verify it works
+
+1. Sign in with the demo user: username `demo`, password `demopassword1`.
+2. Add a journal entry — it should appear in the day grid.
+3. **Offline check:** turn on Airplane Mode, keep using the app (reads come from
+   the local IndexedDB cache, writes get queued — the header shows
+   `N pending`), then turn Airplane Mode off. The status pill should show
+   `Syncing…` and then `Synced HH:MM`, and the offline banner disappears.
+4. **Offline unlock check:** after signing in once (so the app has cached your
+   account), relaunch the app in Airplane Mode with the session expired or the
+   cache granted — the sign-in screen shows **Unlock offline**, gated by the
+   phone's fingerprint/PIN.
+
+#### 3.8 Troubleshooting
+
+- **Sign-in fails or "network request failed":** the baked-in URL is wrong or
+  unreachable. Open `http://<LAN-IP>:3000/health` in the phone's browser (same
+  Wi-Fi) — if that fails it's a network/firewall issue, not the app.
+- **Phone can't reach the machine despite being on the same Wi-Fi:** your OS
+  firewall may be blocking inbound connections on port `3000`. On Windows,
+  allow Node.js/Docker through the firewall for *Private* networks; on macOS,
+  accept the "allow incoming connections" prompt that appears when the backend
+  first starts. Also make sure the phone is on the **same network** (not the
+  guest Wi-Fi), and check for "AP/client isolation" in your router settings,
+  which blocks device-to-device traffic.
+- **You changed `.env.android` but the app still uses the old URL:** the URL is
+  baked in at build time — re-run `npm run sync:android` (and uninstall/reinstall
+  if the OS cached the old bundle).
+- **Changes made in Android Studio aren't visible:** if you've been editing the
+  Vite app, run `npm run sync:android` again so the latest web bundle is copied
+  into the project before you press Run.
+- **"Unable to unlock offline" on the sign-in screen:** the phone has no
+  biometric enrolled and no screen lock set. Set one under
+  **Settings → Security** and try again.
+- **Inspecting the app's WebView console:** with USB debugging on, open
+  `chrome://inspect` in a desktop Chrome, find the device, and click **inspect**
+  — the network/console tabs then show the app's requests and errors.
+
+#### 3.9 Physical iPhone/iPad
+
+Same idea, without adb: run `npm run sync:ios` after pointing
+`frontend/.env.ios` at your machine's LAN IP (`VITE_BACKEND_URL=http://<LAN-IP>:3000`),
+then `npx cap run ios` with the iPhone connected (or open
+`frontend/ios/App/App.xcodeproj` in Xcode, pick a signing team, and Run). The
+phone and machine must be on the same Wi-Fi — there is no `adb reverse`
+equivalent over USB.
 
 ---
 

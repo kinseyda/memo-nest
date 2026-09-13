@@ -1,11 +1,17 @@
 <script lang="ts">
 import { defineComponent, onBeforeUnmount } from "vue";
 import { onSessionExpired, signOutUser } from "./lib/auth";
-import { trpc } from "./lib/trpc";
+import { getMe } from "./lib/repository";
+import { syncEngine } from "./lib/sync";
+import { clearOfflineAccount, saveOfflineAccount } from "./lib/offlineAuth";
+import { useConnectivityStore } from "./stores/connectivity";
 import { useLayoutStore } from "./stores/layout";
+import { useSessionStore } from "./stores/session";
 import type { MePayload } from "../../shared/router";
 import HorizontalLayout from "./components/layouts/HorizontalLayout.vue";
 import VerticalLayout from "./components/layouts/VerticalLayout.vue";
+import OfflineBanner from "./components/OfflineBanner.vue";
+import SyncStatus from "./components/SyncStatus.vue";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import "vue-sonner/style.css";
@@ -13,12 +19,13 @@ import "vue-sonner/style.css";
 type AuthState = "initializing" | "ready";
 
 export default defineComponent({
-	components: { HorizontalLayout, VerticalLayout, Toaster, Button },
+	components: { HorizontalLayout, VerticalLayout, OfflineBanner, SyncStatus, Toaster, Button },
 	data() {
 		return {
 			state: "initializing" as AuthState,
 			me: null as MePayload | null,
 			meError: null as string | null,
+			sessionStore: useSessionStore(),
 		};
 	},
 	computed: {
@@ -58,6 +65,9 @@ export default defineComponent({
 
 		onSessionExpired(() => {
 			this.me = null;
+			// Keep the offline account so an offline relaunch can still be
+			// unlocked; only an explicit sign-out wipes it.
+			this.sessionStore.lockOffline();
 			this.$router.push({ name: "signIn" });
 		});
 
@@ -67,18 +77,35 @@ export default defineComponent({
 async bootstrap() {
 		// initAuth already ran in main.ts before the app was mounted.
 		this.state = "ready";
+		const connectivity = useConnectivityStore();
+		await connectivity.start();
 		if (this.$route.meta.public !== true) {
 			await this.loadMe();
+			// Kick a background sync now that we know a session is live: flush
+			// anything queued from an offline session, then refresh the cache.
+			void syncEngine.syncNow();
 		}
 	},
 		async loadMe() {
 			this.meError = null;
 			this.me = null;
 			try {
-				this.me = await trpc.me.query();
+				this.me = await getMe();
 			} catch (error) {
+				// OfflineCacheMissError (and any surprise auth failure) still
+				// surfaces so the user knows the profile is unavailable.
 				console.error("Failed to load auth data:", error);
 				this.meError = error instanceof Error ? error.message : String(error);
+				return;
+			}
+			// Persist the profile for offline unlock and signal that the router
+			// guard can treat this device as signed-in. A failure to persist is
+			// not a profile-load failure — this session still works online.
+			this.sessionStore.noteSignedIn();
+			try {
+				await saveOfflineAccount(this.me);
+			} catch (error) {
+				console.error("Could not persist offline account:", error);
 			}
 		},
 		async signOut() {
@@ -86,6 +113,8 @@ async bootstrap() {
 				await signOutUser();
 			} finally {
 				this.me = null;
+				await clearOfflineAccount();
+				this.sessionStore.clearAccount();
 				this.$router.push({ name: "signIn" });
 			}
 		},
@@ -104,6 +133,8 @@ async bootstrap() {
 			<RouterView v-if="isPublicRoute" />
 
 			<div v-else class="flex min-h-screen flex-col">
+				<OfflineBanner />
+
 				<div
 					v-if="meError"
 					class="border-b border-amber-700/50 bg-amber-950/40 px-6 py-3 text-sm text-amber-300"
@@ -113,6 +144,7 @@ async bootstrap() {
 
 				<component :is="currentLayout">
 					<template #header-actions>
+						<SyncStatus />
 						<span v-if="me" class="text-sm text-slate-400">
 							{{ displayName }}
 						</span>

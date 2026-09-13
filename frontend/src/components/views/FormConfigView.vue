@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
-import { trpc } from "@/lib/trpc";
+import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
 import { Label } from "@/components/ui/label";
 import {
@@ -40,7 +40,7 @@ export default defineComponent({
 		async loadJournals() {
 			this.loadingJournals = true;
 			try {
-				this.journals = await trpc.listJournals.query();
+				this.journals = await repository.listJournals();
 			} catch (error) {
 				const message =
 					error instanceof Error ? error.message : String(error);
@@ -61,7 +61,7 @@ export default defineComponent({
 		async loadConfig(journalId: string) {
 			this.loadingConfig = true;
 			try {
-				const config = await trpc.getJournalConfig.query({ journalId });
+				const config = await repository.getJournalConfig({ journalId });
 				this.journal = config;
 				this.dailyForm = config.dailyFormConfiguration;
 				this.quickForm = config.quickFormConfiguration;
@@ -96,7 +96,7 @@ export default defineComponent({
 					...this.journal,
 					[key]: serialized,
 				};
-				await trpc.storeJournalConfig.mutate({
+				await repository.storeJournalConfig({
 					journalId: this.journal.id,
 					config: updated,
 				});
