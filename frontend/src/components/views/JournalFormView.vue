@@ -138,7 +138,7 @@ export default defineComponent({
 		<p v-if="loading" class="muted">Loading form…</p>
 
 		<div v-else-if="error" class="panel--error">
-			<p class="text-sm text-rose-300">{{ error }}</p>
+			<p>{{ error }}</p>
 			<Button variant="outline" class="self-start" @click="backToJournal">
 				Back to journal
 			</Button>
@@ -193,7 +193,7 @@ export default defineComponent({
 						type="checkbox"
 						:checked="isChecked(field.id)"
 						@change="setBoolean(field.id, $event)"
-						class="h-4 w-4 rounded border-slate-700 bg-slate-950 text-indigo-600 focus:ring-2 focus:ring-indigo-300"
+						class="h-4 w-4 rounded border-input bg-background text-primary focus:ring-2 focus:ring-primary"
 					/>
 					<select
 						v-else-if="field.type === FieldType.Multiselect"

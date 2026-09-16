@@ -57,7 +57,7 @@ export default defineComponent({
         <p class="eyebrow">
           {{ item.label }}
         </p>
-        <p class="mt-2 text-2xl font-bold text-slate-50">{{ item.value }}</p>
+        <p class="mt-2 text-2xl font-bold text-foreground">{{ item.value }}</p>
       </div>
     </div>
 
@@ -67,10 +67,10 @@ export default defineComponent({
         <ul class="mt-5 space-y-4">
           <li v-for="mood in moods" :key="mood.label">
             <div class="mb-1 flex items-center justify-between text-sm">
-              <span class="text-slate-400">{{ mood.label }}</span>
-              <span class="text-slate-200">{{ mood.count }} entries</span>
+              <span class="text-muted-foreground">{{ mood.label }}</span>
+              <span class="text-foreground">{{ mood.count }} entries</span>
             </div>
-            <div class="h-2 rounded-full bg-slate-800">
+            <div class="h-2 rounded-full bg-muted">
               <div
                 :class="mood.barClass"
                 :style="{ width: `${mood.pct}%` }"
@@ -89,10 +89,10 @@ export default defineComponent({
             :key="item.tag"
             class="flex items-center justify-between text-sm"
           >
-            <span class="rounded-md bg-slate-800 px-2 py-0.5 text-slate-300">
+            <span class="rounded-md bg-muted px-2 py-0.5 text-muted-foreground">
               #{{ item.tag }}
             </span>
-            <span class="text-slate-200">{{ item.count }} entries</span>
+            <span class="text-foreground">{{ item.count }} entries</span>
           </li>
         </ul>
       </div>

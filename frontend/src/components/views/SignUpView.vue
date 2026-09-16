@@ -66,8 +66,8 @@ export default defineComponent({
 	<div class="flex min-h-screen items-center justify-center px-4 py-10">
 		<div class="w-full max-w-sm">
 			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-white">MemoNest</h1>
-				<p class="mt-1 text-sm text-slate-400">Start journaling today</p>
+				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Start journaling today</p>
 			</header>
 
 			<form @submit.prevent="submit" class="panel space-y-4">
@@ -84,7 +84,7 @@ export default defineComponent({
 						placeholder="Username"
 						:disabled="submitting"
 					/>
-					<p class="mt-1 text-xs text-slate-500">
+					<p class="mt-1 text-xs text-muted-foreground">
 						3–32 characters; letters, numbers, dots, underscores, or dashes.
 					</p>
 				</div>
@@ -98,7 +98,7 @@ export default defineComponent({
 						placeholder="you@example.com"
 						:disabled="submitting"
 					/>
-					<p class="mt-1 text-xs text-slate-500">
+					<p class="mt-1 text-xs text-muted-foreground">
 						Optional. Accounts without an email cannot recover a forgotten
 						password.
 					</p>
@@ -127,14 +127,14 @@ export default defineComponent({
 						:disabled="submitting"
 					/>
 				</div>
-				<Button type="submit" variant="indigo" class="w-full" :disabled="submitting">
+				<Button type="submit" variant="default" class="w-full" :disabled="submitting">
 					{{ submitting ? "Creating account…" : "Create account" }}
 				</Button>
 			</form>
 
-			<p class="mt-4 text-center text-sm text-slate-400">
+			<p class="mt-4 text-center text-sm text-muted-foreground">
 				Already have an account?
-				<RouterLink :to="{ name: 'signIn' }" class="text-indigo-400 hover:underline">
+				<RouterLink :to="{ name: 'signIn' }" class="text-primary hover:underline">
 					Sign in
 				</RouterLink>
 			</p>

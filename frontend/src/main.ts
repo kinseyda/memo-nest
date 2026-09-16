@@ -5,19 +5,24 @@ import { router } from "./lib/router";
 import { initAuth } from "./lib/auth";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useSessionStore } from "./stores/session";
+import { useThemeStore } from "./stores/theme";
 import "./style.css";
 
 async function bootstrap() {
+  const pinia = createPinia();
+  const app = createApp(App);
+  app.use(pinia as any);
+
+  // Apply the saved theme before anything async so the first paint already
+  // uses it instead of flashing the default.
+  useThemeStore(pinia).init();
+
   // SuperTokens must be initialised before the router guard reads sessions.
   try {
     await initAuth();
   } catch (error) {
     console.error("SuperTokens initialisation failed:", error);
   }
-
-  const pinia = createPinia();
-  const app = createApp(App);
-  app.use(pinia as any);
 
   // Start connectivity tracking before mount so the offline banner and the
   // repository's cache fallback reflect the real network state immediately.

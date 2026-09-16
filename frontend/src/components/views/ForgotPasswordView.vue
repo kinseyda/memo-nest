@@ -96,8 +96,8 @@ export default defineComponent({
 	<div class="flex min-h-screen items-center justify-center px-4 py-10">
 		<div class="w-full max-w-sm">
 			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-white">MemoNest</h1>
-				<p class="mt-1 text-sm text-slate-400">Reset your password</p>
+				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Reset your password</p>
 			</header>
 
 			<div v-if="!sent" class="panel space-y-4">
@@ -107,8 +107,8 @@ export default defineComponent({
 						class="rounded-lg border px-3 py-2 text-sm font-medium transition"
 						:class="
 							mode === 'email'
-								? 'border-indigo-500 bg-indigo-500/10 text-indigo-300'
-								: 'border-slate-700 text-slate-400 hover:text-slate-200'
+								? 'border-primary bg-primary/10 text-primary'
+								: 'border-border text-muted-foreground hover:text-foreground'
 						"
 						@click="switchMode('email')"
 					>
@@ -119,8 +119,8 @@ export default defineComponent({
 						class="rounded-lg border px-3 py-2 text-sm font-medium transition"
 						:class="
 							mode === 'recovery'
-								? 'border-indigo-500 bg-indigo-500/10 text-indigo-300'
-								: 'border-slate-700 text-slate-400 hover:text-slate-200'
+								? 'border-primary bg-primary/10 text-primary'
+								: 'border-border text-muted-foreground hover:text-foreground'
 						"
 						@click="switchMode('recovery')"
 					>
@@ -140,11 +140,11 @@ export default defineComponent({
 							placeholder="Username"
 							:disabled="submitting"
 						/>
-						<p class="mt-1 text-xs text-slate-500">
+						<p class="mt-1 text-xs text-muted-foreground">
 							Only accounts created with an email address can use this option.
 						</p>
 					</div>
-					<Button type="submit" variant="indigo" class="w-full" :disabled="submitting">
+					<Button type="submit" variant="default" class="w-full" :disabled="submitting">
 						{{ submitting ? "Sending link…" : "Send reset link" }}
 					</Button>
 				</form>
@@ -177,7 +177,7 @@ export default defineComponent({
 							placeholder="xxxx-xxxx-xxxx"
 							:disabled="submitting"
 						/>
-						<p class="mt-1 text-xs text-slate-500">
+						<p class="mt-1 text-xs text-muted-foreground">
 							Set up recovery codes from Account settings while signed in.
 						</p>
 					</div>
@@ -207,26 +207,26 @@ export default defineComponent({
 							:disabled="submitting"
 						/>
 					</div>
-					<Button type="submit" variant="indigo" class="w-full" :disabled="submitting">
+					<Button type="submit" variant="default" class="w-full" :disabled="submitting">
 						{{ submitting ? "Updating password…" : "Reset password" }}
 					</Button>
 				</form>
 			</div>
 
 			<div v-else class="panel space-y-4">
-				<p class="text-sm text-slate-300">
-					If an account exists for <span class="text-slate-100">{{ identifier }}</span>,
+				<p class="text-sm text-foreground">
+					If an account exists for <span class="font-medium">{{ identifier }}</span>,
 					a reset link has been sent.
 				</p>
-				<p class="text-xs text-slate-500">
+				<p class="text-xs text-muted-foreground">
 					Your email provider may not be configured yet, so the link is also
 					printed to the backend console in development.
 				</p>
 			</div>
 
-			<p class="mt-4 text-center text-sm text-slate-400">
+			<p class="mt-4 text-center text-sm text-muted-foreground">
 				Remembered your password?
-				<RouterLink :to="{ name: 'signIn' }" class="text-indigo-400 hover:underline">
+				<RouterLink :to="{ name: 'signIn' }" class="text-primary hover:underline">
 					Sign in
 				</RouterLink>
 			</p>

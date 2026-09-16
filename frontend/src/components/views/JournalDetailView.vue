@@ -80,7 +80,7 @@ export default defineComponent({
 		<p v-if="loading" class="muted">Loading journal…</p>
 
 		<div v-else-if="error" class="panel--error">
-			<p class="text-sm text-rose-300">{{ error }}</p>
+			<p>{{ error }}</p>
 			<Button variant="outline" class="self-start" @click="backToJournals">
 				Back to journals
 			</Button>

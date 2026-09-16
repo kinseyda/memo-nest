@@ -76,7 +76,7 @@ export default defineComponent({
 		<p v-if="loading" class="muted">Loading entry…</p>
 
 		<div v-else-if="error" class="panel--error">
-			<p class="text-sm text-rose-300">{{ error }}</p>
+			<p>{{ error }}</p>
 			<Button variant="outline" class="self-start" @click="backToJournal">
 				Back to journal
 			</Button>
@@ -99,10 +99,10 @@ export default defineComponent({
 			<p class="muted">Date: {{ record.date }}</p>
 
 			<div class="flex flex-col gap-3">
-				<h3 class="heading text-slate-200">Daily Form</h3>
+				<h3 class="heading">Daily Form</h3>
 				<pre class="code-block">{{ formatJson(record.dailyFormEntry) }}</pre>
 
-				<h3 class="heading text-slate-200">Quick Forms</h3>
+				<h3 class="heading">Quick Forms</h3>
 				<div v-if="record.quickFormEntries.length === 0" class="muted">
 					No quick form entries.
 				</div>

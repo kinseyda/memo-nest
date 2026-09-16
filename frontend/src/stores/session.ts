@@ -3,8 +3,7 @@ import { computed, ref } from "vue";
 import { getOfflineAccount, promptDeviceAuth, type UnlockResult } from "@/lib/offlineAuth";
 import type { OfflineAccount } from "@/lib/db";
 
-// Offline-session state machine from the design doc:
-// anonymous → signedIn(online) → offlineLocked → offlineUnlocked.
+
 export const useSessionStore = defineStore("session", () => {
 	const state = ref<"anonymous" | "signedIn" | "offlineLocked" | "offlineUnlocked">(
 		"anonymous",

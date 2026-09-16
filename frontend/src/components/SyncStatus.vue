@@ -62,7 +62,7 @@ export default defineComponent({
 <template>
 	<div
 		v-if="show"
-		class="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-300"
+		class="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground"
 		:title="detail"
 	>
 		<span
@@ -78,7 +78,7 @@ export default defineComponent({
 		<template v-if="syncStore.lastError && !syncStore.syncing">
 			<button
 				type="button"
-				class="rounded-full border border-slate-600 px-2 py-0.5 text-[11px] text-slate-200 transition-colors hover:bg-slate-800"
+				class="rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-accent"
 				@click="retry"
 			>
 				Retry

@@ -28,7 +28,7 @@ export default defineComponent({
 <template>
 	<div
 		v-if="!connectivity.isOnline"
-		class="flex items-center justify-between gap-4 border-b border-amber-700/50 bg-amber-950/40 px-6 py-3 text-sm text-amber-300"
+		class="flex items-center justify-between gap-4 border-b border-amber-700 bg-amber-500/10 px-6 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
 	>
 		<span>Offline — showing saved data.</span>
 		<span v-if="hasPending">{{ pendingLabel }}.</span>

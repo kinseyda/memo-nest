@@ -4,6 +4,7 @@ import { getRecoveryCodes } from "@/lib/auth";
 import * as repository from "@/lib/repository";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
+import { useThemeStore } from "@/stores/theme";
 
 export default defineComponent({
 	name: "AccountSettingsView",
@@ -14,6 +15,7 @@ export default defineComponent({
 			email: null as string | null,
 			codes: null as string[] | null,
 			generating: false,
+			themeStore: useThemeStore(),
 		};
 	},
 	async mounted() {
@@ -57,23 +59,68 @@ export default defineComponent({
 
 		<div class="flex flex-col gap-4">
 			<div class="panel row-between px-5 py-4">
-				<span class="text-sm font-medium text-slate-200">Username</span>
-				<span class="text-sm text-slate-400">{{ username ?? "—" }}</span>
+				<span class="text-sm font-medium text-foreground">Username</span>
+				<span class="text-sm text-muted-foreground">{{ username ?? "—" }}</span>
 			</div>
 			<div class="panel row-between px-5 py-4">
-				<span class="text-sm font-medium text-slate-200">Email</span>
-				<span class="text-sm text-slate-400">{{ email ?? "—" }}</span>
+				<span class="text-sm font-medium text-foreground">Email</span>
+				<span class="text-sm text-muted-foreground">{{ email ?? "—" }}</span>
 			</div>
 			<div class="panel row-between px-5 py-4">
-				<span class="text-sm font-medium text-slate-200">Language</span>
-				<span class="text-sm text-slate-400">English</span>
+				<span class="text-sm font-medium text-foreground">Language</span>
+				<span class="text-sm text-muted-foreground">English</span>
+			</div>
+
+			<div class="panel space-y-4 px-5 py-4">
+				<div>
+					<h2 class="text-sm font-medium text-foreground">Theme</h2>
+					<p class="mt-1 text-xs text-muted-foreground">
+						Pick how MemoNest looks. The choice is stored on this device and
+						is not synced to your account.
+					</p>
+				</div>
+				<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+					<li v-for="theme in themeStore.themeOptions" :key="theme.id">
+						<button
+							type="button"
+							class="w-full rounded-lg border p-3 text-left transition"
+							:class="
+								theme.id === themeStore.themeId
+									? 'border-ring bg-accent/40'
+									: 'border-border hover:bg-accent/30'
+							"
+							:aria-pressed="theme.id === themeStore.themeId"
+							@click="themeStore.select(theme.id)"
+						>
+							<span
+								class="mb-2 flex h-8 items-end gap-1 rounded-md border border-border p-1"
+								:style="{ backgroundColor: theme.colors.background }"
+							>
+								<span
+									class="h-2 w-6 rounded-sm"
+									:style="{ backgroundColor: theme.colors.primary }"
+								/>
+								<span
+									class="h-1.5 w-6 rounded-sm"
+									:style="{
+										backgroundColor: theme.colors.primary,
+										opacity: 0.4,
+									}"
+								/>
+							</span>
+							<span class="block text-sm font-medium text-foreground">
+								{{ theme.id }}
+							</span>
+						</button>
+					</li>
+				</ul>
 			</div>
 
 			<div class="panel space-y-4 px-5 py-4">
 				<div class="row-between">
 					<div>
-						<h2 class="text-sm font-medium text-slate-200">Recovery codes</h2>
-						<p class="mt-1 text-xs text-slate-500">
+						<h2 class="text-sm font-medium text-foreground">Recovery codes</h2>
+						<p class="mt-1 text-xs text-muted-foreground">
 							One-time codes that can reset your password if you ever forget it.
 							Generating a new set invalidates the previous one. They are shown
 							only once — store them somewhere safe.
@@ -88,12 +135,12 @@ export default defineComponent({
 					<li
 						v-for="code in codes"
 						:key="code"
-						class="recovery-code rounded-md bg-slate-900 px-3 py-1.5 font-mono text-sm text-slate-100"
+						class="recovery-code rounded-md bg-muted px-3 py-1.5 font-mono text-sm text-foreground"
 					>
 						{{ code }}
 					</li>
 				</ul>
-				<p v-else class="text-xs text-slate-600">
+				<p v-else class="text-xs text-muted-foreground">
 					No recovery codes set up yet.
 				</p>
 			</div>

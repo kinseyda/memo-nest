@@ -20,22 +20,22 @@ export default defineComponent({
 	<nav class="nav-bar">
 		<RouterLink
 			class="nav-link"
-			active-class="bg-slate-800 text-slate-100" :to="{ name: 'entries' }">
+			active-class="bg-accent text-accent-foreground" :to="{ name: 'entries' }">
 			Journal entries
 		</RouterLink>
 		<RouterLink
 			class="nav-link"
-			active-class="bg-slate-800 text-slate-100" :to="{ name: 'reports' }">
+			active-class="bg-accent text-accent-foreground" :to="{ name: 'reports' }">
 			Reports
 		</RouterLink>
 		<RouterLink
 			class="nav-link"
-			active-class="bg-slate-800 text-slate-100" :to="{ name: 'config' }">
+			active-class="bg-accent text-accent-foreground" :to="{ name: 'config' }">
 			Configure forms
 		</RouterLink>
 		<RouterLink
 			class="nav-link"
-			active-class="bg-slate-800 text-slate-100" :to="{ name: 'account' }">
+			active-class="bg-accent text-accent-foreground" :to="{ name: 'account' }">
 			Account settings
 		</RouterLink>
 	</nav>

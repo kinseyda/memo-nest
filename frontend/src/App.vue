@@ -123,9 +123,9 @@ async bootstrap() {
 </script>
 
 <template>
-<div class="min-h-screen bg-slate-950">
+<div class="min-h-screen bg-background">
 		<div v-if="state === 'initializing'" class="flex min-h-screen items-center justify-center">
-			<p class="text-lg text-slate-400">Loading…</p>
+			<p class="text-lg text-muted-foreground">Loading…</p>
 		</div>
 
 		<div v-else>
@@ -137,7 +137,7 @@ async bootstrap() {
 
 				<div
 					v-if="meError"
-					class="border-b border-amber-700/50 bg-amber-950/40 px-6 py-3 text-sm text-amber-300"
+					class="border-b border-amber-700 bg-amber-500/10 px-6 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
 				>
 					Could not load auth data from the API: {{ meError }}
 				</div>
@@ -145,7 +145,7 @@ async bootstrap() {
 				<component :is="currentLayout">
 					<template #header-actions>
 						<SyncStatus />
-						<span v-if="me" class="text-sm text-slate-400">
+						<span v-if="me" class="text-sm text-muted-foreground">
 							{{ displayName }}
 						</span>
 						<Button

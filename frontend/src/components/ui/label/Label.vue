@@ -14,7 +14,7 @@ const delegatedProps = reactiveOmit(props, "class")
   <RekaLabel
     data-slot="label"
     v-bind="delegatedProps"
-    :class="cn('text-sm leading-none font-medium text-slate-200 select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70', props.class)"
+    :class="cn('text-sm leading-none font-medium text-foreground select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70', props.class)"
   >
     <slot />
   </RekaLabel>

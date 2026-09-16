@@ -62,8 +62,8 @@ export default defineComponent({
 	<div class="flex min-h-screen items-center justify-center px-4 py-10">
 		<div class="w-full max-w-sm">
 			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-white">MemoNest</h1>
-				<p class="mt-1 text-sm text-slate-400">Choose a new password</p>
+				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Choose a new password</p>
 			</header>
 
 			<form v-if="hasToken" @submit.prevent="submit" class="panel space-y-4">
@@ -91,18 +91,18 @@ export default defineComponent({
 						:disabled="submitting"
 					/>
 				</div>
-				<Button type="submit" variant="indigo" class="w-full" :disabled="submitting">
+				<Button type="submit" variant="default" class="w-full" :disabled="submitting">
 					{{ submitting ? "Updating password…" : "Update password" }}
 				</Button>
 			</form>
 
 			<div v-else class="panel space-y-4">
-				<p class="text-sm text-slate-300">
+				<p class="text-sm text-foreground">
 					This reset link is invalid or has expired.
 				</p>
 				<RouterLink
 					:to="{ name: 'forgotPassword' }"
-					class="text-sm text-indigo-400 hover:underline"
+					class="text-sm text-primary hover:underline"
 				>
 					Request a new link
 				</RouterLink>

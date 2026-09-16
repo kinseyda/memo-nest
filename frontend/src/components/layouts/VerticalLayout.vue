@@ -20,7 +20,7 @@ export default defineComponent({
 
 <template>
 
-	<header class="flex items-center justify-end gap-3 border-b border-slate-800 px-6 py-3">
+	<header class="flex items-center justify-end gap-3 border-b border-border px-6 py-3">
 		<slot name="header-actions" />
 	</header>
 

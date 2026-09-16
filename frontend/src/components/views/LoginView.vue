@@ -106,23 +106,23 @@ export default defineComponent({
 	<div class="flex min-h-screen items-center justify-center px-4 py-10">
 		<div class="w-full max-w-sm">
 			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-white">MemoNest</h1>
-				<p class="mt-1 text-sm text-slate-400">Sign in to your journal</p>
+				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
+				<p class="mt-1 text-sm text-muted-foreground">Sign in to your journal</p>
 			</header>
 
 			<!-- Offline with a previously signed-in device: unlock, don't sign in. -->
 			<div v-if="showOfflineUnlock" class="panel space-y-4">
 				<div class="text-center">
-					<FingerprintIcon class="mx-auto mb-3 h-10 w-10 text-indigo-400" />
-					<p class="text-sm text-slate-300">
-						Welcome back, <span class="font-medium text-white">{{ unlockName }}</span>.
+					<FingerprintIcon class="mx-auto mb-3 h-10 w-10 text-primary" />
+					<p class="text-sm text-foreground">
+						Welcome back, <span class="font-medium">{{ unlockName }}</span>.
 					</p>
-					<p class="mt-1 text-xs text-slate-400">
+					<p class="mt-1 text-xs text-muted-foreground">
 						You're offline. Unlock this device to keep using your journal.
 					</p>
 				</div>
 				<Button
-					variant="indigo"
+					variant="default"
 					class="w-full"
 					:disabled="unlocking"
 					@click="unlock"
@@ -136,10 +136,10 @@ export default defineComponent({
 				v-else-if="showOfflineFirstUse"
 				class="panel space-y-4 text-center"
 			>
-				<p class="text-sm text-slate-300">
+				<p class="text-sm text-foreground">
 					You need an internet connection to sign in for the first time.
 				</p>
-				<p class="text-xs text-slate-400">
+				<p class="text-xs text-muted-foreground">
 					Once you've signed in once, you can open your journal offline on this
 					device.
 				</p>
@@ -169,22 +169,22 @@ export default defineComponent({
 						:disabled="submitting"
 					/>
 				</div>
-				<Button type="submit" variant="indigo" class="w-full" :disabled="submitting">
+				<Button type="submit" variant="default" class="w-full" :disabled="submitting">
 					{{ submitting ? "Signing in…" : "Sign in" }}
 				</Button>
 			</form>
 
 			<template v-if="!showOfflineUnlock">
-				<p class="mt-4 text-center text-sm text-slate-400">
+				<p class="mt-4 text-center text-sm text-muted-foreground">
 					No account?
-					<RouterLink :to="{ name: 'signUp' }" class="text-indigo-400 hover:underline">
+					<RouterLink :to="{ name: 'signUp' }" class="text-primary hover:underline">
 						Create one
 					</RouterLink>
 				</p>
 				<p class="mt-2 text-center text-sm">
 					<RouterLink
 						:to="{ name: 'forgotPassword' }"
-						class="text-slate-400 hover:text-slate-200 hover:underline"
+						class="text-muted-foreground hover:text-foreground hover:underline"
 					>
 						Forgot password?
 					</RouterLink>

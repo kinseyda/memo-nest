@@ -165,7 +165,7 @@ export default defineComponent({
 		</p>
 
 		<div v-else-if="error" class="panel--error">
-			<p class="text-sm text-rose-300">{{ error }}</p>
+			<p>{{ error }}</p>
 		</div>
 
 		<div
