@@ -3,6 +3,7 @@ import { defineComponent, onBeforeUnmount } from "vue";
 import { onSessionExpired, signOutUser } from "./lib/auth";
 import { getMe } from "./lib/repository";
 import { syncEngine } from "./lib/sync";
+import { setLocalUser } from "./lib/localApi";
 import { clearOfflineAccount, saveOfflineAccount } from "./lib/offlineAuth";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useLayoutStore } from "./stores/layout";
@@ -10,7 +11,6 @@ import { useSessionStore } from "./stores/session";
 import type { MePayload } from "../../shared/router";
 import HorizontalLayout from "./components/layouts/HorizontalLayout.vue";
 import VerticalLayout from "./components/layouts/VerticalLayout.vue";
-import OfflineBanner from "./components/OfflineBanner.vue";
 import SyncStatus from "./components/SyncStatus.vue";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -19,7 +19,7 @@ import "vue-sonner/style.css";
 type AuthState = "initializing" | "ready";
 
 export default defineComponent({
-	components: { HorizontalLayout, VerticalLayout, OfflineBanner, SyncStatus, Toaster, Button },
+	components: { HorizontalLayout, VerticalLayout, SyncStatus, Toaster, Button },
 	data() {
 		return {
 			state: "initializing" as AuthState,
@@ -47,10 +47,15 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		// After signing in (or back), fetch the profile for the layout header.
+		// After signing in (or back), fetch the profile for the layout header
+		// and converge the device store with the server now that a (local)
+		// session is live.
 		"$route.meta.public"(isPublic: boolean | undefined) {
-			if (!isPublic && !this.me) {
-				this.loadMe();
+			if (!isPublic) {
+				if (!this.me) {
+					this.loadMe();
+				}
+				void syncEngine.syncNow();
 			}
 		},
 	},
@@ -79,6 +84,11 @@ async bootstrap() {
 		this.state = "ready";
 		const connectivity = useConnectivityStore();
 		await connectivity.start();
+		await syncEngine.restore();
+		// Wire the online/foreground/poll triggers up front: a boot straight
+		// into a public route (e.g. the login page) would otherwise never call
+		// syncNow and those listeners would never attach.
+		syncEngine.wire();
 		if (this.$route.meta.public !== true) {
 			await this.loadMe();
 			// Kick a background sync now that we know a session is live: flush
@@ -102,6 +112,7 @@ async bootstrap() {
 			// guard can treat this device as signed-in. A failure to persist is
 			// not a profile-load failure — this session still works online.
 			this.sessionStore.noteSignedIn();
+			setLocalUser(this.me.claims);
 			try {
 				await saveOfflineAccount(this.me);
 			} catch (error) {
@@ -133,8 +144,6 @@ async bootstrap() {
 			<RouterView v-if="isPublicRoute" />
 
 			<div v-else class="flex min-h-screen flex-col">
-				<OfflineBanner />
-
 				<div
 					v-if="meError"
 					class="border-b border-amber-700 bg-amber-500/10 px-6 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"

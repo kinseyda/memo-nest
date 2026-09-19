@@ -1,32 +1,38 @@
 import { BiometricAuth, BiometryError, BiometryErrorType } from "@aparajita/capacitor-biometric-auth";
-import { getAccountRecord, setAccountRecord, type OfflineAccount } from "./db";
+import { getPref, removePref, setPref } from "./preferences";
 import type { MePayload } from "../../../shared/router";
 
 const OFFLINE_ACCOUNT_KEY = "offline";
+
+// Non-secret account metadata permitting offline unlock. The server user id
+// plus a couple of display strings are the only thing ever stored, so the
+// offline gate never touches credentials.
+export interface OfflineAccount {
+	userId: string;
+	username: string | null;
+	displayName: string | null;
+	createdAt: number;
+}
 
 // Offline "login" is a device unlock, not an auth event: only non-secret
 // metadata (never any password material) is cached, and access is granted by
 // the device owner satisfying biometrics or the device PIN/passcode/pattern.
 
 export async function saveOfflineAccount(me: MePayload): Promise<void> {
-	await setAccountRecord(OFFLINE_ACCOUNT_KEY, {
-		offline: {
-			userId: me.id,
-			username: me.username,
-			displayName: me.fullName,
-			createdAt: Date.now(),
-		},
+	await setPref(OFFLINE_ACCOUNT_KEY, {
+		userId: me.id,
+		username: me.username,
+		displayName: me.fullName,
+		createdAt: Date.now(),
 	});
 }
 
 export async function getOfflineAccount(): Promise<OfflineAccount | undefined> {
-	const record = await getAccountRecord(OFFLINE_ACCOUNT_KEY);
-	return record?.offline;
+	return getPref<OfflineAccount | undefined>(OFFLINE_ACCOUNT_KEY, undefined);
 }
 
 export async function clearOfflineAccount(): Promise<void> {
-	const record = await getAccountRecord(OFFLINE_ACCOUNT_KEY);
-	await setAccountRecord(OFFLINE_ACCOUNT_KEY, { ...record, offline: undefined });
+	await removePref(OFFLINE_ACCOUNT_KEY);
 }
 
 // Why a device prompt failed, so the UI can tell the user what to fix instead

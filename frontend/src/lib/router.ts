@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
+import { unlockLocalStore } from "./localApi";
 import { useSessionStore } from "@/stores/session";
 import JournalListView from "../components/views/JournalListView.vue";
 import JournalDetailView from "../components/views/JournalDetailView.vue";
@@ -87,6 +88,13 @@ router.beforeEach(async (to) => {
   // unlocked offline is never kicked back to the login screen on navigation.
   const sessionStore = useSessionStore();
   const authorized = hasSession || sessionStore.isOfflineUnlocked;
+
+  // A cold start with a live session but no cached offline account (fresh
+  // install, or the offline account was cleared) leaves the local caller
+  // detached; pin it to the session user before any view reads the store.
+  if (hasSession) {
+    await unlockLocalStore();
+  }
 
   const isPublic = to.meta.public === true;
   if (isPublic) {

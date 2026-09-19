@@ -1,10 +1,14 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { signInErrorText, signInUser } from "@/lib/auth";
+import { getBackendUrl, signInErrorText, signInUser } from "@/lib/auth";
+import { saveServerUrlForNextBoot } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import ServerAddressField from "@/components/ServerAddressField.vue";
+import { isNative, unlockLocalStore } from "@/lib/localApi";
+import { isNetworkFailure } from "@/lib/errors";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 import type { UnlockFailureKind } from "@/lib/offlineAuth";
@@ -12,11 +16,14 @@ import { FingerprintIcon } from "@lucide/vue";
 
 export default defineComponent({
 	name: "LoginView",
-	components: { Button, Input, Label, FingerprintIcon },
+	components: { Button, Input, Label, ServerAddressField, FingerprintIcon },
 	data() {
 		return {
 			identifier: "",
 			password: "",
+			// Pre-filled with the active backend; on native the user can point
+			// the app at a different instance (web renders no field for it).
+			serverUrl: getBackendUrl(),
 			submitting: false,
 			unlocking: false,
 			connectivity: useConnectivityStore(),
@@ -49,17 +56,35 @@ export default defineComponent({
 		async submit() {
 			this.submitting = true;
 			try {
+				// A changed server address takes effect on the next boot, so
+				// persist it and reload instead of attempting a sign-in against
+				// the old server.
+				const connection = await saveServerUrlForNextBoot(this.serverUrl);
+				if (connection.error) {
+					toast.error(connection.error);
+					return;
+				}
+				if (connection.reload) return;
 				const result = await signInUser(this.identifier, this.password);
 				if (result.status === "OK") {
-					// App.vue persists the offline-account record once the profile
-					// loads, which is what later enables offline unlock.
+					// Unlock the device journal store before the router leaves the
+					// public shell, or the first view (JournalList) hits a locked
+					// local store. App.vue later enriches the local user with the
+					// profile and persists the offline-account record.
+					await unlockLocalStore();
 					await this.$router.push({ name: "entries" });
 					return;
 				}
 				toast.error(signInErrorText(result));
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
-				toast.error(`Could not sign in: ${message}`);
+				// On native, a transport failure usually means the server field
+				// points at the wrong address, so point the user at it.
+				const hint =
+					isNative() && isNetworkFailure(error)
+						? " (check the server address above)"
+						: "";
+				toast.error(`Could not sign in: ${message}${hint}`);
 			} finally {
 				this.submitting = false;
 			}
@@ -146,6 +171,7 @@ export default defineComponent({
 			</div>
 
 			<form v-else @submit.prevent="submit" class="panel space-y-4">
+				<ServerAddressField v-model="serverUrl" :disabled="submitting" />
 				<div>
 					<Label for="email" class="mb-2 block">Username</Label>
 					<Input

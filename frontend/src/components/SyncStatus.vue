@@ -18,19 +18,29 @@ export default defineComponent({
 				this.syncStore.syncing ||
 				this.syncStore.pendingCount > 0 ||
 				this.syncStore.lastError !== null ||
-				(this.connectivity.isOnline && this.syncStore.lastSyncAt !== null)
+				!this.connectivity.isOnline ||
+				this.syncStore.lastSyncAt !== null
 			);
 		},
 		label(): string {
-			if (this.syncStore.syncing) return "Syncing…";
-			if (!this.connectivity.isOnline && this.syncStore.pendingCount > 0) {
-				return `${this.syncStore.pendingCount} pending`;
+			let text = "";
+			if (this.syncStore.syncing) {
+				text = "Syncing…";
+			} else if (!this.connectivity.isOnline) {
+				text =
+					this.syncStore.pendingCount > 0
+						? `${this.syncStore.pendingCount} pending · Offline`
+						: "Offline";
+			} else if (this.syncStore.lastError) {
+				text = "Sync failed";
 			}
-			if (this.syncStore.lastError) return "Sync failed";
+			// The last sync time is always visible once a sync has ever
+			// succeeded, whatever the current state.
 			if (this.syncStore.lastSyncAt !== null) {
-				return `Synced ${this.timeLabel(this.syncStore.lastSyncAt)}`;
+				const synced = `Synced ${this.timeLabel(this.syncStore.lastSyncAt)}`;
+				text = text ? `${text} · ${synced}` : synced;
 			}
-			return "";
+			return text;
 		},
 		detail(): string {
 			const parts: string[] = [];
@@ -46,7 +56,7 @@ export default defineComponent({
 		},
 	},
 	methods: {
-		retry() {
+		sync() {
 			void syncEngine.syncNow();
 		},
 		timeLabel(timestamp: number): string {
@@ -60,10 +70,12 @@ export default defineComponent({
 </script>
 
 <template>
-	<div
+	<button
 		v-if="show"
-		class="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground"
-		:title="detail"
+		type="button"
+		class="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent active:scale-[0.98]"
+		:title="`Sync now · ${detail}`"
+		@click="sync"
 	>
 		<span
 			v-if="syncStore.syncing"
@@ -73,16 +85,8 @@ export default defineComponent({
 			v-else-if="syncStore.lastError"
 			class="h-2 w-2 rounded-full bg-red-400"
 		/>
+		<span v-else-if="!connectivity.isOnline" class="h-2 w-2 rounded-full bg-zinc-400" />
 		<span v-else class="h-2 w-2 rounded-full bg-emerald-500" />
 		<span>{{ label }}</span>
-		<template v-if="syncStore.lastError && !syncStore.syncing">
-			<button
-				type="button"
-				class="rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-accent"
-				@click="retry"
-			>
-				Retry
-			</button>
-		</template>
-	</div>
+	</button>
 </template>

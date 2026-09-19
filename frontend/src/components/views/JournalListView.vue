@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { z } from "zod";
 import { toast } from "vue-sonner";
 import * as repository from "@/lib/repository";
+import { syncEngine } from "@/lib/sync";
 import { createDefaultJournal } from "../../../../shared/defaults";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,12 +26,15 @@ export default defineComponent({
 		};
 	},
 	mounted() {
-		this.loadJournals();
+		// Converge with the server before reading the local store so edits made
+		// elsewhere appear on this screen; a no-op on the web thin client.
+		void this.loadJournals();
 	},
 	methods: {
 		async loadJournals() {
 			this.loadingJournals = true;
 			try {
+				await syncEngine.syncNow();
 				this.journals = await repository.listJournals();
 			} catch (error) {
 				const message =

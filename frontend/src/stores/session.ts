@@ -1,8 +1,12 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { getOfflineAccount, promptDeviceAuth, type UnlockResult } from "@/lib/offlineAuth";
-import type { OfflineAccount } from "@/lib/db";
-
+import {
+	getOfflineAccount,
+	promptDeviceAuth,
+	type OfflineAccount,
+	type UnlockResult,
+} from "@/lib/offlineAuth";
+import { setLocalUser } from "@/lib/localApi";
 
 export const useSessionStore = defineStore("session", () => {
 	const state = ref<"anonymous" | "signedIn" | "offlineLocked" | "offlineUnlocked">(
@@ -14,10 +18,21 @@ export const useSessionStore = defineStore("session", () => {
 	const hasOfflineAccount = computed(() => offlineAccount.value !== null);
 
 	// Called once from main.ts before the router performs its first navigation,
-	// so the route guard can decide where a cold start lands.
+	// so the route guard can decide where a cold start lands. The local caller
+	// is pointed at the offline account here too, so an offline-native boot can
+	// read the journal store the moment the app unlocks.
 	async function restore(): Promise<void> {
 		const account = await getOfflineAccount();
 		offlineAccount.value = account ?? null;
+		if (account) {
+			setLocalUser({
+				sub: account.userId,
+				username: account.username ?? undefined,
+				name: account.displayName ?? undefined,
+			});
+		} else {
+			setLocalUser(null);
+		}
 		state.value = account ? "offlineLocked" : "anonymous";
 	}
 
@@ -43,6 +58,7 @@ export const useSessionStore = defineStore("session", () => {
 	// intentionally kept on mere session expiry so offline access survives.
 	function clearAccount(): void {
 		offlineAccount.value = null;
+		setLocalUser(null);
 		state.value = "anonymous";
 	}
 

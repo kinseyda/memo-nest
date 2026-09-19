@@ -2,6 +2,7 @@ import { createApp } from "vue";
 import { createPinia } from "pinia";
 import App from "./App.vue";
 import { router } from "./lib/router";
+import { applySavedServerUrl } from "./lib/serverConfig";
 import { initAuth } from "./lib/auth";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useSessionStore } from "./stores/session";
@@ -16,6 +17,10 @@ async function bootstrap() {
   // Apply the saved theme before anything async so the first paint already
   // uses it instead of flashing the default.
   useThemeStore(pinia).init();
+
+  // Pick the server this build talks to (a saved external/backup instance on
+  // native, the serving instance on web) before SuperTokens reads any config.
+  await applySavedServerUrl();
 
   // SuperTokens must be initialised before the router guard reads sessions.
   try {

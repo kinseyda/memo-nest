@@ -13,7 +13,11 @@ export interface Context {
   user: AuthenticatedUser | null;
 }
 
-const t = initTRPC.context<Context>().create();
+// allowOutsideOfServer lets the same router builder run inside the Capacitor
+// webview, where tRPC's not-a-server guard would otherwise throw. The device
+// calls this router in-process (no HTTP link), which is exactly the escape
+// hatch tRPC provides for.
+const t = initTRPC.context<Context>().create({ allowOutsideOfServer: true });
 
 export const router = t.router;
 export const publicProcedure = t.procedure;

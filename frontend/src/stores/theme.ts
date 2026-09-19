@@ -16,7 +16,10 @@ export interface ThemeInfo {
 // palette, and `--theme-dark` decides light vs. dark. This module reads those
 // blocks back at runtime so the two never drift. The first discovered theme is
 // the list order in the picker and the default on first launch.
-const themeInfos: ThemeInfo[] = [];
+//
+// Reactive because discovery can finish after the store is first used (vite dev
+// injects the stylesheet asynchronously) — computeds must pick up late themes.
+const themeInfos = ref<ThemeInfo[]>([]);
 
 interface DiscoveredRule {
 	id: string;
@@ -66,7 +69,7 @@ function collectThemeRules(): DiscoveredRule[] {
 // would paint — including the light/midnight blocks, which intentionally set
 // only --theme-dark and fall back to the :root / .dark base palettes.
 function discoverThemes(): void {
-	if (themeInfos.length > 0) return;
+	if (themeInfos.value.length > 0) return;
 	const root = document.documentElement;
 	const previousTheme = root.dataset.theme;
 	const wasDark = root.classList.contains("dark");
@@ -74,7 +77,7 @@ function discoverThemes(): void {
 		root.dataset.theme = id;
 		root.classList.toggle("dark", dark);
 		const styles = getComputedStyle(root);
-		themeInfos.push({
+		themeInfos.value.push({
 			id,
 			dark,
 			colors: {
@@ -93,22 +96,25 @@ export const useThemeStore = defineStore("theme", () => {
 
 	const option = computed(
 		() =>
-			themeInfos.find((theme) => theme.id === themeId.value) ??
-			themeInfos[0] ??
+			themeInfos.value.find((theme) => theme.id === themeId.value) ??
+			themeInfos.value[0] ??
 			null,
 	);
 	const isDark = computed(() => option.value?.dark ?? false);
 
 	// The settings picker renders this list; discoverThemes() (run in init,
 	// before mount) populates it.
-	const themeOptions = computed(() => themeInfos);
+	const themeOptions = computed(() => themeInfos.value);
 
 	// Reads the persisted choice once (synchronously) so the correct theme is
 	// applied on the first render instead of flashing the default.
 	function load(): void {
 		try {
 			const stored = localStorage.getItem(STORAGE_KEY);
-			if (stored !== null && themeInfos.some((theme) => theme.id === stored)) {
+			if (
+				stored !== null &&
+				themeInfos.value.some((theme) => theme.id === stored)
+			) {
 				themeId.value = stored;
 			}
 		} catch {
@@ -134,13 +140,41 @@ export const useThemeStore = defineStore("theme", () => {
 		root.classList.toggle("dark", isDark.value);
 	}
 
+	// How long a cold boot may wait for the themed stylesheet before giving up
+	// on a late discovery pass.
+	const DISCOVERY_DEADLINE_MS = 5000;
+
+	// Applies the current selection. Guarded so discovery can re-run when the
+	// first attempt came up empty (see init).
+	function finishInit(): void {
+		discoverThemes();
+		themeId.value = themeInfos.value[0]?.id ?? "";
+		load();
+		apply();
+	}
+
 	function init(): void {
 		// Discover before apply so the temporary `data-theme`/`.dark` swaps
 		// never paint, and so load() can validate the stored choice.
-		discoverThemes();
-		themeId.value = themeInfos[0]?.id ?? "";
-		load();
-		apply();
+		finishInit();
+
+		// vite dev injects the app stylesheet asynchronously when it begins with
+		// @import, so a cold boot in some browsers reaches init() before any
+		// :root[data-theme=…] rules are registered — and discovery is cached, so
+		// a single early miss would leave the theme list permanently empty.
+		// Poll until the rules appear (or a deadline passes), then apply.
+		if (themeInfos.value.length === 0) {
+			const deadline = Date.now() + DISCOVERY_DEADLINE_MS;
+			const pollForThemeSheet = () => {
+				discoverThemes();
+				if (themeInfos.value.length > 0 || Date.now() > deadline) {
+					finishInit();
+					return;
+				}
+				setTimeout(pollForThemeSheet, 50);
+			};
+			setTimeout(pollForThemeSheet, 50);
+		}
 	}
 
 	return {

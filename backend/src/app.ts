@@ -2,8 +2,9 @@ import express from "express";
 import cors from "cors";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { getUser } from "supertokens-node";
-import { appRouter } from "../../shared/router.js";
+import { createAppRouter } from "../../shared/router.js";
 import { createContext } from "./trpc.js";
+import { serverFsStore } from "./fsStore.js";
 import {
   authErrorHandler,
   authMiddleware,
@@ -19,6 +20,8 @@ import Session from "supertokens-node/recipe/session";
 import EmailPassword from "supertokens-node/recipe/emailpassword";
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
+
+const appRouter = createAppRouter({ storage: serverFsStore });
 
 export function createApp(): express.Express {
   initAuth();

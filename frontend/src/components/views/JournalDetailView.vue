@@ -1,6 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import * as repository from "@/lib/repository";
+import { syncEngine } from "@/lib/sync";
 import { Button } from "@/components/ui/button";
 import JournalEntryList from "../journals/JournalEntryList.vue";
 import type { DayRecordPayload, JournalConfiguration } from "../../../../shared/types";
@@ -33,6 +34,9 @@ export default defineComponent({
 			this.journal = null;
 			this.error = null;
 			try {
+				// Converge with the server before reading the local store so
+				// entries added elsewhere appear here; a no-op on the web.
+				await syncEngine.syncNow();
 				this.journal = await repository.getJournalConfig({
 					journalId: this.journalId,
 				});

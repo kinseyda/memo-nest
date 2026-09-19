@@ -2,8 +2,21 @@ import SuperTokens from "supertokens-web-js";
 import Session from "supertokens-web-js/recipe/session";
 import EmailPassword from "supertokens-web-js/recipe/emailpassword";
 
-export const backendUrl =
-  import.meta.env.VITE_BACKEND_URL ?? "http://localhost:3000";
+let backendUrl = import.meta.env.VITE_BACKEND_URL ?? "http://localhost:3000";
+
+// The backend the app talks to. Web builds fix this at build time — the page
+// always talks to the same instance that served it. Native builds let the user
+// choose an external/backup instance from the login screen; main.ts applies the
+// saved value here before SuperTokens initialises, so auth and the tRPC API
+// agree on one host for the whole session.
+export function getBackendUrl(): string {
+  return backendUrl;
+}
+
+/** Reroutes all API traffic; meaningful before initAuth() runs in main.ts. */
+export function setBackendUrl(url: string): void {
+  backendUrl = url;
+}
 
 let onSessionExpiredCallback: (() => void) | undefined;
 
@@ -18,7 +31,7 @@ export function initAuth(): void {
   SuperTokens.init({
     appInfo: {
       appName: "MemoNest",
-      apiDomain: backendUrl,
+      apiDomain: getBackendUrl(),
       apiBasePath: "/auth",
     },
     recipeList: [
@@ -90,7 +103,7 @@ export async function submitNewPassword(newPassword: string) {
 // does not attach the access token; it is sent explicitly.
 async function authorizedPost(path: string, body: unknown): Promise<Response> {
   const accessToken = await Session.getAccessToken();
-  return fetch(`${backendUrl}${path}`, {
+  return fetch(`${getBackendUrl()}${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -122,7 +135,7 @@ export async function redeemRecoveryCode(input: {
   newPassword: string;
 }): Promise<RedeemRecoveryCodeResult> {
   try {
-    const res = await fetch(`${backendUrl}/recovery/change-password`, {
+    const res = await fetch(`${getBackendUrl()}/recovery/change-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),

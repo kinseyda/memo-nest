@@ -19,8 +19,11 @@ can arrange by month.
   dropdown).
 - **Grid view** — each day is a square; see daily form and quick-form submissions
   per day and edit them in place.
-- **Offline-first** — the frontend caches changes locally (IndexedDB) and syncs
-  with the backend when online.
+- **Offline-first** — journal data lives in a local JSON store on the device
+  and syncs with the backend via whole-file, last-write-wins convergence (see
+  [Offline and Sync](#offline-and-sync)). On mobile, edits work without any
+  connection. On the web the app is a thin client that reads and writes the
+  server directly.
 - **Self-hosted** — runs entirely in Docker; no third-party hosting services.
 - **Auth via SuperTokens** — hosted auth APIs + custom sign-in/register pages.
 - **Exportable data** — data is stored as plain JSON files, easy to back up or
@@ -38,7 +41,7 @@ can arrange by month.
 | Backend    | Node.js, Express, tRPC server |
 | Type safety| tRPC with Zod validation, shared router + types in a `shared` workspace |
 | Auth       | SuperTokens (email/password), Postgres for auth state, bearer-header sessions via `supertokens-node` |
-| Storage    | Plain JSON files on disk (`data/`), separated per user |
+| Storage    | Plain JSON files on disk — server `data/` plus an on-device store on mobile (LWW-envelope sync) |
 | Deploy     | Docker + docker compose (multi-stage builds) |
 | Tests      | Vitest (backend), Playwright (end-to-end) |
 
@@ -61,6 +64,7 @@ requests automatically.
 │   │   ├── index.ts    # entry point (HTTP server bootstrap + demo-user seed)
 │   │   ├── app.ts      # express app, CORS, SuperTokens middleware, /trpc and /health routes
 │   │   ├── auth.ts     # SuperTokens init + session→user resolution
+│   │   ├── fsStore.ts  # server FileStore: per-journal envelopes as JSON under data/
 │   │   └── trpc.ts     # tRPC context (resolves the bearer session)
 │   └── test/           # Vitest unit/integration tests
 │
@@ -69,18 +73,25 @@ requests automatically.
 │   │   ├── App.vue     # root component (session-gated layout)
 │   │   ├── components/views/   # includes the custom auth pages
 │   │   └── lib/
-│   │       ├── auth.ts # supertokens-web-js init + auth API wrappers
-│   │       └── trpc.ts # typed tRPC client (auth header attached automatically)
+│   │       ├── auth.ts          # supertokens-web-js init + auth API wrappers
+│   │       ├── trpc.ts          # typed tRPC client (auth header attached automatically)
+│   │       ├── sync.ts          # native sync engine (pull/push, triggers, 60s poll)
+│   │       ├── localApi.ts      # native vs web split; local caller + offline unlock
+│   │       ├── capacitorStore.ts# on-device JSON store over Capacitor Filesystem
+│   │       └── serverConfig.ts  # persisted backend URL + native runtime override
 │   ├── android/        # generated Capacitor Android project
 │   ├── ios/            # generated Capacitor iOS project
 │   ├── capacitor.config.ts
-│   ├── .env.android    # Android build env (emulator host: 10.0.2.2)
+│   ├── .env.android    # Android build env (backend URL baked at build time)
 │   ├── .env.ios        # iOS build env (simulator host: localhost)
 │   └── vite.config.ts
 │
 ├── shared/             # tRPC router, context types, and Zod schemas
-│   ├── router.ts       # appRouter definition
-│   └── trpc.ts         # tRPC init + protected/public procedures
+│   ├── router.ts       # appRouter definition (procedures incl. sync)
+│   ├── trpc.ts         # tRPC init + protected/public procedures
+│   ├── fileStore.ts    # FileStore contract shared by server + device stores
+│   ├── paths.ts        # logical journal-path rules + safety pattern
+│   └── schemas.ts      # Zod input schemas (sync envelopes, forms)
 │
 ├── e2e/                # Playwright end-to-end tests (auth flows)
 │   ├── auth.spec.ts
@@ -345,6 +356,12 @@ VITE_BACKEND_URL=http://192.168.1.42:3000     # <- your LAN IP
 > Keep a note of the original `http://10.0.2.2:3000` so you can switch back for
 > the emulator later. `capacitor.config.ts` automatically whitelists whichever
 > host it parses from this file, so nothing else needs editing.
+>
+> **No rebuild needed — override at runtime:** native builds show a **server
+> address** field on the sign-in/sign-up screens. It starts with the baked-in
+> URL and persists whatever you type (used until changed or the app is
+> reinstalled), so a physical device can point at your machine without editing
+> `.env.android` and rebuilding. The field only appears on native builds.
 
 **Option B — USB with `adb reverse` (no LAN/IP config).**
 
@@ -400,20 +417,27 @@ phone the first time.
 
 1. Sign in with the demo user: username `demo`, password `demopassword1`.
 2. Add a journal entry — it should appear in the day grid.
-3. **Offline check:** turn on Airplane Mode, keep using the app (reads come from
-   the local IndexedDB cache, writes get queued — the header shows
-   `N pending`), then turn Airplane Mode off. The status pill should show
-   `Syncing…` and then `Synced HH:MM`, and the offline banner disappears.
+3. **Offline check:** turn on Airplane Mode, keep using the app (reads and
+   writes come from the on-device JSON store; the status pill settles to
+   `Offline`, or `N pending · Offline` if you edited something). Turn Airplane
+   Mode off — the pill shows `Syncing…` then `Synced HH:MM`. The pill always
+   shows the last sync time, and tapping it forces an immediate sync.
 4. **Offline unlock check:** after signing in once (so the app has cached your
    account), relaunch the app in Airplane Mode with the session expired or the
    cache granted — the sign-in screen shows **Unlock offline**, gated by the
    phone's fingerprint/PIN.
+5. **Multi-device check:** create or edit something in the web app. It appears
+   on the phone within about a minute (the foreground poll), or immediately the
+   next time you open a journal screen, sign in, or tap the sync pill. Changes
+   made on the phone reach the server the same way.
 
 #### 3.8 Troubleshooting
 
 - **Sign-in fails or "network request failed":** the baked-in URL is wrong or
-  unreachable. Open `http://<LAN-IP>:3000/health` in the phone's browser (same
-  Wi-Fi) — if that fails it's a network/firewall issue, not the app.
+  unreachable. On a native build, type the correct address into the **server
+  address** field on the sign-in screen (no rebuild needed). Open
+  `http://<LAN-IP>:3000/health` in the phone's browser (same Wi-Fi) — if that
+  fails it's a network/firewall issue, not the app.
 - **Phone can't reach the machine despite being on the same Wi-Fi:** your OS
   firewall may be blocking inbound connections on port `3000`. On Windows,
   allow Node.js/Docker through the firewall for *Private* networks; on macOS,
@@ -423,7 +447,8 @@ phone the first time.
   which blocks device-to-device traffic.
 - **You changed `.env.android` but the app still uses the old URL:** the URL is
   baked in at build time — re-run `npm run sync:android` (and uninstall/reinstall
-  if the OS cached the old bundle).
+  if the OS cached the old bundle). Alternatively, set the address at the
+  sign-in screen, which overrides the baked value without a rebuild.
 - **Changes made in Android Studio aren't visible:** if you've been editing the
   Vite app, run `npm run sync:android` again so the latest web bundle is copied
   into the project before you press Run.
@@ -453,6 +478,11 @@ equivalent over USB.
 npm test --workspace backend
 ```
 
+The suite covers the journal/day-record procedures, **sync** (`sync.test.ts` —
+pull/push/manifest, tombstones, LWW conflicts, path safety, auth), profile/auth,
+and the HTTP API. The on-device store and sync-engine triggers are exercised
+manually on a device/emulator (no frontend test runner).
+
 **Type checking:**
 
 ```bash
@@ -476,16 +506,23 @@ frontend to come up.
 
 ## Data Storage
 
-User data is stored as **plain JSON files** on disk, organized per user:
+User data is stored as **plain JSON files** on disk, organized per user and then
+per journal:
 
 ```
 data/<supertokens-user-id>/
-  <fileName>.json
+  <journal-id>/
+    config.json        # the journal's configuration
+    <date>.json        # one file per day (daily + quick entries)
 ```
 
-The directory is controlled by the backend `DATA_DIR` env var (`data` by default,
-mounted from the compose volume). Because it is plain JSON, it can be backed up,
-inspected, or exported to other formats directly.
+Logical paths are always `{journalId}/config.json` or `{journalId}/{date}.json`
+— enforced and shared by `shared/paths.ts`. The directory is controlled by the
+backend `DATA_DIR` env var (`data` by default, mounted from the compose volume).
+Because the files are plain JSON, they can be backed up, inspected, or exported
+to other formats directly. The mobile app mirrors the same layout on the device
+in its Documents `memonest/` directory, so it can be read offline without any
+server round trip.
 
 Account data (the optional email, recovery-code hashes) is kept out of this
 directory: it is stored in the SuperTokens core via the `usermetadata` recipe,
@@ -496,6 +533,31 @@ holds accounts and sessions, and `data/` holds journal content only.
 > in transit (e.g. a reverse proxy terminating TLS in front of the compose stack
 > for production use). At rest, data is stored unencrypted in the JSON files, so
 > protect the `data/` volume accordingly.
+
+---
+
+## Offline and Sync
+
+The server's `FileStore` (JSON envelopes under `data/`) and the mobile app's
+on-device store share the same `FileStore` contract, so both sides speak one
+sync protocol — a tRPC `sync` router served over `/trpc`.
+
+- Every document is an **envelope** — `{ updatedAt, data? }`, or `{ updatedAt,
+  deleted: true }` for a tombstone — and the higher `updatedAt` always wins
+  (last-write-wins).
+- A sync run **pulls** every server envelope newer than the device's own
+  manifest and applies it locally, then **pushes** the device's full set; the
+  server applies only what is newer and reports each path's effective state.
+  Tombstones confirmed by the server are physically removed from the device.
+- Transport failures (offline, unreachable backend) mark the app offline and
+  leave local changes queued; anything else surfaces as a message in the status
+  pill.
+
+Sync is triggered by: app start into an authenticated screen, sign-in / offline
+unlock, any local edit (debounced 500 ms), the network coming back, the app
+returning to the foreground, navigating the journals/entries screens, a 60-second
+foreground poll, and tapping the status pill. The pill always shows the last
+sync time.
 
 ---
 

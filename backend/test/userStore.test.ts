@@ -108,9 +108,10 @@ describe("recovery codes", () => {
       false,
     );
     await expect(verifyRecoveryCode("user-1", "")).resolves.toBe(false);
-    await expect(verifyRecoveryCode("user-1", code.slice(0, -1) + "f")).resolves.toBe(
-      false,
-    );
+    // Codes are random hex, so the last character may already be an "f";
+    // force a guaranteed-different last character instead of assuming it is.
+    const alteredLast = code.slice(0, -1) + (code.slice(-1) === "a" ? "b" : "a");
+    await expect(verifyRecoveryCode("user-1", alteredLast)).resolves.toBe(false);
   });
 
   it("redeems a code exactly once and ignores dashes and case", async () => {
