@@ -16,7 +16,6 @@ export default defineConfig({
       { text: "Architecture", link: "/architecture/" },
       { text: "API", link: "/api/" },
       { text: "Development", link: "/development/" },
-      { text: "ADRs", link: "/adr/" },
     ],
 
     sidebar: [
@@ -28,7 +27,6 @@ export default defineConfig({
           { text: "Architecture", link: "/architecture/" },
           { text: "API", link: "/api/" },
           { text: "Development", link: "/development/" },
-          { text: "Architecture Decision Records", link: "/adr/" },
         ],
       },
     ],

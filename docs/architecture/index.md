@@ -1,5 +1,222 @@
 # Architecture
 
-TODO: Project architecture, sync protocol, storage layout, and security model.
+MemoNest is a monorepo of four npm workspaces. This page explains how the
+pieces fit together: the runtime topology, the shared data model, the storage
+contract, the sync protocol, and the auth model.
 
-This page is a placeholder.
+## Workspaces
+
+| Workspace | What lives here |
+| --- | --- |
+| `shared/` | The tRPC router, Zod schemas, domain types, and the `FileStore` contract — imported by both server and client |
+| `backend/` | Express + tRPC server, SuperTokens init, the disk `FileStore` |
+| `frontend/` | The Vue 3 SPA (web + Capacitor mobile shells) |
+| `docs/` | This VitePress site + the OpenAPI generator |
+
+The API contract is defined **once** in `shared/` and consumed by both sides:
+a tRPC procedure is literally the same function on the server and (for
+offline mode) on-device.
+
+## Runtime topology
+
+```
+                 ┌──────────────────────────────────────────┐
+   Browser ─────►│  frontend (Vite dev / nginx)  :5173/80   │
+                 └───────────────┬──────────────────────────┘
+                                 │  HTTP + bearer token
+                                 ▼
+  Mobile (Capacitor)         ┌──────────────────────┐      ┌──────────────────┐
+  ┌─────────────────┐        │ backend (Express +   │      │ SuperTokens core │
+  │ in-process      │        │ tRPC)      :3000     │─────►│      :3567       │
+  │ router (same    │  HTTP  │                      │      └────────┬─────────┘
+  │ code from       │◄──────►│ /trpc  /auth  /health│               │
+  │ shared/)        │        └──────────┬───────────┘               ▼
+  │ deviceStore      │                   │ FileStore           Postgres
+  │ (JSON on device) │                   ▼                  (auth state)
+  └─────────────────┘          data/<userId>/<journalId>/
+                                  config.json + <date>.json
+```
+
+There are two shapes of client, and the codebase deliberately supports both:
+
+- **Web — thin client.** Every read and write goes straight to the server
+  through tRPC. There is no device store, no outbox, no sync engine.
+- **Native (Capacitor) — offline-first.** The device runs the **whole tRPC
+  router in-process** against a local JSON-file store. Views talk to one
+  consistent repository layer; on native it resolves to the in-process caller,
+  on web to the remote client. A background sync engine converges the device
+  store with the server (see [Sync protocol](#sync-protocol)).
+
+The frontend never calls two different APIs: a thin manager maps the
+client-shaped calls onto whichever backend (in-process router or HTTP) is
+active. On native, the router is run under the session's user id, which scopes
+the store exactly like the server scopes `data/<userId>/...`.
+
+## Data model
+
+All entities carry a UUID `id`. Field values keep a **snapshot of their field
+configuration** (`fieldConfig`), so a journal is readable even after the form
+was later re-configured.
+
+```
+JournalConfiguration
+├─ name
+├─ dailyFormConfiguration   FormConfiguration
+│   └─ groups: FieldGroup[] ── fields: FormFieldConfiguration[]
+└─ quickFormConfiguration   FormConfiguration (same shape)
+
+FormFieldConfiguration (discriminated by type)
+├─ text        { id, name, label }
+├─ number      { id, name, label }
+├─ boolean     { id, name, label }
+└─ multiselect { id, name, label, options: string[] }
+
+DayRecord                   (one JSON file per day)
+├─ date                    "YYYY-MM-DD"
+├─ dailyFormEntry          FormEntry (one, replaces the previous — "edit today")
+└─ quickFormEntries        FormEntry[] (append-only by id)
+    FormEntry ── fieldValues: FieldValue[] { id, fieldConfig, value }
+```
+
+### Logical paths
+
+Both the server and the device store agree on the same logical paths, so the
+sync protocol needs no path translation — a device's folder tree could be
+dropped onto a server's `data/` dir verbatim:
+
+```
+{journalId}/config.json     the journal's configuration
+{journalId}/{date}.json     the day record for {date}
+```
+
+Journal ids are restricted to `[a-zA-Z0-9_-]{1,64}` (path-safe), enforced in
+one place (`shared/paths.ts`) and reused by the storage implementations, the
+router, and the sync schemas — nothing outside that shape ever touches disk.
+
+## Storage: the FileStore contract
+
+`shared/fileStore.ts` defines a small async interface implemented twice:
+
+- `backend/src/fsStore.ts` (`nodeFsStore`) — JSON envelopes under `DATA_DIR`.
+- `frontend/src/lib/capacitorStore.ts` (`deviceStore`) — the same layout under
+  the app's Documents `memonest/<userId>/...` directory.
+
+```ts
+interface FileStore {
+  get(userId, path): Promise<StoredEnvelope | undefined>;
+  put(userId, path, data): Promise<number>;        // write, bump revision
+  tombstone(userId, path): Promise<number>;        // delete = new revision
+  deletePhysical(userId, path): Promise<void>;     // remove file after sync confirms
+  applyRemote(userId, path, incoming): Promise<ApplyRemoteResult>; // LWW
+  scan(userId): Promise<Record<string, ScanEntry>>; // derived manifest
+}
+```
+
+Every stored entity is wrapped in an **envelope**:
+
+```json
+{ "updatedAt": 1768462152000, "data": { ... } }        // live record
+{ "updatedAt": 1768462200000, "deleted": true }        // tombstone
+```
+
+- `updatedAt` is a strictly monotonic revision (`Date.now()` or previous + 1,
+  whichever is higher) used for last-write-wins conflict resolution — two
+  writes in the same millisecond cannot tie.
+- **Deletion is a state change, not a file removal.** A tombstone carries the
+  revision at which the delete happened, so a sync diff needs no separate
+  bookkeeping document: `scan()` derives the whole picture from the envelope
+  headers alone.
+- `applyRemote` applies an incoming envelope **only when it is strictly newer**
+  than the stored one (LWW) and reports the effective state afterwards, so the
+  caller can advance its own copy and stop re-pushing the path.
+
+## Sync protocol
+
+The sync router (`sync.manifest`, `sync.pull`, `sync.push`) is served over
+`/trpc` and speaks only in envelopes and manifest maps. A sync run on a
+device:
+
+1. **Pull.** Send the device's manifest (`{path: {updatedAt, deleted?}}`), and
+   the server returns every envelope the device is missing or has at an older
+   revision. A tombstone is **never** handed to a device that has no record of
+   the path — otherwise a phantom delete would be fabricated and re-pushed
+   forever.
+2. **Apply locally.** Each pulled envelope is written through the device store
+   (LWW on the device side too).
+3. **Push.** Send the device's **full set** of envelopes. The server applies
+   journal configs before their day records, so a journal created offline
+   exists by the time its records arrive. Live payloads are validated against
+   their entity schema before being written; a malformed one fails the whole
+   push loudly. A record whose journal has not reached the server yet is
+   skipped per-item (`journalMissing`) rather than failing — a later pull or
+   the config in the same batch converges it.
+4. **Retire tombstones.** After the server confirms a path is deleted
+   (`currentDeleted: true`), the device physically removes the file, double-
+   checking the local envelope really is a tombstone first. The server keeps
+   the tombstone so other devices still learn about the delete.
+
+Because pushing the full set is safe (the server rejects anything stale by
+LWW), there is no ordering, causality, or per-item protocol state — the store
+itself is the durable change log, so there is no separate outbox file either.
+
+### What triggers a sync (native only)
+
+App start into an authenticated screen, sign-in / offline unlock, any local
+edit (debounced 500 ms), the network coming back, the app returning to the
+foreground, navigating the journals/entries screens, a 60-second foreground
+poll, and tapping the status pill (which always shows the last sync time).
+Transport failures mark the app offline and leave local changes pending;
+anything else surfaces as a message in the status pill.
+
+## Auth
+
+Auth is provided by **SuperTokens** (self-hosted core + Postgres) with
+sessions exchanged as **bearer headers**. The backend mounts the SuperTokens
+`/auth/*` API routes and resolves the request's session into the tRPC context;
+`protectedProcedure` (the `isAuthed` middleware) rejects unauthenticated calls
+with `UNAUTHORIZED`. The web-js SDK attaches and refreshes the `Authorization`
+header automatically; sessions are refreshed on 401s.
+
+Design decisions that shape account management:
+
+- **Username is the identity.** Sign-in and password reset use the username
+  (`3–32` chars of letters, numbers, `.`, `_`, `-`). The backend stores it in
+  the email-password recipe's "email" field (keeping SuperTokens' own
+  identifier constraints) and keeps the real account record in UserMetadata.
+- **Email is optional** and used only for password recovery (`EmailPassword`
+  reset links) — it is never a sign-in identifier.
+- **Recovery codes** are a second, always-available reset path for accounts
+  without an email. Ten single-use codes are generated from Account settings,
+  each a random 12-hex string shown once; only salted SHA-256 hashes are
+  stored, compared with constant-time equality. Unknown usernames and wrong
+  codes produce the same response so the endpoints cannot enumerate accounts.
+- **Offline unlock is not auth.** Native builds cache only non-secret account
+  metadata (user id + display strings) and gate offline access with the
+  device's own biometrics / PIN / passcode. A session expiring never wipes
+  that cache; only an explicit sign-out does.
+
+## Security model
+
+- **Path safety.** The single `journalPathPattern` plus schema-level regexes
+  keep all reads and writes inside `{journalId}/config.json` and
+  `{journalId}/{date}.json` — no user input can traverse out of the data
+  directory.
+- **In transit.** Traffic between the client and the stack should be
+  encrypted; put a TLS-terminating reverse proxy in front of compose for
+  production. The demo setup is plain HTTP on localhost.
+- **At rest.** Journal JSON files are stored **unencrypted**: protect the
+  `data/` volume and the device Documents directory accordingly. Account data
+  lives in the auth Postgres volume, not in `data/`.
+- **Envelope validation.** Anything written through the API is validated
+  against its entity schema server-side; stored files that fail to parse are
+  skipped by `scan()` rather than crashing the manifest.
+
+## Conventions that keep it running
+
+- Vue components use the **Options API** (`defineComponent`); shadcn-vue UI
+  primitives under `frontend/src/components/ui/` are generated and stay
+  Composition API.
+- Every storage, router, and schema concept is single-sourced in `shared/` so
+  the server and the device cannot drift apart.
+- The OpenAPI spec at `docs/public/openapi.json` is **generated** from the
+  router (see [API](/api/) and [Development](/development/)).

@@ -1,5 +1,153 @@
 # Getting Started
 
-TODO: How to run and use the application.
+This page walks you through running MemoNest locally and signing in for the
+first time.
 
-This page is a placeholder.
+## Prerequisites
+
+- **Docker** with Docker Compose v2 — required for the full stack (the
+  backing auth service, SuperTokens, must run in Docker even for manual local
+  development).
+- **Node.js 22+** and **npm** — only for running services outside Docker and
+  for mobile builds.
+- **Mobile only:** Android Studio / Android SDK (min SDK 24) for Android;
+  macOS with Xcode for iOS.
+
+## 1. Run the full stack with Docker Compose
+
+```bash
+docker compose up --build
+```
+
+This starts four services and is the fastest way to try everything:
+
+| Service | URL | Notes |
+| --- | --- | --- |
+| Frontend | `http://localhost:5173` | Vite dev server (hot reload) |
+| Backend API | `http://localhost:3000` | tRPC at `/trpc`, health at `/health` |
+| SuperTokens core | `http://localhost:3567` | auth APIs are exposed by the backend at `/auth` |
+| SuperTokens DB | internal (Postgres 17) | auth state only |
+
+### Sign in with the demo user
+
+- **Username:** `demo`
+- **Email** (optional, used only for password recovery): `demo@memo-nest.local`
+- **Password:** `demopassword1`
+
+The demo user is seeded into SuperTokens when the backend starts. You can
+disable seeding with `SEED_DEMO_USER=0` and override the credentials with
+`SUPERTOKENS_DEMO_USERNAME`, `SUPERTOKENS_DEMO_EMAIL`, and
+`SUPERTOKENS_DEMO_PASSWORD`.
+
+> Data the backend writes is persisted to `./data/` on your host through the
+> compose volume mount.
+
+## 2. First walkthrough
+
+1. Open `http://localhost:5173` and sign in with `demo` / `demopassword1`.
+2. **Config** tab — create a journal (e.g. "Daily health") and give its daily
+   and quick forms some groups and fields: a boolean for "Medication taken",
+   a multiselect for "Mood", a number for "Hours slept", etc.
+3. **Entries** tab — the journal appears in the list. Open it: today's square
+   is ready to edit in the grid view; the **+** button opens the daily form or
+   a blank quick form.
+4. Try the status pill in the header — it shows the last sync time and forces
+   a sync when tapped.
+
+For a mobile deep-dive (offline editing, offline unlock), see the
+[Development](/development/) page's mobile section.
+
+## 3. Manual local development (without the compose frontend/backend)
+
+You still need the SuperTokens core running:
+
+```bash
+docker compose up -d supertokens
+npm install
+```
+
+Run the backend (defaults assume SuperTokens core is at `localhost:3567`):
+
+```bash
+npm run dev --workspace backend
+```
+
+Run the frontend:
+
+```bash
+cp frontend/.env.example frontend/.env   # optional; defaults already point at localhost
+npm run dev --workspace frontend
+```
+
+Open `http://localhost:5173`. The Vite dev server proxies nothing — the
+frontend calls the backend directly at `VITE_BACKEND_URL`
+(`http://localhost:3000` by default).
+
+> In development the password-reset email is not sent; the reset link is
+> printed to the backend console instead.
+
+## 4. Accounts, passwords, and recovery
+
+- Accounts are identified by a **username** (`3–32` characters of letters,
+  numbers, `.`, `_`, or `-`). Sign-in and password reset always use the
+  username.
+- An **email address** is optional at sign-up and is used only for password
+  recovery.
+- Accounts without an email can recover a forgotten password with
+  **recovery codes**: one-time codes generated from **Account settings**,
+  shown exactly once, stored server-side only as salted hashes. They work for
+  every account.
+
+## 5. Production build
+
+Produce production images locally:
+
+```bash
+docker build -f frontend/Dockerfile --target build -t memonest-frontend .
+docker build -f backend/Dockerfile --target build -t memonest-backend .
+```
+
+- The backend image compiles TypeScript and runs the API on port `3000`.
+- The frontend image builds the Vite bundle and serves it with nginx on port
+  `80`. The backend URL is baked in at build time via the `VITE_BACKEND_URL`
+  build arg, and nginx falls back to `index.html` so emailed reset links
+  (`/reset-password?token=...`) reach the app.
+
+For a production deployment put a reverse proxy in front of the compose stack
+and terminate TLS there; see the security notes in
+[Architecture](/architecture/).
+
+## Configuration reference
+
+### Backend (environment variables)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP port for the API |
+| `DATA_DIR` | `data` | Directory for user JSON data |
+| `SUPERTOKENS_CONNECTION_URI` | `http://localhost:3567` | SuperTokens core URL |
+| `SUPERTOKENS_API_DOMAIN` | `http://localhost:3000` | Public URL of this backend |
+| `SUPERTOKENS_WEBSITE_DOMAIN` | `http://localhost:5173` | Public URL of the frontend |
+| `SUPERTOKENS_API_BASE_PATH` | `/auth` | Base path for auth APIs |
+| `SUPERTOKENS_WEBSITE_BASE_PATH` | `/` | Base path of the frontend |
+| `SUPERTOKENS_DEMO_USERNAME` | `demo` | Demo user username |
+| `SUPERTOKENS_DEMO_EMAIL` | `demo@memo-nest.local` | Demo user email |
+| `SUPERTOKENS_DEMO_PASSWORD` | `demopassword1` | Demo user password |
+| `SEED_DEMO_USER` | on | Set to `0` to skip the demo-user seed |
+
+### Frontend (`frontend/.env`)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VITE_BACKEND_URL` | `http://localhost:3000` | Backend base URL |
+
+In Docker Compose the same variable is set on the container; in production
+image builds it is passed as a build arg and baked into the bundle.
+
+## Data and backups
+
+User data lives in `data/` (configurable with `DATA_DIR`) as plain JSON,
+organized per user and then per journal — back it up with anything that copies
+files. See [Architecture](/architecture/) for the exact layout. On mobile, the
+device mirrors that layout under its Documents `memonest/` directory for
+offline reading.

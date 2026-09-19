@@ -1,7 +1,8 @@
 # Agent Instructions
 
-This file guides coding agents working in this repository. See `README.md` for
-full project documentation.
+This file guides coding agents working in this repository. See the
+documentation site (`docs/`, deployed to
+https://kinseyda.github.io/memo-nest/) for project documentation.
 
 ## Project Overview
 
