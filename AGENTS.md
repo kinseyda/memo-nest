@@ -13,6 +13,7 @@ disk for storage, and tRPC shared types in `shared/`. Deployed with Docker.
 - Frontend: `frontend/`
 - Backend: `backend/`
 - Shared tRPC router/types: `shared/`
+- Documentation (VitePress + generated OpenAPI spec): `docs/`
 - End-to-end tests: `e2e/` (Playwright)
 - Auth: SuperTokens core + Postgres via `docker-compose.yml`; auth API surface in `backend/src/auth.ts` and `frontend/src/lib/auth.ts`
 
@@ -25,6 +26,32 @@ disk for storage, and tRPC shared types in `shared/`. Deployed with Docker.
 - Frontend build: `npm run build --workspace frontend`
 - Full stack: `docker compose up --build`
 - E2e tests: `npm run test:e2e`
+- Docs dev server: `npm run docs:dev`
+- Docs static build: `npm run docs:build` (output in `docs/.vitepress/dist/`)
+- Regenerate the OpenAPI spec: `npm run openapi:generate` (writes `docs/public/openapi.json`)
+
+## Documentation
+
+The documentation site is a VitePress project in `docs/` (`@memo-nest/docs`
+workspace). Pages are plain Markdown with frontmatter; the nav/sidebar live in
+`docs/.vitepress/config.ts`.
+
+The OpenAPI spec at `docs/public/openapi.json` is **generated**, never edited by
+hand. The generator (`docs/scripts/generate-openapi.mts`) introspects the tRPC
+app router in `shared/router.ts`, converting its input/output Zod schemas to
+JSON Schema. Consequences:
+
+- Procedures must declare their response shape with tRPC's `.output(...)` (a
+  runtime validator that also documents the API). Add new output schemas in
+  `shared/schemas.ts`; don't hand-patch the spec.
+- The git pre-commit hook (managed repo-side in `git-hooks/`, wired up by the
+  root `prepare` script) re-runs the generator when committed changes touch
+  `shared/`, `docs/scripts/`, or `docs/package.json`, and stages the regenerated
+  spec. Keep `docs/public/openapi.json` committed.
+- GitHub Pages deployment (`.github/workflows/docs.yml`) re-runs the generator
+  and fails the build if the committed spec is stale, so CI enforces this even
+  for commits that bypassed the local hook. The VitePress `base` is
+  `/memo-nest/` (the GitHub Pages project-site subpath).
 
 ## Coding Preferences
 

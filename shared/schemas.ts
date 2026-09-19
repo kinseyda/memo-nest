@@ -138,6 +138,52 @@ export const envelopeSchema = z.object({
 
 export type EnvelopeInput = z.infer<typeof envelopeSchema>;
 
+// Output schemas for the tRPC procedures. These are runtime validators as well
+// as the source of truth for the generated OpenAPI spec, so every procedure
+// advertises its response shape through `.output(...)`.
+
+export const greetingOutputSchema = z.object({
+  message: z.string(),
+});
+
+// The claims payload mirrors AuthenticatedUser from trpc.ts. The catchall keeps
+// the spec honest about the unknown SuperTokens claim surface.
+export const authenticatedUserSchema = z
+  .object({
+    sub: z.string(),
+    username: z.string().optional(),
+    email: z.string().optional(),
+    email_verified: z.boolean().optional(),
+    name: z.string().optional(),
+  })
+  .catchall(z.unknown());
+
+export const mePayloadSchema = z.object({
+  id: z.string(),
+  username: z.string().nullable(),
+  email: z.string().nullable(),
+  fullName: z.string().nullable(),
+  claims: authenticatedUserSchema,
+});
+
+export const pathOutputSchema = z.object({
+  path: z.string(),
+});
+
+export const journalExistsOutputSchema = z.object({
+  exists: z.boolean(),
+});
+
+export const dayRecordPayloadSchema = z.object({
+  fileName: z.string(),
+  id: z.string(),
+});
+
+export const getDayRecordByIdOutputSchema = z.object({
+  record: dayRecordSchema,
+  journal: journalConfigSchema,
+});
+
 // A device's derived per-path sync state, mirroring ScanEntry from the storage
 // contract. sent/loaded as a plain record keyed by logical journal path.
 export const scanEntrySchema = z.object({
@@ -172,3 +218,22 @@ export const syncPushInputSchema = z.object({
 });
 
 export type SyncPushInput = z.infer<typeof syncPushInputSchema>;
+
+// Per-path outcome of a sync.push. `applied:false` either means the server was
+// already at least as new (currentUpdatedAt lets the client converge) or that
+// the journal had not reached the server yet (reason: journalMissing).
+export const syncPushResultItemSchema = z.object({
+  path: journalPathSchema,
+  applied: z.boolean(),
+  currentUpdatedAt: z.number().int().positive().optional(),
+  currentDeleted: z.boolean().optional(),
+  reason: z.literal("journalMissing").optional(),
+});
+
+export const syncPullOutputSchema = z.object({
+  items: z.array(syncItemSchema),
+});
+
+export const syncPushOutputSchema = z.object({
+  results: z.array(syncPushResultItemSchema),
+});

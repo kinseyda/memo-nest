@@ -22,7 +22,9 @@ const t = initTRPC.context<Context>().create({ allowOutsideOfServer: true });
 export const router = t.router;
 export const publicProcedure = t.procedure;
 
-const isAuthed = t.middleware(({ ctx, next }) => {
+// Exported so the OpenAPI spec generator can detect protected procedures by
+// middlewares identity.
+export const isAuthed = t.middleware(({ ctx, next }) => {
   if (!ctx.user) {
     throw new TRPCError({
       code: "UNAUTHORIZED",

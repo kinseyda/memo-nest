@@ -1,0 +1,62 @@
+name: Deploy docs to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    # Only run when the docs or the API contract they document changed. A
+    # shared/ change always lands together with its regenerated
+    # docs/public/openapi.json (the pre-commit hook stages it), so this covers
+    # both content edits and contract changes.
+    paths:
+      - "docs/**"
+      - "shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The committed spec must match the contract. Commits made with the repo
+      # hooks in place regenerate it automatically; this regenerates again and
+      # fails loudly if a change slipped in some other way (web UI edit, commit
+      # from a machine without the hook configured).
+      - run: npm run openapi:generate
+      - name: Assert OpenAPI spec is committed and current
+        run: git diff --exit-code -- docs/public/openapi.json
+
+      - run: npm run docs:build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

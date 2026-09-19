@@ -1,0 +1,7 @@
+# Hooks are shell scripts for git's sh (Git for Windows); never convert line
+# endings or they stop running under the built-in sh.
+git-hooks/* -text
+
+# GitHub Actions workflows are run on Linux runners; pin LF so they're always
+# checked out as-written regardless of the local OS.
+.github/workflows/* -text

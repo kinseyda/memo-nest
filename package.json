@@ -6,9 +6,15 @@
   "workspaces": [
     "shared",
     "backend",
-    "frontend"
+    "frontend",
+    "docs"
   ],
   "scripts": {
-    "test:e2e": "npm run test:e2e --prefix e2e"
+    "test:e2e": "npm run test:e2e --prefix e2e",
+    "docs:dev": "npm run dev --workspace docs",
+    "docs:build": "npm run build --workspace docs",
+    "docs:preview": "npm run preview --workspace docs",
+    "openapi:generate": "npm run openapi:generate --workspace docs",
+    "prepare": "git config core.hooksPath git-hooks || exit 0"
   }
 }

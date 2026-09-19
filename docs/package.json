@@ -1,0 +1,16 @@
+{
+  "name": "@memo-nest/docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev . --port 5174",
+    "build": "vitepress build .",
+    "preview": "vitepress preview .",
+    "openapi:generate": "tsx scripts/generate-openapi.mts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "vitepress": "^1.6.3"
+  }
+}

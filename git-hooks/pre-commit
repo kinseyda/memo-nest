@@ -1,0 +1,18 @@
+#!/bin/sh
+# Regenerates the OpenAPI spec from the tRPC router and stages it whenever a
+# commit touches the API contract (shared/) or the generator itself.
+#
+# The repository points git at this hook directory via
+# `git config core.hooksPath git-hooks` (set automatically by the root
+# package.json `prepare` script on `npm install`).
+set -e
+
+GIT_ROOT="$(git rev-parse --show-toplevel)"
+
+if git diff --cached --quiet -- shared/ docs/scripts/ docs/package.json; then
+  exit 0
+fi
+
+echo "[pre-commit] API contract changed: regenerating docs/public/openapi.json"
+npm --prefix "$GIT_ROOT" run openapi:generate --silent
+git add "$GIT_ROOT/docs/public/openapi.json"

@@ -21,17 +21,27 @@ import {
 } from "./paths.js";
 import {
   dayRecordByIdInputSchema,
+  dayRecordPayloadSchema,
   dayRecordSchema,
   deleteDayRecordInputSchema,
+  getDayRecordByIdOutputSchema,
   getDayRecordInputSchema,
+  greetingOutputSchema,
   journalConfigSchema,
   journalExistsByNameInputSchema,
   journalExistsInputSchema,
+  journalExistsOutputSchema,
+  mePayloadSchema,
+  pathOutputSchema,
   storeDayRecordInputSchema,
   storeFormEntryInputSchema,
   storeJournalConfigInputSchema,
+  syncManifestSchema,
   syncPullInputSchema,
+  syncPullOutputSchema,
   syncPushInputSchema,
+  syncPushOutputSchema,
+  syncPushResultItemSchema,
   type SyncManifest,
 } from "./schemas.js";
 
@@ -98,23 +108,27 @@ export function createAppRouter({ storage }: RouterDeps) {
   return router({
     greeting: publicProcedure
       .input(z.object({ name: z.string().optional() }).optional())
+      .output(greetingOutputSchema)
       .query(({ input }) => {
         return { message: `Hello ${input?.name ?? "world"}` };
       }),
 
-    me: protectedProcedure.query(({ ctx }): MePayload => {
-      const user = ctx.user;
-      return {
-        id: user.sub,
-        username: typeof user.username === "string" ? user.username : null,
-        email: user.email ?? null,
-        fullName: user.name ?? null,
-        claims: user,
-      };
-    }),
+    me: protectedProcedure
+      .output(mePayloadSchema)
+      .query(({ ctx }): MePayload => {
+        const user = ctx.user;
+        return {
+          id: user.sub,
+          username: typeof user.username === "string" ? user.username : null,
+          email: user.email ?? null,
+          fullName: user.name ?? null,
+          claims: user,
+        };
+      }),
 
     storeJournalConfig: protectedProcedure
       .input(storeJournalConfigInputSchema)
+      .output(pathOutputSchema)
       .mutation(async ({ ctx, input }) => {
         if (
           await userHasJournalNamed(ctx.user.sub, input.config.name, input.journalId)
@@ -130,18 +144,21 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     journalExists: protectedProcedure
       .input(journalExistsInputSchema)
+      .output(journalExistsOutputSchema)
       .query(async ({ ctx, input }) => ({
         exists: await journalExists(ctx.user.sub, input.journalId),
       })),
 
     journalExistsByName: protectedProcedure
       .input(journalExistsByNameInputSchema)
+      .output(journalExistsOutputSchema)
       .query(async ({ ctx, input }) => ({
         exists: await userHasJournalNamed(ctx.user.sub, input.name),
       })),
 
     getJournalConfig: protectedProcedure
       .input(journalExistsInputSchema)
+      .output(journalConfigSchema)
       .query(async ({ ctx, input }): Promise<JournalConfiguration> => {
         const config = await getLiveJournal(ctx.user.sub, input.journalId);
         if (!config) {
@@ -153,24 +170,27 @@ export function createAppRouter({ storage }: RouterDeps) {
         return config;
       }),
 
-    listJournals: protectedProcedure.query(
-      async ({ ctx }): Promise<JournalConfiguration[]> => {
-        const manifest = await storage.scan(ctx.user.sub);
-        const journals: JournalConfiguration[] = [];
-        for (const path of Object.keys(manifest)) {
-          if (!path.endsWith(`/${configFileName}`)) continue;
-          if (manifest[path].deleted === true) continue;
-          const envelope = await storage.get(ctx.user.sub, path);
-          if (!envelope || envelope.deleted === true) continue;
-          const parsed = journalConfigSchema.safeParse(envelope.data);
-          if (parsed.success) journals.push(parsed.data);
-        }
-        return journals.sort((a, b) => a.name.localeCompare(b.name));
-      },
-    ),
+    listJournals: protectedProcedure
+      .output(z.array(journalConfigSchema))
+      .query(
+        async ({ ctx }): Promise<JournalConfiguration[]> => {
+          const manifest = await storage.scan(ctx.user.sub);
+          const journals: JournalConfiguration[] = [];
+          for (const path of Object.keys(manifest)) {
+            if (!path.endsWith(`/${configFileName}`)) continue;
+            if (manifest[path].deleted === true) continue;
+            const envelope = await storage.get(ctx.user.sub, path);
+            if (!envelope || envelope.deleted === true) continue;
+            const parsed = journalConfigSchema.safeParse(envelope.data);
+            if (parsed.success) journals.push(parsed.data);
+          }
+          return journals.sort((a, b) => a.name.localeCompare(b.name));
+        },
+      ),
 
     deleteJournal: protectedProcedure
       .input(journalExistsInputSchema)
+      .output(pathOutputSchema)
       .mutation(async ({ ctx, input }) => {
         if (!(await journalExists(ctx.user.sub, input.journalId))) {
           throw new TRPCError({
@@ -191,6 +211,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     storeDayRecord: protectedProcedure
       .input(storeDayRecordInputSchema)
+      .output(pathOutputSchema)
       .mutation(async ({ ctx, input }) => {
         if (!(await journalExists(ctx.user.sub, input.journalId))) {
           throw new TRPCError({
@@ -205,6 +226,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     storeFormEntry: protectedProcedure
       .input(storeFormEntryInputSchema)
+      .output(dayRecordSchema)
       .mutation(async ({ ctx, input }): Promise<DayRecord> => {
         if (!(await journalExists(ctx.user.sub, input.journalId))) {
           throw new TRPCError({
@@ -225,6 +247,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     getDayRecord: protectedProcedure
       .input(getDayRecordInputSchema)
+      .output(dayRecordSchema)
       .query(async ({ ctx, input }): Promise<DayRecord> => {
         const envelope = await storage.get(
           ctx.user.sub,
@@ -241,6 +264,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     listDayRecords: protectedProcedure
       .input(journalExistsInputSchema)
+      .output(z.array(dayRecordPayloadSchema))
       .query(async ({ ctx, input }): Promise<DayRecordPayload[]> => {
         const manifest = await storage.scan(ctx.user.sub);
         const prefix = `${input.journalId}/`;
@@ -266,6 +290,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     getDayRecordById: protectedProcedure
       .input(dayRecordByIdInputSchema)
+      .output(getDayRecordByIdOutputSchema)
       .query(
         async ({
           ctx,
@@ -291,6 +316,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
     deleteDayRecord: protectedProcedure
       .input(deleteDayRecordInputSchema)
+      .output(pathOutputSchema)
       .mutation(async ({ ctx, input }) => {
         const found = await findDayRecordByEntryId(ctx.user.sub, input.dayRecordId);
         if (!found) {
@@ -308,12 +334,15 @@ export function createAppRouter({ storage }: RouterDeps) {
     // last-write-wins by envelope revision, so both sides keep the same
     // logical paths and neither side needs a separate bookkeeping document.
     sync: router({
-      manifest: protectedProcedure.query(
-        async ({ ctx }): Promise<SyncManifest> => storage.scan(ctx.user.sub),
-      ),
+      manifest: protectedProcedure
+        .output(syncManifestSchema)
+        .query(
+          async ({ ctx }): Promise<SyncManifest> => storage.scan(ctx.user.sub),
+        ),
 
       pull: protectedProcedure
         .input(syncPullInputSchema)
+        .output(syncPullOutputSchema)
         .query(async ({ ctx, input }) => {
           const remoteManifest = input?.remoteManifest ?? {};
           const local = await storage.scan(ctx.user.sub);
@@ -342,6 +371,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 
       push: protectedProcedure
         .input(syncPushInputSchema)
+        .output(syncPushOutputSchema)
         .mutation(async ({ ctx, input }) => {
           // Apply journal configs before their day records so a new journal
           // created offline resolves in time for `journalExists` below.
@@ -398,15 +428,7 @@ export interface MePayload {
   claims: AuthenticatedUser;
 }
 
-// Per-path outcome of a sync.push. `applied:false` either means the server was
-// already at least as new (currentUpdatedAt lets the client converge) or that
-// the journal had not reached the server yet (reason: journalMissing).
-export interface SyncPushResultItem {
-  path: string;
-  applied: boolean;
-  currentUpdatedAt?: number;
-  currentDeleted?: boolean;
-  reason?: "journalMissing";
-}
+// Per-path outcome of a sync.push; see syncPushResultItemSchema in schemas.ts.
+export type SyncPushResultItem = z.infer<typeof syncPushResultItemSchema>;
 
 export type AppRouter = ReturnType<typeof createAppRouter>;

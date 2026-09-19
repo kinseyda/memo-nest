@@ -1,8 +1,10 @@
 # Dependencies
 node_modules/
 
-# Builds (backend tsc output, frontend vite bundle)
+# Builds (backend tsc output, frontend vite bundle, docs site)
 dist/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
 
 # Environment / secrets
 .env

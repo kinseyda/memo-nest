@@ -44,6 +44,7 @@ can arrange by month.
 | Storage    | Plain JSON files on disk — server `data/` plus an on-device store on mobile (LWW-envelope sync) |
 | Deploy     | Docker + docker compose (multi-stage builds) |
 | Tests      | Vitest (backend), Playwright (end-to-end) |
+| Docs       | VitePress site + generated OpenAPI spec in `docs/` |
 
 The client and server use **tRPC** for fully type-safe API calls — the router is
 defined once in `shared/` and consumed by both sides. Authentication uses
@@ -501,6 +502,37 @@ the sign-in, sign-up, and password-reset flows against the seeded demo user in
 Chromium. Note that `e2e/playwright.config.ts` targets the frontend at
 `http://localhost:5173` and waits for the SuperTokens core, backend, and
 frontend to come up.
+
+---
+
+## Documentation
+
+The documentation site is a **VitePress** project in `docs/` (static output to
+`docs/.vitepress/dist/`):
+
+```bash
+npm run docs:dev      # dev server with hot reload
+npm run docs:build    # static site build
+npm run docs:preview  # serve the built site locally
+```
+
+The pages are placeholder stubs for now.
+
+**Hosting (GitHub Pages):** `.github/workflows/docs.yml` builds the static site
+and deploys it to GitHub Pages on any push to `main` that touches `docs/` or
+`shared/`. The VitePress `base` is `/memo-nest/` (the project-site path); the
+page lives at `https://kinseyda.github.io/memo-nest/`. In the repo's
+**Settings → Pages**, the "Build and deployment" source must be set to
+**GitHub Actions** (not "Deploy from a branch") or the deploy step will fail.
+
+**OpenAPI spec:** the spec at `docs/public/openapi.json` is generated from the
+tRPC router and Zod schemas in `shared/` (`npm run openapi:generate`). The repo
+manages its own git hooks (pointed to by `git config core.hooksPath git-hooks`,
+set automatically by the root `prepare` script on `npm install`): the
+pre-commit hook regenerates the spec whenever a commit touches the API contract
+in `shared/` (or the generator in `docs/scripts/`) and stages the result, so the
+committed spec always matches the committed contract. To document a procedure's
+response, declare it with tRPC's `.output(...)`; never hand-edit the spec file.
 
 ---
 
