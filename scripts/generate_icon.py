@@ -31,7 +31,7 @@ BIRDHOUSE_STROKE_WIDTH = 96.0
 # revolutions blend into a solid blob instead of reading as a twig coil.
 NEST_CX = 512.0
 NEST_CY = 860.0
-NEST_SPACING = 96.0  # radius growth per full revolution
+NEST_SPACING = 100.0  # radius growth per full revolution
 NEST_TURNS = 3.5
 NEST_ELLIPSE_RATIO = 0.4  # vertical squash factor; 1.0 = perfect circle
 NEST_STROKE_WIDTH = 32.0
