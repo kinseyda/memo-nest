@@ -47,11 +47,10 @@ export default defineComponent({
 
 		<ul v-else class="flex flex-col gap-2">
 			<li v-for="entry in entries" :key="entry.id"
-				class="panel--row">
+				class="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3">
 				<RouterLink :to="{ name: 'journalEntryDetail', params: { dayRecordId: entry.id } }"
 					class="flex flex-1 items-center gap-3 no-underline hover:text-primary">
-					<span class="text-sm text-foreground">{{ entry.fileName }}</span>
-					<span class="text-xs text-muted-foreground">ID: {{ entry.id }}</span>
+					<span class="text-sm text-foreground">{{ entry.date }}</span>
 				</RouterLink>
 				<Button variant="destructive" @click.stop="handleDelete(entry)">
 					Delete

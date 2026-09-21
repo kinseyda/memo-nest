@@ -1,9 +1,11 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { getRecoveryCodes } from "@/lib/auth";
+import { getRecoveryCodes, signOutUser } from "@/lib/auth";
 import * as repository from "@/lib/repository";
+import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
+import { useSessionStore } from "@/stores/session";
 import { useThemeStore } from "@/stores/theme";
 
 export default defineComponent({
@@ -16,6 +18,7 @@ export default defineComponent({
 			codes: null as string[] | null,
 			generating: false,
 			themeStore: useThemeStore(),
+			sessionStore: useSessionStore(),
 		};
 	},
 	async mounted() {
@@ -42,6 +45,15 @@ export default defineComponent({
 				toast.error(`Could not generate recovery codes: ${message}`);
 			} finally {
 				this.generating = false;
+			}
+		},
+		async signOut() {
+			try {
+				await signOutUser();
+			} finally {
+				await clearOfflineAccount();
+				this.sessionStore.clearAccount();
+				this.$router.push({ name: "signIn" });
 			}
 		},
 	},
@@ -143,6 +155,16 @@ export default defineComponent({
 				<p v-else class="text-xs text-muted-foreground">
 					No recovery codes set up yet.
 				</p>
+			</div>
+
+			<div class="panel row-between px-5 py-4">
+				<div>
+					<h2 class="text-sm font-medium text-foreground">Sign out</h2>
+					<p class="mt-1 text-xs text-muted-foreground">
+						Sign out of MemoNest on this device.
+					</p>
+				</div>
+				<Button variant="destructive" @click="signOut">Sign out</Button>
 			</div>
 		</div>
 	</section>

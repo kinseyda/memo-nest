@@ -18,6 +18,7 @@ export interface DayRecord extends Entity {
 export interface DayRecordPayload {
   fileName: string;
   id: string;
+  date: string; // YYYY-MM-DD
 }
 
 export interface FormConfiguration extends Entity {

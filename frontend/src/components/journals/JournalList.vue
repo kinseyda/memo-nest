@@ -69,9 +69,6 @@ export default defineComponent({
 				<div class="row-between">
 					<div>
 						<h2 class="heading">{{ journal.name }}</h2>
-						<span class="eyebrow">
-							{{ journal.dailyFormConfiguration.groups.length }} daily · {{ journal.quickFormConfiguration.groups.length }} quick
-						</span>
 					</div>
 					<div class="flex items-center gap-2">
 						<Button variant="secondary" @click="selectJournal(journal)">

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldType } from "../../../../shared/types";
 import type {
+	DayRecord,
 	FormConfiguration,
 	FormFieldConfiguration,
 	JournalConfiguration,
@@ -55,16 +56,43 @@ export default defineComponent({
 			this.loading = true;
 			this.journal = null;
 			this.error = null;
+			this.fieldValues = {};
 			try {
 				this.journal = await repository.getJournalConfig({
 					journalId: this.journalId,
 				});
+				await this.preloadDailyEntry();
 			} catch (error) {
 				this.error =
 					error instanceof Error ? error.message : String(error);
 			} finally {
 				this.loading = false;
 			}
+		},
+		// The daily form is a single entry per day, so when one is already
+		// recorded the fields open editable with its saved responses.
+		async preloadDailyEntry() {
+			if (this.entryType !== "daily") return;
+			try {
+				const record: DayRecord = await repository.getDayRecord({
+					journalId: this.journalId,
+					date: this.todayDateString(),
+				});
+				for (const fieldValue of record.dailyFormEntry.fieldValues) {
+					this.fieldValues[fieldValue.fieldConfig.id] =
+						fieldValue.value;
+				}
+			} catch {
+				// No prior submission for today (or it is unreachable):
+				// start from a blank form.
+			}
+		},
+		todayDateString(): string {
+			const today = new Date();
+			const yyyy = today.getFullYear();
+			const mm = String(today.getMonth() + 1).padStart(2, "0");
+			const dd = String(today.getDate()).padStart(2, "0");
+			return `${yyyy}-${mm}-${dd}`;
 		},
 		isChecked(fieldId: string): boolean {
 			return this.fieldValues[fieldId] === "true";
@@ -78,11 +106,7 @@ export default defineComponent({
 			this.submitting = true;
 			this.error = null;
 			try {
-				const today = new Date();
-				const yyyy = today.getFullYear();
-				const mm = String(today.getMonth() + 1).padStart(2, "0");
-				const dd = String(today.getDate()).padStart(2, "0");
-				const dateStr = `${yyyy}-${mm}-${dd}`;
+				const dateStr = this.todayDateString();
 				const fields =
 					this.formConfiguration?.groups.flatMap(
 						(group) => group.fields,

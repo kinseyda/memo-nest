@@ -22,7 +22,7 @@
     "@capacitor/ios": "^8.5.0",
     "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
-    "@lucide/vue": "^1.41.0",
+    "@lucide/vue": "^1.47.0",
     "@trpc/client": "^11.18.0",
     "@vueuse/core": "^14.4.0",
     "class-variance-authority": "^0.7.1",

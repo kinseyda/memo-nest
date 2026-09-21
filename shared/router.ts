@@ -282,7 +282,11 @@ export function createAppRouter({ storage }: RouterDeps) {
           if (!envelope || envelope.deleted === true) continue;
           const parsed = dayRecordSchema.safeParse(envelope.data);
           if (parsed.success) {
-            results.push({ fileName: path.slice(prefix.length), id: parsed.data.id });
+            results.push({
+              fileName: path.slice(prefix.length),
+              id: parsed.data.id,
+              date: parsed.data.date,
+            });
           }
         }
         return results.sort((a, b) => a.fileName.localeCompare(b.fileName));

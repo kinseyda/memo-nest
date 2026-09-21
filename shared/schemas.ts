@@ -177,6 +177,7 @@ export const journalExistsOutputSchema = z.object({
 export const dayRecordPayloadSchema = z.object({
   fileName: z.string(),
   id: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 });
 
 export const getDayRecordByIdOutputSchema = z.object({

@@ -59,6 +59,13 @@ export function getDayRecordById(input: {
 	return client().getDayRecordById.query(input);
 }
 
+export function getDayRecord(input: {
+	journalId: string;
+	date: string;
+}): Promise<DayRecord> {
+	return client().getDayRecord.query(input);
+}
+
 export function storeJournalConfig(input: {
 	journalId: string;
 	config: JournalConfiguration;

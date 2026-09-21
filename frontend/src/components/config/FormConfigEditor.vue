@@ -81,7 +81,7 @@ export default defineComponent({
 			<li
 				v-for="group in form.groups"
 				:key="group.id"
-				class="panel--group"
+				class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
 			>
 				<div class="flex items-center gap-3">
 					<p class="eyebrow shrink-0">
@@ -108,7 +108,7 @@ export default defineComponent({
 					<li
 						v-for="field in group.fields"
 						:key="field.id"
-						class="panel--field"
+						class="flex flex-col gap-2 rounded-lg border border-border bg-muted/25 p-3 sm:flex-row sm:items-center"
 					>
 						<Input
 							v-model="field.name"

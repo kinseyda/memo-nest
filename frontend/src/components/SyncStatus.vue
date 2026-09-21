@@ -73,7 +73,7 @@ export default defineComponent({
 	<button
 		v-if="show"
 		type="button"
-		class="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent active:scale-[0.98]"
+		class="flex cursor-pointer items-center gap-2 border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 		:title="`Sync now · ${detail}`"
 		@click="sync"
 	>
@@ -87,6 +87,6 @@ export default defineComponent({
 		/>
 		<span v-else-if="!connectivity.isOnline" class="h-2 w-2 rounded-full bg-zinc-400" />
 		<span v-else class="h-2 w-2 rounded-full bg-emerald-500" />
-		<span>{{ label }}</span>
+		<span class="group-data-[collapsible=icon]:hidden">{{ label }}</span>
 	</button>
 </template>

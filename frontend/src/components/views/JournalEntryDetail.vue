@@ -2,11 +2,12 @@
 import { defineComponent } from "vue";
 import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
+import EntryFieldRow from "../journals/EntryFieldRow.vue";
 import type { DayRecord, JournalConfiguration } from "../../../../shared/types";
 
 export default defineComponent({
 	name: "JournalEntryDetail",
-	components: { Button },
+	components: { Button, EntryFieldRow },
 	props: {
 		dayRecordId: { type: String, required: true },
 	},
@@ -47,9 +48,6 @@ export default defineComponent({
 		},
 		backToJournal() {
 			this.$router.push({ name: "journalEntries" });
-		},
-		formatJson(value: unknown): string {
-			return JSON.stringify(value, null, 2);
 		},
 		async deleteEntry() {
 			if (!this.record) return;
@@ -95,23 +93,27 @@ export default defineComponent({
 				</div>
 			</div>
 
-			<p class="muted">ID: {{ record.id }}</p>
 			<p class="muted">Date: {{ record.date }}</p>
 
 			<div class="flex flex-col gap-3">
 				<h3 class="heading">Daily Form</h3>
-				<pre class="code-block">{{ formatJson(record.dailyFormEntry) }}</pre>
+				<div class="panel flex flex-col gap-2">
+					<EntryFieldRow v-for="fieldValue in record.dailyFormEntry.fieldValues" :key="fieldValue.id"
+						:field-value="fieldValue" />
+				</div>
 
 				<h3 class="heading">Quick Forms</h3>
 				<div v-if="record.quickFormEntries.length === 0" class="muted">
 					No quick form entries.
 				</div>
 				<div v-else class="flex flex-col gap-3">
-					<pre
+					<div
 						v-for="entry in record.quickFormEntries"
 						:key="entry.id"
-						class="code-block"
-					>{{ formatJson(entry) }}</pre>
+class="panel flex flex-col gap-2">
+						<EntryFieldRow v-for="fieldValue in entry.fieldValues" :key="fieldValue.id"
+							:field-value="fieldValue" />
+					</div>
 				</div>
 			</div>
 		</div>
