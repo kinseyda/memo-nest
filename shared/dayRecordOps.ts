@@ -33,3 +33,18 @@ export function applyFormEntry(
   }
   return { ...base, quickFormEntries: [...base.quickFormEntries, entry] };
 }
+
+// The value of the first submitted field marked `summary`, or null when the
+// record has no such field. Submissions are scanned in a stable order: the
+// daily form first, then each quick form in the order it was recorded.
+export function recordSummary(record: DayRecord): string | null {
+  const entries = [record.dailyFormEntry, ...record.quickFormEntries];
+  for (const entry of entries) {
+    for (const fieldValue of entry.fieldValues) {
+      if (fieldValue.fieldConfig.summary === true) {
+        return fieldValue.value;
+      }
+    }
+  }
+  return null;
+}

@@ -20,6 +20,7 @@ const textFieldSchema = z.object({
   id: z.string(),
   name: z.string(),
   label: z.string(),
+  summary: z.boolean().default(false),
   type: z.literal(FieldType.Text),
 });
 
@@ -27,6 +28,7 @@ const numberFieldSchema = z.object({
   id: z.string(),
   name: z.string(),
   label: z.string(),
+  summary: z.boolean().default(false),
   type: z.literal(FieldType.Number),
 });
 
@@ -34,6 +36,7 @@ const booleanFieldSchema = z.object({
   id: z.string(),
   name: z.string(),
   label: z.string(),
+  summary: z.boolean().default(false),
   type: z.literal(FieldType.Boolean),
 });
 
@@ -41,8 +44,18 @@ const multiselectFieldSchema = z.object({
   id: z.string(),
   name: z.string(),
   label: z.string(),
+  summary: z.boolean().default(false),
   type: z.literal(FieldType.Multiselect),
   options: z.array(z.string()),
+});
+
+const moodFieldSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  label: z.string(),
+  summary: z.boolean().default(false),
+  type: z.literal(FieldType.Mood),
+  max: z.number().int().positive(),
 });
 
 const formFieldConfigurationSchema = z.discriminatedUnion("type", [
@@ -50,6 +63,7 @@ const formFieldConfigurationSchema = z.discriminatedUnion("type", [
   numberFieldSchema,
   booleanFieldSchema,
   multiselectFieldSchema,
+  moodFieldSchema,
 ]);
 
 const fieldGroupSchema = z.object({
@@ -178,6 +192,7 @@ export const dayRecordPayloadSchema = z.object({
   fileName: z.string(),
   id: z.string(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+  summary: z.string().nullable(),
 });
 
 export const getDayRecordByIdOutputSchema = z.object({

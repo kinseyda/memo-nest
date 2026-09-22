@@ -481,6 +481,53 @@ describe("appRouter via caller", () => {
       config
     );
   });
+
+  it("surfaces the first summary-marked field as the record summary", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+    const caller = makeCaller(demoUser);
+
+    await caller.storeJournalConfig({
+      journalId,
+      config: journalConfigFixture("Travel Diary"),
+    });
+    await caller.storeDayRecord({
+      journalId,
+      dayRecord: {
+        ...dayRecordFixture("2026-09-01"),
+        dailyFormEntry: {
+          id: "daily-summary",
+          formId: "daily-form",
+          fieldValues: [
+            fieldValueFixture("v1", "notes", "climbed a hill"),
+            fieldValueFixture("v2", "mood", "great", true),
+            fieldValueFixture("v3", "tired", "false", true),
+          ],
+        },
+      },
+    });
+
+    await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
+      expect.objectContaining({ id: "record-1", date: "2026-09-01", summary: "great" })
+    );
+  });
+
+  it("reports a null summary when no field is marked summary", async () => {
+    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+    const caller = makeCaller(demoUser);
+
+    await caller.storeJournalConfig({
+      journalId,
+      config: journalConfigFixture("Travel Diary"),
+    });
+    await caller.storeDayRecord({
+      journalId,
+      dayRecord: dayRecordFixture("2026-09-01"),
+    });
+
+    await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
+      expect.objectContaining({ id: "record-1", summary: null })
+    );
+  });
 });
 
 const journalConfigFixture = (name: string) => ({
@@ -518,13 +565,15 @@ const dayRecordFixture = (date: string) => ({
 const fieldValueFixture = (
   id: string,
   fieldId: string,
-  value: string
+  value: string,
+  summary = false
 ): FieldValue => ({
   id,
   fieldConfig: {
     id: fieldId,
     name: `Field ${fieldId}`,
     label: `Field ${fieldId}`,
+    summary,
     type: FieldType.Text,
   },
   value,

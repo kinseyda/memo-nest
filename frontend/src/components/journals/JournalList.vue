@@ -43,7 +43,10 @@ export default defineComponent({
 	},
 	emits: ["select", "delete"],
 	methods: {
-		selectJournal(journal: JournalConfiguration) {
+		selectJournal(journal: JournalConfiguration, event?: KeyboardEvent) {
+			// Ignore key events that bubbled up from a nested control (e.g. the
+			// delete button); only a direct activation of the box selects.
+			if (event && event.target !== event.currentTarget) return;
 			this.$emit("select", journal);
 		},
 		deleteJournal(journal: JournalConfiguration) {
@@ -64,22 +67,30 @@ export default defineComponent({
 		</p>
 
 		<div v-else class="flex flex-col gap-4">
-			<article v-for="journal in journals" :key="journal.id"
-				class="panel">
+			<article
+				v-for="journal in journals"
+				:key="journal.id"
+				class="panel cursor-pointer transition duration-150 hover:border-primary/50 hover:bg-accent/30 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+				role="button"
+				tabindex="0"
+				:aria-label="`Select journal ${journal.name}`"
+				@click="selectJournal(journal)"
+				@keydown.enter.prevent="selectJournal(journal, $event)"
+				@keydown.space.prevent="selectJournal(journal, $event)"
+			>
 				<div class="row-between">
 					<div>
 						<h2 class="heading">{{ journal.name }}</h2>
 					</div>
 					<div class="flex items-center gap-2">
-						<Button variant="secondary" @click="selectJournal(journal)">
-							View entries
-						</Button>
 						<AlertDialog>
 							<AlertDialogTrigger as-child>
 								<Button
 									variant="destructive"
 									:disabled="deletingId !== null"
 									:aria-label="`Delete journal ${journal.name}`"
+									@click.stop
+									@keydown.stop
 								>
 									<Trash2Icon />{{ deletingId === journal.id ? "Deleting…" : "Delete" }}
 								</Button>

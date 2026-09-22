@@ -71,6 +71,7 @@ const fieldValueFixture = (id: string, fieldId: string, value: string): FieldVal
     id: fieldId,
     name: `Field ${fieldId}`,
     label: `Field ${fieldId}`,
+    summary: false,
     type: FieldType.Text,
   },
   value,

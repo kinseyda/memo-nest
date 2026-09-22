@@ -19,6 +19,8 @@ export interface DayRecordPayload {
   fileName: string;
   id: string;
   date: string; // YYYY-MM-DD
+  // The first submitted field marked `summary`, or null when none is set.
+  summary: string | null;
 }
 
 export interface FormConfiguration extends Entity {
@@ -35,11 +37,15 @@ export enum FieldType {
   Number = "number",
   Boolean = "boolean",
   Multiselect = "multiselect",
+  Mood = "mood",
 }
 
 interface BaseFieldConfiguration extends Entity {
   name: string;
   label: string;
+  // When true, the value of the first matching field in a submission is shown
+  // as the entry's summary line in list views.
+  summary: boolean;
 }
 
 export interface TextFieldConfiguration extends BaseFieldConfiguration {
@@ -59,11 +65,18 @@ export interface MultiselectFieldConfiguration extends BaseFieldConfiguration {
   options: string[];
 }
 
+export interface MoodFieldConfiguration extends BaseFieldConfiguration {
+  type: FieldType.Mood;
+  // Top of the mood rating scale (e.g. 5 renders a 1–5 slider).
+  max: number;
+}
+
 export type FormFieldConfiguration =
   | TextFieldConfiguration
   | NumberFieldConfiguration
   | BooleanFieldConfiguration
-  | MultiselectFieldConfiguration;
+  | MultiselectFieldConfiguration
+  | MoodFieldConfiguration;
 
 export interface FormEntry extends Entity {
   formId: string;

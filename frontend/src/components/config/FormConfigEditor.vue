@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { PlusIcon, Trash2Icon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { moodScale } from "@/lib/formConfig";
 import { FieldType } from "../../../../shared/types";
 import type {
 	FieldGroup,
@@ -33,11 +34,13 @@ export default defineComponent({
 	data() {
 		return {
 			FieldType,
+			moodScale,
 			fieldTypeOptions: [
 				{ value: FieldType.Text, label: "Text" },
 				{ value: FieldType.Number, label: "Number" },
 				{ value: FieldType.Boolean, label: "Boolean" },
 				{ value: FieldType.Multiselect, label: "Multiselect" },
+				{ value: FieldType.Mood, label: "Mood" },
 			],
 		};
 	},
@@ -54,12 +57,20 @@ export default defineComponent({
 				id: crypto.randomUUID(),
 				name: "",
 				label: "",
+				summary: false,
 				type: FieldType.Text,
 			});
 		},
 		removeField(group: FieldGroup, field: FormFieldConfiguration) {
 			const index = group.fields.findIndex((f) => f.id === field.id);
 			if (index !== -1) group.fields.splice(index, 1);
+		},
+		setMoodScale(field: FormFieldConfiguration, event: Event) {
+			const parsed = Number((event.target as HTMLInputElement).value);
+			if (!Number.isFinite(parsed)) return;
+			// The discriminant switches fields in place, so the mood scale is
+			// written through a permissive cast; serialization normalizes it.
+			(field as { max?: number }).max = parsed;
 		},
 	},
 });
@@ -128,12 +139,32 @@ export default defineComponent({
 								{{ option.label }}
 							</option>
 						</select>
+						<label
+							class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
+						>
+							<input
+								v-model="field.summary"
+								type="checkbox"
+								class="h-4 w-4 rounded border-input bg-background text-primary focus:ring-2 focus:ring-primary"
+							/>
+							Summary
+						</label>
 						<Input
 							v-if="field.type === FieldType.Multiselect"
 							v-model="optionTexts[field.id]"
 							type="text"
 							placeholder="Options, comma-separated"
 							class="min-w-0 flex-1"
+						/>
+						<input
+							v-if="field.type === FieldType.Mood"
+							:value="moodScale(field)"
+							@input="setMoodScale(field, $event)"
+							type="number"
+							min="2"
+							placeholder="Rating out of"
+							:aria-label="`Mood rating scale for ${field.name || 'this field'}`"
+							class="input min-w-0 flex-1"
 						/>
 						<Button
 							variant="ghost"

@@ -3,7 +3,15 @@ import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
 import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
-import { Label } from "@/components/ui/label";
+import JournalList from "../journals/JournalList.vue";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { useLayoutStore } from "@/stores/layout";
 import {
 	hydrateOptions,
 	serializeForm,
@@ -16,12 +24,21 @@ import type {
 
 export default defineComponent({
 	name: "FormConfigView",
-	components: { FormConfigEditor, Label },
+	components: {
+		FormConfigEditor,
+		JournalList,
+		Dialog,
+		DialogContent,
+		DialogDescription,
+		DialogHeader,
+		DialogTitle,
+	},
 	data() {
 		return {
 			journals: [] as JournalConfiguration[],
 			journal: null as JournalConfiguration | null,
 			selectedJournalId: "",
+			configOpen: false,
 			dailyForm: null as FormConfiguration | null,
 			quickForm: null as FormConfiguration | null,
 			// Multiselect field options are typed as a comma/newline separated
@@ -29,9 +46,27 @@ export default defineComponent({
 			optionTexts: {} as Record<string, string>,
 			loadingJournals: false,
 			loadingConfig: false,
+			deletingId: null as string | null,
 			saving: "" as "" | "daily" | "quick",
 			error: null as string | null,
 		};
+	},
+	computed: {
+		// Portrait: cover the screen. Landscape: centered dialog.
+		configDialogClass() {
+			const layoutStore = useLayoutStore();
+			return layoutStore.layout === "vertical"
+				? "m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0"
+				: "flex flex-col";
+		},
+		// In portrait the dialog owns the screen, so its body scrolls instead of
+		// the overlay.
+		configEditorClass() {
+			const layoutStore = useLayoutStore();
+			return layoutStore.layout === "vertical"
+				? "flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 pr-1"
+				: "flex flex-col gap-8";
+		},
 	},
 	mounted() {
 		this.loadJournals();
@@ -49,14 +84,50 @@ export default defineComponent({
 				this.loadingJournals = false;
 			}
 		},
-		selectJournal() {
+		selectJournal(journal: JournalConfiguration) {
 			this.error = null;
 			this.journal = null;
 			this.dailyForm = null;
 			this.quickForm = null;
 			this.optionTexts = {};
-			if (!this.selectedJournalId) return;
-			void this.loadConfig(this.selectedJournalId);
+			this.selectedJournalId = journal.id;
+			this.configOpen = true;
+			void this.loadConfig(journal.id);
+		},
+		// Resets the editor state when the sheet closes so the next selection
+		// loads the config from scratch again.
+		closeConfig(open: boolean) {
+			if (open) return;
+			this.configOpen = false;
+			this.journal = null;
+			this.dailyForm = null;
+			this.quickForm = null;
+			this.optionTexts = {};
+			this.error = null;
+		},
+		async deleteJournal(journal: JournalConfiguration) {
+			this.deletingId = journal.id;
+			try {
+				await repository.deleteJournal({ journalId: journal.id });
+				this.journals = this.journals.filter(
+					(j) => j.id !== journal.id,
+				);
+				if (this.selectedJournalId === journal.id) {
+					this.selectedJournalId = "";
+					this.configOpen = false;
+					this.journal = null;
+					this.dailyForm = null;
+					this.quickForm = null;
+					this.optionTexts = {};
+				}
+				toast.success(`Journal "${journal.name}" deleted.`);
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : String(error);
+				toast.error(message);
+			} finally {
+				this.deletingId = null;
+			}
 		},
 		async loadConfig(journalId: string) {
 			this.loadingConfig = true;
@@ -138,56 +209,53 @@ export default defineComponent({
 			</p>
 		</header>
 
-		<div class="flex flex-col gap-2">
-			<Label for="journal-select">
-				Journal
-			</Label>
-			<select
-				id="journal-select"
-				v-model="selectedJournalId"
-				:disabled="loadingJournals"
-				@change="selectJournal"
-				class="input max-w-sm"
-			>
-				<option value="" disabled>Select a journal…</option>
-				<option
-					v-for="journal in journals"
-					:key="journal.id"
-					:value="journal.id"
+		<JournalList
+			:journals="journals"
+			:loading="loadingJournals"
+			:deleting-id="deletingId"
+			@select="selectJournal"
+			@delete="deleteJournal"
+		/>
+
+		<Dialog :open="configOpen" @update:open="closeConfig">
+			<DialogContent :class="configDialogClass">
+				<DialogHeader>
+					<DialogTitle>Configure forms</DialogTitle>
+					<DialogDescription v-if="journal">
+						Building the daily and quick forms for "{{ journal.name }}".
+					</DialogDescription>
+				</DialogHeader>
+
+				<p v-if="loadingConfig" class="muted">
+					Loading configuration…
+				</p>
+
+				<div v-else-if="error" class="panel--error">
+					<p>{{ error }}</p>
+				</div>
+
+				<div
+					v-else-if="journal && dailyForm && quickForm"
+					:class="configEditorClass"
 				>
-					{{ journal.name }}
-				</option>
-			</select>
-		</div>
-
-		<p v-if="loadingConfig" class="muted">
-			Loading configuration…
-		</p>
-
-		<div v-else-if="error" class="panel--error">
-			<p>{{ error }}</p>
-		</div>
-
-		<div
-			v-else-if="journal && dailyForm && quickForm"
-			class="flex flex-col gap-8"
-		>
-			<FormConfigEditor
-				title="Daily form"
-				description="Shown once per day."
-				:form="dailyForm"
-				:option-texts="optionTexts"
-				:saving="saving === 'daily'"
-				@save="saveForm('daily')"
-			/>
-			<FormConfigEditor
-				title="Quick form"
-				description="Blank each time it opens."
-				:form="quickForm"
-				:option-texts="optionTexts"
-				:saving="saving === 'quick'"
-				@save="saveForm('quick')"
-			/>
-		</div>
+					<FormConfigEditor
+						title="Daily form"
+						description="Shown once per day."
+						:form="dailyForm"
+						:option-texts="optionTexts"
+						:saving="saving === 'daily'"
+						@save="saveForm('daily')"
+					/>
+					<FormConfigEditor
+						title="Quick form"
+						description="Blank each time it opens."
+						:form="quickForm"
+						:option-texts="optionTexts"
+						:saving="saving === 'quick'"
+						@save="saveForm('quick')"
+					/>
+				</div>
+			</DialogContent>
+		</Dialog>
 	</section>
 </template>

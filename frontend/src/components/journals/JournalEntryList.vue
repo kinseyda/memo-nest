@@ -17,11 +17,8 @@ export default defineComponent({
 			default: () => [],
 		},
 	},
-	emits: ["back", "delete"],
+	emits: ["delete"],
 	methods: {
-		back() {
-			this.$emit("back");
-		},
 		handleDelete(entry: DayRecordPayload) {
 			this.$emit("delete", entry);
 		},
@@ -30,32 +27,24 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="flex flex-col gap-4">
-		<div class="row-between">
-			<div>
-				<h2 class="heading">{{ journal.name }}</h2>
-				<p class="muted mt-1">
-					{{ entries.length }} {{ entries.length === 1 ? "entry" : "entries" }}
-				</p>
-			</div>
-			<Button variant="outline" @click="back">Back to journals</Button>
-		</div>
+	<p v-if="entries.length === 0" class="muted">
+		No entries yet.
+	</p>
 
-		<p v-if="entries.length === 0" class="muted">
-			No entries yet.
-		</p>
+	<ul v-else class="flex flex-col gap-2">
+		<li v-for="entry in entries" :key="entry.id"
+			class="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 transition duration-150 hover:border-primary/50 hover:bg-accent/30 hover:shadow-sm">
+			<RouterLink :to="{ name: 'journalEntryDetail', params: { dayRecordId: entry.id } }"
+				class="flex flex-1 items-center gap-3 no-underline hover:text-primary">
+				<span class="text-sm text-foreground">{{ entry.date }}</span>
 
-		<ul v-else class="flex flex-col gap-2">
-			<li v-for="entry in entries" :key="entry.id"
-				class="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3">
-				<RouterLink :to="{ name: 'journalEntryDetail', params: { dayRecordId: entry.id } }"
-					class="flex flex-1 items-center gap-3 no-underline hover:text-primary">
-					<span class="text-sm text-foreground">{{ entry.date }}</span>
-				</RouterLink>
-				<Button variant="destructive" @click.stop="handleDelete(entry)">
-					Delete
-				</Button>
-			</li>
-		</ul>
-	</div>
+				<span v-if="entry.summary" class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+					{{ entry.summary }}
+				</span>
+			</RouterLink>
+			<Button variant="destructive" @click.stop="handleDelete(entry)">
+				Delete
+			</Button>
+		</li>
+	</ul>
 </template>

@@ -11,7 +11,7 @@ import type {
   DayRecordPayload,
   JournalConfiguration,
 } from "./types.js";
-import { applyFormEntry, emptyDayRecord } from "./dayRecordOps.js";
+import { applyFormEntry, emptyDayRecord, recordSummary } from "./dayRecordOps.js";
 import type { FileStore } from "./fileStore.js";
 import {
   configFileName,
@@ -286,6 +286,7 @@ export function createAppRouter({ storage }: RouterDeps) {
               fileName: path.slice(prefix.length),
               id: parsed.data.id,
               date: parsed.data.date,
+              summary: recordSummary(parsed.data),
             });
           }
         }

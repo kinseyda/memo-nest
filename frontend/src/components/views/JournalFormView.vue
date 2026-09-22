@@ -3,26 +3,23 @@ import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
 import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FieldType } from "../../../../shared/types";
+import FormField from "../fields/FormField.vue";
 import type {
 	DayRecord,
 	FormConfiguration,
-	FormFieldConfiguration,
 	JournalConfiguration,
 } from "../../../../shared/types";
 
 export default defineComponent({
 	name: "JournalFormView",
-	components: { Button, Input, Label },
+	components: { Button, Label, FormField },
 	props: {
 		journalId: { type: String, required: true },
 		entryType: { type: String, required: true },
 	},
 	data() {
 		return {
-			FieldType,
 			journal: null as JournalConfiguration | null,
 			// Number inputs bind numeric values via v-model, so allow numbers
 			// here and stringify when building the FieldValue payload.
@@ -94,13 +91,8 @@ export default defineComponent({
 			const dd = String(today.getDate()).padStart(2, "0");
 			return `${yyyy}-${mm}-${dd}`;
 		},
-		isChecked(fieldId: string): boolean {
-			return this.fieldValues[fieldId] === "true";
-		},
-		setBoolean(fieldId: string, event: Event) {
-			this.fieldValues[fieldId] = (event.target as HTMLInputElement).checked
-				? "true"
-				: "false";
+		updateFieldValue(fieldId: string, value: string | number) {
+			this.fieldValues[fieldId] = value;
 		},
 		async submitEntry() {
 			this.submitting = true;
@@ -150,9 +142,6 @@ export default defineComponent({
 				params: { journalId: this.journalId },
 			});
 		},
-		getMultiselectOptions(field: FormFieldConfiguration): string[] {
-			return field.type === FieldType.Multiselect ? field.options : [];
-		},
 	},
 });
 </script>
@@ -197,42 +186,12 @@ export default defineComponent({
 						{{ field.label }}
 					</Label>
 
-					<Input
-						v-if="field.type === FieldType.Text"
+					<FormField
 						:id="field.id"
-						v-model="fieldValues[field.id]"
-						type="text"
-						class="w-52"
+						:field="field"
+						:model-value="fieldValues[field.id] ?? ''"
+						@update:model-value="updateFieldValue(field.id, $event)"
 					/>
-					<Input
-						v-else-if="field.type === FieldType.Number"
-						:id="field.id"
-						v-model="fieldValues[field.id]"
-						type="number"
-						class="w-52"
-					/>
-					<input
-						v-else-if="field.type === FieldType.Boolean"
-						:id="field.id"
-						type="checkbox"
-						:checked="isChecked(field.id)"
-						@change="setBoolean(field.id, $event)"
-						class="h-4 w-4 rounded border-input bg-background text-primary focus:ring-2 focus:ring-primary"
-					/>
-					<select
-						v-else-if="field.type === FieldType.Multiselect"
-						:id="field.id"
-						v-model="fieldValues[field.id]"
-						class="input w-52"
-					>
-						<option
-							v-for="opt in getMultiselectOptions(field)"
-							:key="opt"
-							:value="opt"
-						>
-							{{ opt }}
-						</option>
-					</select>
 				</div>
 			</div>
 
