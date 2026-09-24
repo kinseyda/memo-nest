@@ -21,12 +21,12 @@ docker compose up --build
 
 This starts four services and is the fastest way to try everything:
 
-| Service | URL | Notes |
-| --- | --- | --- |
-| Frontend | `http://localhost:5173` | Vite dev server (hot reload) |
-| Backend API | `http://localhost:3000` | tRPC at `/trpc`, health at `/health` |
+| Service          | URL                     | Notes                                           |
+| ---------------- | ----------------------- | ----------------------------------------------- |
+| Frontend         | `http://localhost:5173` | Vite dev server (hot reload)                    |
+| Backend API      | `http://localhost:3000` | tRPC at `/trpc`, health at `/health`            |
 | SuperTokens core | `http://localhost:3567` | auth APIs are exposed by the backend at `/auth` |
-| SuperTokens DB | internal (Postgres 17) | auth state only |
+| SuperTokens DB   | internal (Postgres 17)  | auth state only                                 |
 
 ### Sign in with the demo user
 
@@ -121,24 +121,24 @@ and terminate TLS there; see the security notes in
 
 ### Backend (environment variables)
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP port for the API |
-| `DATA_DIR` | `data` | Directory for user JSON data |
-| `SUPERTOKENS_CONNECTION_URI` | `http://localhost:3567` | SuperTokens core URL |
-| `SUPERTOKENS_API_DOMAIN` | `http://localhost:3000` | Public URL of this backend |
-| `SUPERTOKENS_WEBSITE_DOMAIN` | `http://localhost:5173` | Public URL of the frontend |
-| `SUPERTOKENS_API_BASE_PATH` | `/auth` | Base path for auth APIs |
-| `SUPERTOKENS_WEBSITE_BASE_PATH` | `/` | Base path of the frontend |
-| `SUPERTOKENS_DEMO_USERNAME` | `demo` | Demo user username |
-| `SUPERTOKENS_DEMO_EMAIL` | `demo@memo-nest.local` | Demo user email |
-| `SUPERTOKENS_DEMO_PASSWORD` | `demopassword1` | Demo user password |
-| `SEED_DEMO_USER` | on | Set to `0` to skip the demo-user seed |
+| Variable                        | Default                 | Purpose                               |
+| ------------------------------- | ----------------------- | ------------------------------------- |
+| `PORT`                          | `3000`                  | HTTP port for the API                 |
+| `DATA_DIR`                      | `data`                  | Directory for user JSON data          |
+| `SUPERTOKENS_CONNECTION_URI`    | `http://localhost:3567` | SuperTokens core URL                  |
+| `SUPERTOKENS_API_DOMAIN`        | `http://localhost:3000` | Public URL of this backend            |
+| `SUPERTOKENS_WEBSITE_DOMAIN`    | `http://localhost:5173` | Public URL of the frontend            |
+| `SUPERTOKENS_API_BASE_PATH`     | `/auth`                 | Base path for auth APIs               |
+| `SUPERTOKENS_WEBSITE_BASE_PATH` | `/`                     | Base path of the frontend             |
+| `SUPERTOKENS_DEMO_USERNAME`     | `demo`                  | Demo user username                    |
+| `SUPERTOKENS_DEMO_EMAIL`        | `demo@memo-nest.local`  | Demo user email                       |
+| `SUPERTOKENS_DEMO_PASSWORD`     | `demopassword1`         | Demo user password                    |
+| `SEED_DEMO_USER`                | on                      | Set to `0` to skip the demo-user seed |
 
 ### Frontend (`frontend/.env`)
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
+| Variable           | Default                 | Purpose          |
+| ------------------ | ----------------------- | ---------------- |
 | `VITE_BACKEND_URL` | `http://localhost:3000` | Backend base URL |
 
 In Docker Compose the same variable is set on the container; in production

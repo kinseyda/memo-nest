@@ -1,26 +1,18 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { Slider } from "@/components/ui/slider";
-import type { FieldModelValue } from "./types";
-import type { MoodFieldConfiguration } from "../../../../shared/types";
+import fieldMixin from "./fieldMixin";
+import type { MoodFieldConfiguration } from "@shared/types";
 
 export default defineComponent({
 	name: "MoodField",
 	components: { Slider },
+	mixins: [fieldMixin],
 	props: {
-		id: { type: String, default: undefined },
 		field: {
 			type: Object as () => MoodFieldConfiguration,
 			required: true,
 		},
-		modelValue: {
-			type: [String, Number] as unknown as () => FieldModelValue,
-			default: "",
-		},
-		readonly: { type: Boolean, default: false },
-	},
-	emits: {
-		"update:modelValue": (_value: FieldModelValue) => true,
 	},
 	computed: {
 		// Normalize the stored (string) value into the slider's numeric range.

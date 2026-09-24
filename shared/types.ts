@@ -1,89 +1,101 @@
-import type { AuthenticatedUser } from "./trpc.js";
-
 export interface Entity {
-  id: string; // UUID
+	id: string; // UUID
 }
+// The journal entity: its display name plus the templates that define what a
+// day record's forms look like. Despite the "Configuration" name, it describes
+// the whole journal (there is no separate journal record — day records hold the
+// actual entries).
 export interface JournalConfiguration extends Entity {
-  name: string;
-  dailyFormConfiguration: FormConfiguration;
-  quickFormConfiguration: FormConfiguration;
+	name: string;
+	dailyFormConfiguration: FormConfiguration;
+	quickFormConfiguration: FormConfiguration;
 }
 
 export interface DayRecord extends Entity {
-  date: string; // YYYY-MM-DD
-  dailyFormEntry: FormEntry;
-  quickFormEntries: FormEntry[];
+	date: string; // YYYY-MM-DD
+	// The single daily form submission for this day; absent until the first
+	// daily entry is stored.
+	dailyFormEntry?: FormEntry;
+	quickFormEntries: FormEntry[];
 }
 
-export interface DayRecordPayload {
-  fileName: string;
-  id: string;
-  date: string; // YYYY-MM-DD
-  // The first submitted field marked `summary`, or null when none is set.
-  summary: string | null;
+// The list-row shape returned by `listDayRecords`: one entry per day, cheap to
+// render without loading the full record.
+export interface DayRecordListItem {
+	fileName: string;
+	id: string;
+	date: string; // YYYY-MM-DD
+	// The first submitted field marked `summary`, or null when none is set.
+	summary: string | null;
 }
 
 export interface FormConfiguration extends Entity {
-  groups: FieldGroup[];
+	groups: FieldGroup[];
 }
 
 export interface FieldGroup extends Entity {
-  name: string;
-  fields: FormFieldConfiguration[];
+	name: string;
+	fields: FormFieldConfiguration[];
 }
 
 export enum FieldType {
-  Text = "text",
-  Number = "number",
-  Boolean = "boolean",
-  Multiselect = "multiselect",
-  Mood = "mood",
+	Text = "text",
+	Number = "number",
+	Boolean = "boolean",
+	Multiselect = "multiselect",
+	Mood = "mood",
 }
 
 interface BaseFieldConfiguration extends Entity {
-  name: string;
-  label: string;
-  // When true, the value of the first matching field in a submission is shown
-  // as the entry's summary line in list views.
-  summary: boolean;
+	name: string;
+	label: string;
+	// When true, the value of the first matching field in a submission is shown
+	// as the entry's summary line in list views.
+	summary: boolean;
 }
 
 export interface TextFieldConfiguration extends BaseFieldConfiguration {
-  type: FieldType.Text;
+	type: FieldType.Text;
 }
 
 export interface NumberFieldConfiguration extends BaseFieldConfiguration {
-  type: FieldType.Number;
+	type: FieldType.Number;
 }
 
 export interface BooleanFieldConfiguration extends BaseFieldConfiguration {
-  type: FieldType.Boolean;
+	type: FieldType.Boolean;
 }
 
 export interface MultiselectFieldConfiguration extends BaseFieldConfiguration {
-  type: FieldType.Multiselect;
-  options: string[];
+	type: FieldType.Multiselect;
+	options: string[];
 }
 
 export interface MoodFieldConfiguration extends BaseFieldConfiguration {
-  type: FieldType.Mood;
-  // Top of the mood rating scale (e.g. 5 renders a 1–5 slider).
-  max: number;
+	type: FieldType.Mood;
+	// Top of the mood rating scale (e.g. 5 renders a 1–5 slider).
+	max: number;
 }
 
 export type FormFieldConfiguration =
-  | TextFieldConfiguration
-  | NumberFieldConfiguration
-  | BooleanFieldConfiguration
-  | MultiselectFieldConfiguration
-  | MoodFieldConfiguration;
+	| TextFieldConfiguration
+	| NumberFieldConfiguration
+	| BooleanFieldConfiguration
+	| MultiselectFieldConfiguration
+	| MoodFieldConfiguration;
 
 export interface FormEntry extends Entity {
-  formId: string;
-  fieldValues: FieldValue[];
+	formId: string;
+	submissions: FieldSubmission[];
 }
 
-export interface FieldValue extends Entity {
-  fieldConfig: FormFieldConfiguration;
-  value: string;
+// One submitted answer: the stored value plus a deliberate snapshot of the
+// field's configuration at submission time. The copy makes each record
+// self-contained — it stays renderable (label, options, mood scale) even when
+// the journal configuration changes later, and it works fully offline.
+export interface FieldSubmission extends Entity {
+	fieldConfig: FormFieldConfiguration;
+	// Per-type stored value: text/number/mood as text, booleans natively, and
+	// multiselect answers as their selected option list.
+	value: string | boolean | string[];
 }

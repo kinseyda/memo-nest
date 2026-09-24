@@ -2,18 +2,39 @@
 import { defineComponent } from "vue";
 import { PlusIcon, Trash2Icon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import Panel from "@/components/Panel.vue";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { moodScale } from "@/lib/formConfig";
-import { FieldType } from "../../../../shared/types";
+import { FieldType } from "@shared/types";
 import type {
 	FieldGroup,
 	FormConfiguration,
 	FormFieldConfiguration,
-} from "../../../../shared/types";
+} from "@shared/types";
 
 export default defineComponent({
 	name: "FormConfigEditor",
-	components: { Button, Input, PlusIcon, Trash2Icon },
+	components: {
+		Button,
+		Checkbox,
+		Input,
+		Panel,
+		PlusIcon,
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger,
+		SelectValue,
+		Trash2Icon,
+	},
 	props: {
 		title: { type: String, required: true },
 		description: { type: String, required: true },
@@ -65,6 +86,19 @@ export default defineComponent({
 			const index = group.fields.findIndex((f) => f.id === field.id);
 			if (index !== -1) group.fields.splice(index, 1);
 		},
+		setFieldType(field: FormFieldConfiguration, value: unknown) {
+			// The discriminant arrives from reka-ui as a loose union; coerce it
+			// so switching types stays valid for subsequent serialization.
+			if (typeof value !== "string") return;
+			if (!Object.values(FieldType).includes(value as FieldType)) return;
+			field.type = value as FormFieldConfiguration["type"];
+		},
+		setSummary(
+			field: FormFieldConfiguration,
+			value: boolean | "indeterminate",
+		) {
+			field.summary = value === true;
+		},
 		setMoodScale(field: FormFieldConfiguration, event: Event) {
 			const parsed = Number((event.target as HTMLInputElement).value);
 			if (!Number.isFinite(parsed)) return;
@@ -89,15 +123,14 @@ export default defineComponent({
 		</div>
 
 		<ul v-if="form.groups.length" class="flex flex-col gap-3">
-			<li
+			<Panel
 				v-for="group in form.groups"
 				:key="group.id"
-				class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
+				as="li"
+				variant="group"
 			>
 				<div class="flex items-center gap-3">
-					<p class="eyebrow shrink-0">
-						Group
-					</p>
+					<p class="eyebrow shrink-0">Group</p>
 					<Input
 						v-model="group.name"
 						type="text"
@@ -116,10 +149,11 @@ export default defineComponent({
 				</div>
 
 				<ul v-if="group.fields.length" class="flex flex-col gap-2">
-					<li
+					<Panel
 						v-for="field in group.fields"
 						:key="field.id"
-						class="flex flex-col gap-2 rounded-lg border border-border bg-muted/25 p-3 sm:flex-row sm:items-center"
+						as="li"
+						variant="field"
 					>
 						<Input
 							v-model="field.name"
@@ -127,25 +161,29 @@ export default defineComponent({
 							placeholder="Field name"
 							class="min-w-0 flex-1"
 						/>
-						<select
-							v-model="field.type"
-							class="input w-full sm:w-40"
+						<Select
+							:model-value="field.type"
+							@update:model-value="setFieldType(field, $event)"
 						>
-							<option
-								v-for="option in fieldTypeOptions"
-								:key="option.value"
-								:value="option.value"
-							>
-								{{ option.label }}
-							</option>
-						</select>
+							<SelectTrigger class="w-full sm:w-40" aria-label="Field type">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem
+									v-for="option in fieldTypeOptions"
+									:key="option.value"
+									:value="option.value"
+								>
+									{{ option.label }}
+								</SelectItem>
+							</SelectContent>
+						</Select>
 						<label
 							class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
 						>
-							<input
-								v-model="field.summary"
-								type="checkbox"
-								class="h-4 w-4 rounded border-input bg-background text-primary focus:ring-2 focus:ring-primary"
+							<Checkbox
+								:model-value="field.summary"
+								@update:model-value="setSummary(field, $event)"
 							/>
 							Summary
 						</label>
@@ -175,7 +213,7 @@ export default defineComponent({
 						>
 							<Trash2Icon />
 						</Button>
-					</li>
+					</Panel>
 				</ul>
 
 				<Button
@@ -187,14 +225,10 @@ export default defineComponent({
 					<PlusIcon />
 					Add field
 				</Button>
-			</li>
+			</Panel>
 		</ul>
 
-		<Button
-			variant="outline"
-			class="self-start"
-			@click="addGroup"
-		>
+		<Button variant="outline" class="self-start" @click="addGroup">
 			<PlusIcon />
 			Add group
 		</Button>

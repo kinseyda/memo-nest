@@ -1,19 +1,25 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
+import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import FormField from "../fields/FormField.vue";
+import type { FieldModelValue } from "../fields";
+import LoadingState from "@/components/LoadingState.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import { FieldType } from "@shared/types";
 import type {
 	DayRecord,
+	FormFieldConfiguration,
 	FormConfiguration,
 	JournalConfiguration,
-} from "../../../../shared/types";
+} from "@shared/types";
 
 export default defineComponent({
 	name: "JournalFormView",
-	components: { Button, Label, FormField },
+	components: { Button, Label, FormField, LoadingState, ErrorState },
 	props: {
 		journalId: { type: String, required: true },
 		entryType: { type: String, required: true },
@@ -21,9 +27,9 @@ export default defineComponent({
 	data() {
 		return {
 			journal: null as JournalConfiguration | null,
-			// Number inputs bind numeric values via v-model, so allow numbers
-			// here and stringify when building the FieldValue payload.
-			fieldValues: {} as Record<string, string | number>,
+			// Live form state keyed by field id: text binds as text, numbers
+			// bind natively, booleans as booleans, multiselects as option lists.
+			fieldValues: {} as Record<string, FieldModelValue>,
 			loading: false,
 			submitting: false,
 			error: null as string | null,
@@ -60,8 +66,7 @@ export default defineComponent({
 				});
 				await this.preloadDailyEntry();
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 			} finally {
 				this.loading = false;
 			}
@@ -75,9 +80,8 @@ export default defineComponent({
 					journalId: this.journalId,
 					date: this.todayDateString(),
 				});
-				for (const fieldValue of record.dailyFormEntry.fieldValues) {
-					this.fieldValues[fieldValue.fieldConfig.id] =
-						fieldValue.value;
+				for (const submission of record.dailyFormEntry?.submissions ?? []) {
+					this.fieldValues[submission.fieldConfig.id] = submission.value;
 				}
 			} catch {
 				// No prior submission for today (or it is unreachable):
@@ -91,8 +95,24 @@ export default defineComponent({
 			const dd = String(today.getDate()).padStart(2, "0");
 			return `${yyyy}-${mm}-${dd}`;
 		},
-		updateFieldValue(fieldId: string, value: string | number) {
+		updateFieldValue(fieldId: string, value: FieldModelValue) {
 			this.fieldValues[fieldId] = value;
+		},
+		// Coerce the live value into what a FieldSubmission persists: booleans
+		// and selected option lists stay structured, everything else
+		// stringifies (with per-type defaults for fields the user never
+		// touched).
+		serializeFieldValue(
+			field: FormFieldConfiguration,
+			raw: FieldModelValue | undefined,
+		): string | boolean | string[] {
+			if (field.type === FieldType.Boolean) {
+				return raw === true || raw === "true";
+			}
+			if (field.type === FieldType.Multiselect) {
+				return Array.isArray(raw) ? raw : [];
+			}
+			return String(raw ?? "");
 		},
 		async submitEntry() {
 			this.submitting = true;
@@ -100,16 +120,14 @@ export default defineComponent({
 			try {
 				const dateStr = this.todayDateString();
 				const fields =
-					this.formConfiguration?.groups.flatMap(
-						(group) => group.fields,
-					) ?? [];
-				const fieldValues = fields.map((field) => ({
+					this.formConfiguration?.groups.flatMap((group) => group.fields) ?? [];
+				const submissions = fields.map((field) => ({
 					id: crypto.randomUUID(),
 					// Snapshot the field's current configuration so the
 					// stored value stays displayable even if the journal
 					// configuration changes later.
 					fieldConfig: { ...field },
-					value: String(this.fieldValues[field.id] ?? ""),
+					value: this.serializeFieldValue(field, this.fieldValues[field.id]),
 				}));
 				await repository.storeFormEntry({
 					journalId: this.journalId,
@@ -118,7 +136,7 @@ export default defineComponent({
 					formEntry: {
 						id: crypto.randomUUID(),
 						formId: this.formConfiguration?.id ?? "",
-						fieldValues,
+						submissions,
 					},
 				});
 				toast.success(
@@ -129,8 +147,7 @@ export default defineComponent({
 					params: { journalId: this.journalId },
 				});
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 				toast.error(this.error ?? "Failed to store entry.");
 			} finally {
 				this.submitting = false;
@@ -148,18 +165,20 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<p v-if="loading" class="muted">Loading form…</p>
+		<LoadingState v-if="loading" text="Loading form…" />
 
-		<div v-else-if="error" class="panel--error">
-			<p>{{ error }}</p>
-			<Button variant="outline" class="self-start" @click="backToJournal">
-				Back to journal
-			</Button>
-		</div>
+		<ErrorState
+			v-else-if="error"
+			:error="error"
+			action-label="Back to journal"
+			@action="backToJournal"
+		/>
 
-		<form v-else-if="journal && formConfiguration"
+		<form
+			v-else-if="journal && formConfiguration"
 			@submit.prevent="submitEntry"
-			class="flex flex-col gap-4">
+			class="flex flex-col gap-4"
+		>
 			<div class="row-between">
 				<div>
 					<h2 class="heading">{{ journal.name }}</h2>
@@ -172,16 +191,16 @@ export default defineComponent({
 				</Button>
 			</div>
 
-			<div v-for="group in formConfiguration.groups"
+			<div
+				v-for="group in formConfiguration.groups"
 				:key="group.id"
-				class="panel">
+				class="panel"
+			>
 				<p class="eyebrow">
 					{{ group.name }}
 				</p>
 
-				<div v-for="field in group.fields"
-					:key="field.id"
-					class="row-between">
+				<div v-for="field in group.fields" :key="field.id" class="row-between">
 					<Label :for="field.id">
 						{{ field.label }}
 					</Label>
@@ -189,7 +208,7 @@ export default defineComponent({
 					<FormField
 						:id="field.id"
 						:field="field"
-						:model-value="fieldValues[field.id] ?? ''"
+						:model-value="fieldValues[field.id]"
 						@update:model-value="updateFieldValue(field.id, $event)"
 					/>
 				</div>

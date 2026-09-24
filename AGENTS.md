@@ -87,16 +87,30 @@ components live under `frontend/src/components/ui/`. Configuration is in
 ### Views and routing
 
 The app uses vue-router (hash history for file:// Capacitor webviews). Route
-definitions live in `frontend/src/router/index.ts` and map paths to view
-components in `frontend/src/views/`. Add named routes there when introducing a
-new screen, and reference links via `RouterLink`/`:to="{ name: ... }"`. Until
-the backend exposes journal categories and entries endpoints, view components
-render self-contained placeholder data in their `data()`.
+definitions live in `frontend/src/lib/router.ts` and map paths to view
+components in `frontend/src/components/views/`. Add named routes there when
+introducing a new screen, and reference links via
+`RouterLink`/`:to="{ name: ... }"`. Until the backend exposes journal categories
+and entries endpoints, view components render self-contained placeholder data in
+their `data()`.
+
+Component naming follows one scheme so unrelated pieces don't collide:
+
+- Route pages end in `View` (e.g. `JournalListView` in `components/views/`).
+- Journal card grids end in `CardGrid` (e.g. `JournalCardGrid` in
+  `components/journals/`).
+- Entry rows lists end in `EntryList` (e.g. `JournalEntryList` in
+  `components/journals/`).
 
 Other preferences:
 
 - TypeScript everywhere; follow existing code style and patterns.
 - Code comments should be clear and concise, and should describe the "why"
   behind code decisions, not the "what".
+- Comments must describe the **current** state of the code, never what it
+  replaced or used to be. No refactor/migration notes, no "now that X is done"
+  asides, and no descriptions of removed code. When a change removes, renames,
+  or consolidates something, update (or delete) every comment that referenced it
+  in the same change.
 - Only add dependencies that are already in use in the project; ask before
   introducing new ones.

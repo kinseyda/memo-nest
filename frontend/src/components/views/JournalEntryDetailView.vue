@@ -1,13 +1,17 @@
 <script lang="ts">
 import { defineComponent } from "vue";
+import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
 import EntryFieldRow from "../journals/EntryFieldRow.vue";
-import type { DayRecord, JournalConfiguration } from "../../../../shared/types";
+import LoadingState from "@/components/LoadingState.vue";
+import ErrorState from "@/components/ErrorState.vue";
+import EmptyState from "@/components/EmptyState.vue";
+import type { DayRecord, JournalConfiguration } from "@shared/types";
 
 export default defineComponent({
-	name: "JournalEntryDetail",
-	components: { Button, EntryFieldRow },
+	name: "JournalEntryDetailView",
+	components: { Button, EntryFieldRow, LoadingState, ErrorState, EmptyState },
 	props: {
 		dayRecordId: { type: String, required: true },
 	},
@@ -40,14 +44,23 @@ export default defineComponent({
 				this.record = result.record;
 				this.journal = result.journal;
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 			} finally {
 				this.loading = false;
 			}
 		},
 		backToJournal() {
-			this.$router.push({ name: "journalEntries" });
+			// The route needs the journalId to land back on the entries list; if
+			// the journal never loaded, fall back to the journals grid so the
+			// route can't be left dangling.
+			this.$router.push(
+				this.journal
+					? {
+							name: "journalEntries",
+							params: { journalId: this.journal.id },
+						}
+					: { name: "entries" },
+			);
 		},
 		async deleteEntry() {
 			if (!this.record) return;
@@ -59,8 +72,7 @@ export default defineComponent({
 				});
 				this.backToJournal();
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 			} finally {
 				this.loading = false;
 			}
@@ -71,22 +83,20 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<p v-if="loading" class="muted">Loading entry…</p>
+		<LoadingState v-if="loading" text="Loading entry…" />
 
-		<div v-else-if="error" class="panel--error">
-			<p>{{ error }}</p>
-			<Button variant="outline" class="self-start" @click="backToJournal">
-				Back to journal
-			</Button>
-		</div>
+		<ErrorState
+			v-else-if="error"
+			:error="error"
+			action-label="Back to journal"
+			@action="backToJournal"
+		/>
 
 		<div v-else-if="record && journal" class="flex flex-col gap-4">
 			<div class="row-between">
 				<h2 class="heading">{{ journal.name }}</h2>
 				<div class="flex items-center gap-2">
-					<Button variant="destructive" @click="deleteEntry">
-						Delete
-					</Button>
+					<Button variant="destructive" @click="deleteEntry"> Delete </Button>
 					<Button variant="outline" @click="backToJournal">
 						Back to journal
 					</Button>
@@ -97,22 +107,37 @@ export default defineComponent({
 
 			<div class="flex flex-col gap-3">
 				<h3 class="heading">Daily Form</h3>
-				<div class="panel flex flex-col gap-2">
-					<EntryFieldRow v-for="fieldValue in record.dailyFormEntry.fieldValues" :key="fieldValue.id"
-						:field-value="fieldValue" />
+				<EmptyState
+					v-if="!record.dailyFormEntry"
+					text="No daily entry yet."
+				/>
+				<div
+					v-else
+					class="panel flex flex-col gap-2"
+				>
+					<EntryFieldRow
+						v-for="submission in record.dailyFormEntry.submissions"
+						:key="submission.id"
+						:submission="submission"
+					/>
 				</div>
 
 				<h3 class="heading">Quick Forms</h3>
-				<div v-if="record.quickFormEntries.length === 0" class="muted">
-					No quick form entries.
-				</div>
+				<EmptyState
+					v-if="record.quickFormEntries.length === 0"
+					text="No quick form entries."
+				/>
 				<div v-else class="flex flex-col gap-3">
 					<div
 						v-for="entry in record.quickFormEntries"
 						:key="entry.id"
-class="panel flex flex-col gap-2">
-						<EntryFieldRow v-for="fieldValue in entry.fieldValues" :key="fieldValue.id"
-							:field-value="fieldValue" />
+						class="panel flex flex-col gap-2"
+					>
+						<EntryFieldRow
+							v-for="submission in entry.submissions"
+							:key="submission.id"
+							:submission="submission"
+						/>
 					</div>
 				</div>
 			</div>

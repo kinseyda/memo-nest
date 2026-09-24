@@ -1,13 +1,13 @@
 {
-  "name": "@memo-nest/shared",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@trpc/server": "^11.18.0",
-    "zod": "^4.4.3"
-  },
-  "devDependencies": {
-    "@types/node": "^26.4.0"
-  }
+	"name": "@memo-nest/shared",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@trpc/server": "^11.18.0",
+		"zod": "^4.4.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.0"
+	}
 }

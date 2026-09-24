@@ -1,22 +1,32 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getBackendUrl, signInErrorText, signInUser } from "@/lib/auth";
-import { saveServerUrlForNextBoot } from "@/lib/serverConfig";
+import { ensureServerUrl } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import ServerAddressField from "@/components/ServerAddressField.vue";
-import { isNative, unlockLocalStore } from "@/lib/localApi";
-import { isNetworkFailure } from "@/lib/errors";
+import ServerAddressField from "@/components/auth/ServerAddressField.vue";
+import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
+import { enterApp, isNative } from "@/lib/localApi";
+import { errorMessage, isNetworkFailure } from "@/lib/errors";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 import type { UnlockFailureKind } from "@/lib/offlineAuth";
 import { FingerprintIcon } from "@lucide/vue";
+import AuthShell from "@/components/auth/AuthShell.vue";
+import AuthSwitchLink from "@/components/auth/AuthSwitchLink.vue";
 
 export default defineComponent({
 	name: "LoginView",
-	components: { Button, Input, Label, ServerAddressField, FingerprintIcon },
+	components: {
+		Button,
+		Input,
+		ServerAddressField,
+		FormFieldGroup,
+		FingerprintIcon,
+		AuthShell,
+		AuthSwitchLink,
+	},
 	data() {
 		return {
 			identifier: "",
@@ -57,27 +67,21 @@ export default defineComponent({
 			this.submitting = true;
 			try {
 				// A changed server address takes effect on the next boot, so
-				// persist it and reload instead of attempting a sign-in against
-				// the old server.
-				const connection = await saveServerUrlForNextBoot(this.serverUrl);
-				if (connection.error) {
-					toast.error(connection.error);
-					return;
-				}
-				if (connection.reload) return;
+				// persist it (toasting any validation error) and reload instead
+				// of attempting a sign-in against the old server.
+				if (!(await ensureServerUrl(this.serverUrl))) return;
 				const result = await signInUser(this.identifier, this.password);
 				if (result.status === "OK") {
 					// Unlock the device journal store before the router leaves the
-					// public shell, or the first view (JournalList) hits a locked
+					// public shell, or the first view (JournalCardGrid) hits a locked
 					// local store. App.vue later enriches the local user with the
 					// profile and persists the offline-account record.
-					await unlockLocalStore();
-					await this.$router.push({ name: "entries" });
+					await enterApp(this.$router);
 					return;
 				}
 				toast.error(signInErrorText(result));
 			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				// On native, a transport failure usually means the server field
 				// points at the wrong address, so point the user at it.
 				const hint =
@@ -128,54 +132,46 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="flex min-h-screen items-center justify-center px-4 py-10">
-		<div class="w-full max-w-sm">
-			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
-				<p class="mt-1 text-sm text-muted-foreground">Sign in to your journal</p>
-			</header>
-
-			<!-- Offline with a previously signed-in device: unlock, don't sign in. -->
-			<div v-if="showOfflineUnlock" class="panel space-y-4">
-				<div class="text-center">
-					<FingerprintIcon class="mx-auto mb-3 h-10 w-10 text-primary" />
-					<p class="text-sm text-foreground">
-						Welcome back, <span class="font-medium">{{ unlockName }}</span>.
-					</p>
-					<p class="mt-1 text-xs text-muted-foreground">
-						You're offline. Unlock this device to keep using your journal.
-					</p>
-				</div>
-				<Button
-					variant="default"
-					class="w-full"
-					:disabled="unlocking"
-					@click="unlock"
-				>
-					{{ unlocking ? "Unlocking…" : "Unlock offline" }}
-				</Button>
-			</div>
-
-			<!-- Offline with nothing cached: sign-in needs the network. -->
-			<div
-				v-else-if="showOfflineFirstUse"
-				class="panel space-y-4 text-center"
-			>
+	<AuthShell subtitle="Sign in to your journal">
+		<!-- Offline with a previously signed-in device: unlock, don't sign in. -->
+		<div v-if="showOfflineUnlock" class="panel space-y-4">
+			<div class="text-center">
+				<FingerprintIcon class="mx-auto mb-3 h-10 w-10 text-primary" />
 				<p class="text-sm text-foreground">
-					You need an internet connection to sign in for the first time.
+					Welcome back, <span class="font-medium">{{ unlockName }}</span
+					>.
 				</p>
-				<p class="text-xs text-muted-foreground">
-					Once you've signed in once, you can open your journal offline on this
-					device.
+				<p class="mt-1 text-xs text-muted-foreground">
+					You're offline. Unlock this device to keep using your journal.
 				</p>
 			</div>
+			<Button
+				variant="default"
+				class="w-full"
+				:disabled="unlocking"
+				@click="unlock"
+			>
+				{{ unlocking ? "Unlocking…" : "Unlock offline" }}
+			</Button>
+		</div>
 
-			<form v-else @submit.prevent="submit" class="panel space-y-4">
-				<ServerAddressField v-model="serverUrl" :disabled="submitting" />
-				<div>
-					<Label for="email" class="mb-2 block">Username</Label>
+		<!-- Offline with nothing cached: sign-in needs the network. -->
+		<div v-else-if="showOfflineFirstUse" class="panel space-y-4 text-center">
+			<p class="text-sm text-foreground">
+				You need an internet connection to sign in for the first time.
+			</p>
+			<p class="text-xs text-muted-foreground">
+				Once you've signed in once, you can open your journal offline on this
+				device.
+			</p>
+		</div>
+
+		<form v-else @submit.prevent="submit" class="panel space-y-4">
+			<ServerAddressField v-model="serverUrl" :disabled="submitting" />
+			<FormFieldGroup label="Username" for="email">
+				<template #default="{ inputId }">
 					<Input
-						id="email"
+						:id="inputId"
 						v-model="identifier"
 						type="text"
 						required
@@ -183,39 +179,41 @@ export default defineComponent({
 						placeholder="Username"
 						:disabled="submitting"
 					/>
-				</div>
-				<div>
-					<Label for="password" class="mb-2 block">Password</Label>
+				</template>
+			</FormFieldGroup>
+			<FormFieldGroup label="Password" for="password">
+				<template #default="{ inputId }">
 					<Input
-						id="password"
+						:id="inputId"
 						v-model="password"
 						type="password"
 						required
 						autocomplete="current-password"
 						:disabled="submitting"
 					/>
-				</div>
-				<Button type="submit" variant="default" class="w-full" :disabled="submitting">
-					{{ submitting ? "Signing in…" : "Sign in" }}
-				</Button>
-			</form>
+				</template>
+			</FormFieldGroup>
+			<Button
+				type="submit"
+				variant="default"
+				class="w-full"
+				:disabled="submitting"
+			>
+				{{ submitting ? "Signing in…" : "Sign in" }}
+			</Button>
+		</form>
 
-			<template v-if="!showOfflineUnlock">
-				<p class="mt-4 text-center text-sm text-muted-foreground">
-					No account?
-					<RouterLink :to="{ name: 'signUp' }" class="text-primary hover:underline">
-						Create one
-					</RouterLink>
-				</p>
-				<p class="mt-2 text-center text-sm">
-					<RouterLink
-						:to="{ name: 'forgotPassword' }"
-						class="text-muted-foreground hover:text-foreground hover:underline"
-					>
-						Forgot password?
-					</RouterLink>
-				</p>
-			</template>
-		</div>
-	</div>
+		<template v-if="!showOfflineUnlock">
+			<AuthSwitchLink
+				before="No account?"
+				link-text="Create one"
+				route-name="signUp"
+			/>
+			<AuthSwitchLink
+				link-text="Forgot password?"
+				route-name="forgotPassword"
+				secondary
+			/>
+		</template>
+	</AuthShell>
 </template>

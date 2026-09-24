@@ -9,9 +9,9 @@ import {
 import { setLocalUser } from "@/lib/localApi";
 
 export const useSessionStore = defineStore("session", () => {
-	const state = ref<"anonymous" | "signedIn" | "offlineLocked" | "offlineUnlocked">(
-		"anonymous",
-	);
+	const state = ref<
+		"anonymous" | "signedIn" | "offlineLocked" | "offlineUnlocked"
+	>("anonymous");
 	const offlineAccount = ref<OfflineAccount | null>(null);
 
 	const isOfflineUnlocked = computed(() => state.value === "offlineUnlocked");

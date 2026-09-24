@@ -1,20 +1,23 @@
 {
-  "name": "memo-nest",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "workspaces": [
-    "shared",
-    "backend",
-    "frontend",
-    "docs"
-  ],
-  "scripts": {
-    "test:e2e": "npm run test:e2e --prefix e2e",
-    "docs:dev": "npm run dev --workspace docs",
-    "docs:build": "npm run build --workspace docs",
-    "docs:preview": "npm run preview --workspace docs",
-    "openapi:generate": "npm run openapi:generate --workspace docs",
-    "prepare": "git config core.hooksPath git-hooks || exit 0"
-  }
+	"name": "memo-nest",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"shared",
+		"backend",
+		"frontend",
+		"docs"
+	],
+	"scripts": {
+		"test:e2e": "npm run test:e2e --prefix e2e",
+		"docs:dev": "npm run dev --workspace docs",
+		"docs:build": "npm run build --workspace docs",
+		"docs:preview": "npm run preview --workspace docs",
+		"openapi:generate": "npm run openapi:generate --workspace docs",
+		"prepare": "git config core.hooksPath git-hooks || exit 0"
+	},
+	"devDependencies": {
+		"prettier": "^3.9.6"
+	}
 }

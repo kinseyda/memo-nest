@@ -10,43 +10,43 @@ import { useThemeStore } from "./stores/theme";
 import "./style.css";
 
 async function bootstrap() {
-  const pinia = createPinia();
-  const app = createApp(App);
-  app.use(pinia as any);
+	const pinia = createPinia();
+	const app = createApp(App);
+	app.use(pinia);
 
-  // Apply the saved theme before anything async so the first paint already
-  // uses it instead of flashing the default.
-  useThemeStore(pinia).init();
+	// Apply the saved theme before anything async so the first paint already
+	// uses it instead of flashing the default.
+	useThemeStore(pinia).init();
 
-  // Pick the server this build talks to (a saved external/backup instance on
-  // native, the serving instance on web) before SuperTokens reads any config.
-  await applySavedServerUrl();
+	// Pick the server this build talks to (a saved external/backup instance on
+	// native, the serving instance on web) before SuperTokens reads any config.
+	await applySavedServerUrl();
 
-  // SuperTokens must be initialised before the router guard reads sessions.
-  try {
-    await initAuth();
-  } catch (error) {
-    console.error("SuperTokens initialisation failed:", error);
-  }
+	// SuperTokens must be initialised before the router guard reads sessions.
+	try {
+		await initAuth();
+	} catch (error) {
+		console.error("SuperTokens initialisation failed:", error);
+	}
 
-  // Start connectivity tracking before mount so the offline banner and the
-  // repository's cache fallback reflect the real network state immediately.
-  const connectivity = useConnectivityStore(pinia);
-  void connectivity.start();
+	// Start connectivity tracking before mount so the offline banner and the
+	// repository's cache fallback reflect the real network state immediately.
+	const connectivity = useConnectivityStore(pinia);
+	void connectivity.start();
 
-  // Restore the offline-account state before the router's first navigation so
-  // the guard can correctly route a cold start (online session vs. locked/
-  // unlocked offline device) instead of always assuming anonymous.
-  try {
-    await useSessionStore(pinia).restore();
-  } catch (error) {
-    // Without storage there is no offline mode; fall back to anonymous and
-    // keep going so the app still renders (online sign-in still works).
-    console.error("Could not restore offline session:", error);
-  }
+	// Restore the offline-account state before the router's first navigation so
+	// the guard can correctly route a cold start (online session vs. locked/
+	// unlocked offline device) instead of always assuming anonymous.
+	try {
+		await useSessionStore(pinia).restore();
+	} catch (error) {
+		// Without storage there is no offline mode; fall back to anonymous and
+		// keep going so the app still renders (online sign-in still works).
+		console.error("Could not restore offline session:", error);
+	}
 
-  app.use(router);
-  app.mount("#app");
+	app.use(router);
+	app.mount("#app");
 }
 
 void bootstrap();

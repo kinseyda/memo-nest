@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { FieldType } from "../../../../shared/types";
-import type { FormFieldConfiguration } from "../../../../shared/types";
+import { FieldType } from "@shared/types";
+import type { FormFieldConfiguration } from "@shared/types";
 import TextField from "./TextField.vue";
 import NumberField from "./NumberField.vue";
 import BooleanField from "./BooleanField.vue";
@@ -14,7 +14,13 @@ import type { FieldModelValue } from "./types";
 // field types only need a component plus a branch here.
 export default defineComponent({
 	name: "FormField",
-	components: { TextField, NumberField, BooleanField, MultiselectField, MoodField },
+	components: {
+		TextField,
+		NumberField,
+		BooleanField,
+		MultiselectField,
+		MoodField,
+	},
 	props: {
 		id: { type: String, default: undefined },
 		field: {
@@ -22,7 +28,12 @@ export default defineComponent({
 			required: true,
 		},
 		modelValue: {
-			type: [String, Number] as unknown as () => FieldModelValue,
+			type: [
+				String,
+				Number,
+				Boolean,
+				Array,
+			] as unknown as () => FieldModelValue,
 			default: "",
 		},
 		readonly: { type: Boolean, default: false },

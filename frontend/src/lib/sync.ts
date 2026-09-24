@@ -5,7 +5,7 @@ import { getLocalApi, getLocalUserId, isNative } from "./localApi";
 import { getPref, setPref } from "./preferences";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSyncStore } from "@/stores/sync";
-import { isNetworkFailure } from "./errors";
+import { errorMessage, isNetworkFailure } from "./errors";
 
 const SYNC_DEBOUNCE_MS = 500;
 const POLL_INTERVAL_MS = 60_000;
@@ -153,8 +153,7 @@ class SyncEngine {
 				connectivity.markOffline();
 			} else {
 				// Surprising non-network failure: surface it, keep pending.
-				syncStore.lastError =
-					error instanceof Error ? error.message : String(error);
+				syncStore.lastError = errorMessage(error);
 			}
 		} finally {
 			syncStore.syncing = false;

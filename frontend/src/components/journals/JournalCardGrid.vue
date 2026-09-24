@@ -2,6 +2,9 @@
 import { defineComponent } from "vue";
 import { Trash2Icon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import SelectableCard from "@/components/journals/SelectableCard.vue";
+import LoadingState from "@/components/LoadingState.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -13,13 +16,16 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import type { JournalConfiguration } from "../../../../shared/types";
+import type { JournalConfiguration } from "@shared/types";
 
 export default defineComponent({
-	name: "JournalList",
+	name: "JournalCardGrid",
 	components: {
 		Button,
 		Trash2Icon,
+		SelectableCard,
+		LoadingState,
+		EmptyState,
 		AlertDialog,
 		AlertDialogAction,
 		AlertDialogCancel,
@@ -43,10 +49,7 @@ export default defineComponent({
 	},
 	emits: ["select", "delete"],
 	methods: {
-		selectJournal(journal: JournalConfiguration, event?: KeyboardEvent) {
-			// Ignore key events that bubbled up from a nested control (e.g. the
-			// delete button); only a direct activation of the box selects.
-			if (event && event.target !== event.currentTarget) return;
+		selectJournal(journal: JournalConfiguration) {
 			this.$emit("select", journal);
 		},
 		deleteJournal(journal: JournalConfiguration) {
@@ -58,25 +61,23 @@ export default defineComponent({
 
 <template>
 	<div>
-		<p v-if="loading && journals.length === 0" class="muted">
-			Loading journals…
-		</p>
+		<LoadingState
+			v-if="loading && journals.length === 0"
+			text="Loading journals…"
+		/>
 
-		<p v-else-if="journals.length === 0" class="muted">
-			No journals yet. Create your first journal above.
-		</p>
+		<EmptyState
+			v-else-if="journals.length === 0"
+			text="No journals yet. Create your first journal above."
+		/>
 
 		<div v-else class="flex flex-col gap-4">
-			<article
+			<SelectableCard
 				v-for="journal in journals"
 				:key="journal.id"
-				class="panel cursor-pointer transition duration-150 hover:border-primary/50 hover:bg-accent/30 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-				role="button"
-				tabindex="0"
+				as="article"
 				:aria-label="`Select journal ${journal.name}`"
-				@click="selectJournal(journal)"
-				@keydown.enter.prevent="selectJournal(journal, $event)"
-				@keydown.space.prevent="selectJournal(journal, $event)"
+				@select="selectJournal(journal)"
 			>
 				<div class="row-between">
 					<div>
@@ -92,30 +93,35 @@ export default defineComponent({
 									@click.stop
 									@keydown.stop
 								>
-									<Trash2Icon />{{ deletingId === journal.id ? "Deleting…" : "Delete" }}
+									<Trash2Icon />{{
+										deletingId === journal.id ? "Deleting…" : "Delete"
+									}}
 								</Button>
 							</AlertDialogTrigger>
 							<AlertDialogContent>
 								<AlertDialogHeader>
-									<AlertDialogTitle>Delete "{{ journal.name }}"?</AlertDialogTitle>
+									<AlertDialogTitle
+										>Delete "{{ journal.name }}"?</AlertDialogTitle
+									>
 									<AlertDialogDescription>
-										This will permanently delete the journal and all of its entries.
+										This will permanently delete the journal and all of its
+										entries.
 									</AlertDialogDescription>
 								</AlertDialogHeader>
 								<AlertDialogFooter>
 									<AlertDialogCancel>Cancel</AlertDialogCancel>
 									<AlertDialogAction
-									:disabled="deletingId === journal.id"
-									@click="deleteJournal(journal)"
-								>
-									Delete
-								</AlertDialogAction>
+										:disabled="deletingId === journal.id"
+										@click="deleteJournal(journal)"
+									>
+										Delete
+									</AlertDialogAction>
 								</AlertDialogFooter>
 							</AlertDialogContent>
 						</AlertDialog>
 					</div>
 				</div>
-			</article>
+			</SelectableCard>
 		</div>
 	</div>
 </template>

@@ -22,3 +22,9 @@ export function errorCode(error: unknown): string | undefined {
 	const shape = error.shape as { code?: string } | undefined;
 	return shape?.code;
 }
+
+// Normalizes any thrown value to a user-facing string so message formatting
+// lives in exactly one place (and future logging/telemetry have a single hook).
+export function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}

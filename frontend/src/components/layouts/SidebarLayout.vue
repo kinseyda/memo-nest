@@ -4,7 +4,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import NavSidebar from "../nav/NavSidebar.vue";
 
 export default defineComponent({
-	name: "HorizontalLayout",
+	name: "SidebarLayout",
 	components: { SidebarInset, NavSidebar, SidebarProvider },
 	data() {
 		return {
@@ -13,8 +13,6 @@ export default defineComponent({
 			sidebarOpen: true,
 		};
 	},
-	mounted() { },
-	methods: {},
 });
 </script>
 

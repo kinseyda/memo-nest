@@ -1,6 +1,10 @@
-import { BiometricAuth, BiometryError, BiometryErrorType } from "@aparajita/capacitor-biometric-auth";
+import {
+	BiometricAuth,
+	BiometryError,
+	BiometryErrorType,
+} from "@aparajita/capacitor-biometric-auth";
 import { getPref, removePref, setPref } from "./preferences";
-import type { MePayload } from "../../../shared/router";
+import type { MePayload } from "@shared/router";
 
 const OFFLINE_ACCOUNT_KEY = "offline";
 
@@ -46,7 +50,8 @@ export type UnlockFailureKind =
 	| "lockout" // too many failed attempts; system rate-limited us
 	| "failed";
 
-export type UnlockResult = { ok: true } | { ok: false; kind: UnlockFailureKind };
+export type UnlockResult =
+	{ ok: true } | { ok: false; kind: UnlockFailureKind };
 
 function classifyBiometryError(error: unknown): UnlockFailureKind {
 	if (error instanceof BiometryError) {

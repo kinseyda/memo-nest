@@ -1,6 +1,7 @@
 import { getBackendUrl, setBackendUrl } from "./auth";
 import { isNative } from "./localApi";
 import { getServerUrlSetting, saveServerUrlSetting } from "./preferences";
+import { toast } from "vue-sonner";
 
 // On web the app always talks to the same instance that served the page, so
 // the server choice is a native-only concept. Native builds let the user pick
@@ -44,4 +45,16 @@ export async function saveServerUrlForNextBoot(
 	await saveServerUrlSetting(next);
 	location.reload();
 	return { reload: true };
+}
+
+// Shared by the sign-in and sign-up submit paths. Returns false when the caller
+// should abort the submit: either the server URL failed validation (already
+// toasted) or it changed, in which case the app reloaded against the new host.
+export async function ensureServerUrl(url: string): Promise<boolean> {
+	const connection = await saveServerUrlForNextBoot(url);
+	if (connection.error) {
+		toast.error(connection.error);
+		return false;
+	}
+	return !connection.reload;
 }

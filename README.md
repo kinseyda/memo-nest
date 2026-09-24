@@ -1,7 +1,9 @@
 # MemoNest
+
 ## User Overview
+
 MemoNest is a journaling app for the web and Android / iOS. It is self-hostable,
-or usable entirely on mobile without a server. 
+or usable entirely on mobile without a server.
 
 The primary goal of MemoNest is to balance convenience and data quality. Many
 journaling / mood tracking apps are restrictive of formats, provide limited

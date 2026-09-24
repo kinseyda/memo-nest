@@ -1,9 +1,13 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
+import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
-import JournalList from "../journals/JournalList.vue";
+import JournalCardGrid from "../journals/JournalCardGrid.vue";
+import PageHeader from "@/components/PageHeader.vue";
+import LoadingState from "@/components/LoadingState.vue";
+import ErrorState from "@/components/ErrorState.vue";
 import {
 	Dialog,
 	DialogContent,
@@ -12,21 +16,25 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { useLayoutStore } from "@/stores/layout";
-import {
-	hydrateOptions,
-	serializeForm,
-	validateForm,
-} from "@/lib/formConfig";
-import type {
-	FormConfiguration,
-	JournalConfiguration,
-} from "../../../../shared/types";
+import { hydrateOptions, serializeForm, validateForm } from "@/lib/formConfig";
+import type { FormConfiguration, JournalConfiguration } from "@shared/types";
+
+// The JournalConfiguration property each editor writes back to, keyed by the
+// editor selection so a schema rename fails at compile time instead of
+// silently building an unknown key.
+const FORM_CONFIG_KEYS = {
+	daily: "dailyFormConfiguration",
+	quick: "quickFormConfiguration",
+} as const satisfies Record<"daily" | "quick", keyof JournalConfiguration>;
 
 export default defineComponent({
 	name: "FormConfigView",
 	components: {
 		FormConfigEditor,
-		JournalList,
+		JournalCardGrid,
+		PageHeader,
+		LoadingState,
+		ErrorState,
 		Dialog,
 		DialogContent,
 		DialogDescription,
@@ -55,7 +63,7 @@ export default defineComponent({
 		// Portrait: cover the screen. Landscape: centered dialog.
 		configDialogClass() {
 			const layoutStore = useLayoutStore();
-			return layoutStore.layout === "vertical"
+			return layoutStore.layout === "dock"
 				? "m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0"
 				: "flex flex-col";
 		},
@@ -63,7 +71,7 @@ export default defineComponent({
 		// the overlay.
 		configEditorClass() {
 			const layoutStore = useLayoutStore();
-			return layoutStore.layout === "vertical"
+			return layoutStore.layout === "dock"
 				? "flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 pr-1"
 				: "flex flex-col gap-8";
 		},
@@ -77,19 +85,14 @@ export default defineComponent({
 			try {
 				this.journals = await repository.listJournals();
 			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(`Could not load journals: ${message}`);
 			} finally {
 				this.loadingJournals = false;
 			}
 		},
 		selectJournal(journal: JournalConfiguration) {
-			this.error = null;
-			this.journal = null;
-			this.dailyForm = null;
-			this.quickForm = null;
-			this.optionTexts = {};
+			this.resetEditor();
 			this.selectedJournalId = journal.id;
 			this.configOpen = true;
 			void this.loadConfig(journal.id);
@@ -99,31 +102,29 @@ export default defineComponent({
 		closeConfig(open: boolean) {
 			if (open) return;
 			this.configOpen = false;
+			this.resetEditor();
+		},
+		// Clears the per-journal editor state so the editor and the error
+		// banner start fresh for the next opened config.
+		resetEditor() {
+			this.error = null;
 			this.journal = null;
 			this.dailyForm = null;
 			this.quickForm = null;
 			this.optionTexts = {};
-			this.error = null;
 		},
 		async deleteJournal(journal: JournalConfiguration) {
 			this.deletingId = journal.id;
 			try {
-				await repository.deleteJournal({ journalId: journal.id });
-				this.journals = this.journals.filter(
-					(j) => j.id !== journal.id,
-				);
+				this.journals = await repository.removeJournal(journal);
 				if (this.selectedJournalId === journal.id) {
 					this.selectedJournalId = "";
 					this.configOpen = false;
-					this.journal = null;
-					this.dailyForm = null;
-					this.quickForm = null;
-					this.optionTexts = {};
+					this.resetEditor();
 				}
 				toast.success(`Journal "${journal.name}" deleted.`);
 			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(message);
 			} finally {
 				this.deletingId = null;
@@ -140,8 +141,7 @@ export default defineComponent({
 				hydrateOptions(config.dailyFormConfiguration, this.optionTexts);
 				hydrateOptions(config.quickFormConfiguration, this.optionTexts);
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 			} finally {
 				this.loadingConfig = false;
 			}
@@ -159,10 +159,7 @@ export default defineComponent({
 			this.error = null;
 			try {
 				const serialized = serializeForm(form, this.optionTexts);
-				const key =
-					which === "daily"
-						? "dailyFormConfiguration"
-						: "quickFormConfiguration";
+				const key = FORM_CONFIG_KEYS[which];
 				const updated: JournalConfiguration = {
 					...this.journal,
 					[key]: serialized,
@@ -180,16 +177,11 @@ export default defineComponent({
 					this.quickForm = serialized;
 				}
 				hydrateOptions(serialized, this.optionTexts);
-				const index = this.journals.findIndex(
-					(j) => j.id === updated.id,
-				);
+				const index = this.journals.findIndex((j) => j.id === updated.id);
 				if (index !== -1) this.journals[index] = updated;
-				toast.success(
-					`${which === "daily" ? "Daily" : "Quick"} form saved.`,
-				);
+				toast.success(`${which === "daily" ? "Daily" : "Quick"} form saved.`);
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 				toast.error(this.error ?? "Could not save the form.");
 			} finally {
 				this.saving = "";
@@ -202,14 +194,13 @@ export default defineComponent({
 <template>
 	<section class="page page--wide">
 		<header>
-			<h1 class="page-title">Form configuration</h1>
-			<p class="page-lead">
-				Choose a journal, then add groups and fields to build its daily
-				and quick forms.
-			</p>
+			<PageHeader
+				title="Form configuration"
+				lead="Choose a journal, then add groups and fields to build its daily and quick forms."
+			/>
 		</header>
 
-		<JournalList
+		<JournalCardGrid
 			:journals="journals"
 			:loading="loadingJournals"
 			:deleting-id="deletingId"
@@ -226,13 +217,9 @@ export default defineComponent({
 					</DialogDescription>
 				</DialogHeader>
 
-				<p v-if="loadingConfig" class="muted">
-					Loading configuration…
-				</p>
+				<LoadingState v-if="loadingConfig" text="Loading configuration…" />
 
-				<div v-else-if="error" class="panel--error">
-					<p>{{ error }}</p>
-				</div>
+				<ErrorState v-else-if="error" :error="error" />
 
 				<div
 					v-else-if="journal && dailyForm && quickForm"

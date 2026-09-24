@@ -1,46 +1,39 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import type { FieldModelValue } from "./types";
-import type { BooleanFieldConfiguration } from "../../../../shared/types";
+import { Checkbox } from "@/components/ui/checkbox";
+import fieldMixin from "./fieldMixin";
+import type { BooleanFieldConfiguration } from "@shared/types";
 
 export default defineComponent({
 	name: "BooleanField",
+	components: { Checkbox },
+	mixins: [fieldMixin],
 	props: {
-		id: { type: String, default: undefined },
 		field: {
 			type: Object as () => BooleanFieldConfiguration,
 			required: true,
 		},
-		modelValue: {
-			type: [String, Number] as unknown as () => FieldModelValue,
-			default: "",
-		},
-		readonly: { type: Boolean, default: false },
-	},
-	emits: {
-		"update:modelValue": (_value: FieldModelValue) => true,
 	},
 	computed: {
 		checked(): boolean {
-			return this.modelValue === "true";
+			// Stored booleans may be real booleans or the "true"/"false" string
+			// form; both mean the same thing.
+			return this.modelValue === true || this.modelValue === "true";
 		},
 	},
 	methods: {
-		onChange(event: Event) {
-			const checked = (event.target as HTMLInputElement).checked;
-			this.$emit("update:modelValue", checked ? "true" : "false");
+		onChange(checked: boolean | "indeterminate") {
+			this.$emit("update:modelValue", checked === true);
 		},
 	},
 });
 </script>
 
 <template>
-	<input
+	<Checkbox
 		:id="id"
-		type="checkbox"
-		:checked="checked"
+		:model-value="checked"
 		:disabled="readonly"
-		@change="onChange"
-		class="h-4 w-4 rounded border-input bg-background text-primary focus:ring-2 focus:ring-primary"
+		@update:model-value="onChange"
 	/>
 </template>

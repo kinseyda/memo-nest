@@ -4,22 +4,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAppRouter } from "../../shared/router.js";
 import { nodeFsStore } from "../src/fsStore.js";
-import { FieldType, type FieldValue } from "../../shared/types.js";
+import { FieldType, type FieldSubmission } from "../../shared/types.js";
 
 let tempDir: string | undefined;
 
 afterEach(async () => {
-  if (tempDir) {
-    await rm(tempDir, { recursive: true, force: true });
-    tempDir = undefined;
-  }
+	if (tempDir) {
+		await rm(tempDir, { recursive: true, force: true });
+		tempDir = undefined;
+	}
 });
 
 const demoUser = {
-  sub: "user-123",
-  username: "demo",
-  email: "demo@memo-nest.local",
-  email_verified: true,
+	sub: "user-123",
+	username: "demo",
+	email: "demo@memo-nest.local",
+	email_verified: true,
 };
 
 // Builds a router whose storage root is the test's temp dir. The store only
@@ -27,554 +27,562 @@ const demoUser = {
 // Tests that never touch storage (auth-only) still need a root; an unused path
 // is harmless because it is never written.
 const makeCaller = (user: typeof demoUser | null = demoUser) =>
-  createAppRouter({
-    storage: nodeFsStore(tempDir ?? join(tmpdir(), "memonest-router-noop")),
-  }).createCaller({ user });
+	createAppRouter({
+		storage: nodeFsStore(tempDir ?? join(tmpdir(), "memonest-router-noop")),
+	}).createCaller({ user });
 
 const journalId = "journal-1";
 
 describe("appRouter via caller", () => {
-  it("greeting falls back to world without a name", async () => {
-    const caller = makeCaller(null);
-    await expect(caller.greeting()).resolves.toEqual({ message: "Hello world" });
-  });
-
-  it("greeting uses the provided name", async () => {
-    const caller = makeCaller(null);
-    await expect(caller.greeting({ name: "Dan" })).resolves.toEqual({
-      message: "Hello Dan",
-    });
-  });
-
-  it("me rejects unauthenticated callers with UNAUTHORIZED", async () => {
-    const caller = makeCaller(null);
-    await expect(caller.me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("me maps the authenticated user's claims", async () => {
-    const caller = makeCaller(demoUser);
-    const result = await caller.me();
-    expect(result).toMatchObject({
-      id: "user-123",
-      username: "demo",
-      email: "demo@memo-nest.local",
-      fullName: null,
-    });
-    expect(result.claims.sub).toBe("user-123");
-    expect(result.claims.email_verified).toBe(true);
-  });
-
-  it("rejects storeDayRecord for unauthenticated callers", async () => {
-    const caller = makeCaller(null);
-    await expect(
-      caller.storeDayRecord({
-        journalId,
-        dayRecord: dayRecordFixture("2026-09-01"),
-      })
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("rejects getDayRecord for unauthenticated callers", async () => {
-    const caller = makeCaller(null);
-    await expect(caller.getDayRecord({ journalId, date: "2026-09-01" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("rejects storeDayRecord with an invalid date format", async () => {
-    const caller = makeCaller(demoUser);
-    await expect(
-      caller.storeDayRecord({
-        journalId,
-        dayRecord: dayRecordFixture("01/09/2026"),
-      })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-  });
-
-  it("rejects storeDayRecord when the journal has not been created yet", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(
-      caller.storeDayRecord({
-        journalId,
-        dayRecord: dayRecordFixture("2026-09-01"),
-      })
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  });
-
-  it("persists a day record as a .json file keyed by date", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-    const dayRecord = dayRecordFixture("2026-09-01");
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-    const { path } = await caller.storeDayRecord({ journalId, dayRecord });
-
-    expect(path).toBe(`${journalId}/2026-09-01.json`);
-    const onDisk = JSON.parse(
-      await readFile(join(tempDir, "user-123", path), "utf8"),
-    ) as { updatedAt: number; data?: unknown; deleted?: boolean };
-    expect(onDisk.data).toEqual(dayRecord);
-    expect(onDisk.updatedAt).toEqual(expect.any(Number));
-    expect(onDisk.deleted).toBeUndefined();
-  });
-
-  it("retrieves a previously stored day record", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-    const dayRecord = dayRecordFixture("2026-09-01");
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-    await caller.storeDayRecord({ journalId, dayRecord });
-
-    await expect(caller.getDayRecord({ journalId, date: "2026-09-01" })).resolves.toEqual(
-      dayRecord
-    );
-  });
-
-  it("throws NOT_FOUND when no day record exists for a date", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(
-      caller.getDayRecord({ journalId, date: "2026-09-01" })
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  });
-
-  it("storeFormEntry creates a day record when none exists", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    const formEntry = {
-      id: "daily-1",
-      formId: "daily-form",
-      fieldValues: [fieldValueFixture("v1", "mood", "great")],
-    };
-    const result = await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry,
-      entryType: "daily",
-    });
-
-    expect(result).toMatchObject({
-      id: expect.any(String),
-      date: "2026-09-01",
-      dailyFormEntry: formEntry,
-      quickFormEntries: [],
-    });
-  });
-
-  it("storeFormEntry overwrites the daily form entry when one exists", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    const original = {
-      id: "daily-1",
-      formId: "daily-form",
-      fieldValues: [fieldValueFixture("v1", "mood", "great")],
-    };
-    await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: original,
-      entryType: "daily",
-    });
-
-    const replacement = {
-      id: "daily-2",
-      formId: "daily-form",
-      fieldValues: [fieldValueFixture("v3", "mood", "tired")],
-    };
-    const result = await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: replacement,
-      entryType: "daily",
-    });
-
-    expect(result.dailyFormEntry).toEqual(replacement);
-    expect(result.quickFormEntries).toHaveLength(0);
-  });
-
-  it("storeFormEntry appends to quick form entries", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    const first = {
-      id: "quick-1",
-      formId: "quick-form",
-      fieldValues: [fieldValueFixture("v1", "tired", "false")],
-    };
-    await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: first,
-      entryType: "quick",
-    });
-
-    const second = {
-      id: "quick-2",
-      formId: "quick-form",
-      fieldValues: [fieldValueFixture("v2", "hungry", "true")],
-    };
-    const result = await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: second,
-      entryType: "quick",
-    });
-
-    expect(result.quickFormEntries).toEqual([first, second]);
-  });
-
-  it("storeFormEntry does not duplicate a replayed quick entry", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    const entry = {
-      id: "quick-1",
-      formId: "quick-form",
-      fieldValues: [fieldValueFixture("v1", "tired", "false")],
-    };
-    await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: entry,
-      entryType: "quick",
-    });
-    const result = await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: entry,
-      entryType: "quick",
-    });
-
-    expect(result.quickFormEntries).toEqual([entry]);
-  });
-
-  it("storeFormEntry keeps the record identity when the daily entry is replayed", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    const entry = {
-      id: "daily-1",
-      formId: "daily-form",
-      fieldValues: [fieldValueFixture("v1", "mood", "great")],
-    };
-    const first = await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: entry,
-      entryType: "daily",
-    });
-    const second = await caller.storeFormEntry({
-      journalId,
-      date: "2026-09-01",
-      formEntry: entry,
-      entryType: "daily",
-    });
-
-    expect(second.dailyFormEntry).toEqual(entry);
-    // The replayed identical entry is a no-op, so the day record generated on
-    // first creation is preserved rather than replaced.
-    expect(second.id).toBe(first.id);
-  });
-
-  it("reports journalExists false before the journal is created", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(caller.journalExists({ journalId })).resolves.toEqual({
-      exists: false,
-    });
-  });
-
-  it("reports journalExists true after the journal is created", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    await expect(caller.journalExists({ journalId })).resolves.toEqual({
-      exists: true,
-    });
-  });
-
-  it("reports journalExistsByName by scanning configs", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(
-      caller.journalExistsByName({ name: "Travel Diary" })
-    ).resolves.toEqual({ exists: false });
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    await expect(
-      caller.journalExistsByName({ name: "Travel Diary" })
-    ).resolves.toEqual({ exists: true });
-    await expect(
-      caller.journalExistsByName({ name: "Other Diary" })
-    ).resolves.toEqual({ exists: false });
-  });
-
-  it("rejects storeJournalConfig with a non-unique name", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    await expect(
-      caller.storeJournalConfig({
-        journalId: "journal-2",
-        config: journalConfigFixture("Travel Diary"),
-      })
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-  });
-
-  it("allows storeJournalConfig to reuse a name within the same journal", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    await expect(
-      caller.storeJournalConfig({
-        journalId,
-        config: journalConfigFixture("Travel Diary"),
-      })
-    ).resolves.toMatchObject({ path: expect.stringContaining("config.json") });
-  });
-
-  it("rejects listJournals for unauthenticated callers", async () => {
-    const caller = makeCaller(null);
-    await expect(caller.listJournals()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("returns an empty list when the user has no journals", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(caller.listJournals()).resolves.toEqual([]);
-  });
-
-  it("lists the journals the user has created", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Aaa Goals"),
-    });
-    await caller.storeJournalConfig({
-      journalId: "journal-2",
-      config: journalConfigFixture("Travel Diary"),
-    });
-
-    await expect(caller.listJournals()).resolves.toEqual([
-      { ...journalConfigFixture("Aaa Goals"), id: "config-1" },
-      { ...journalConfigFixture("Travel Diary"), id: "config-1" },
-    ]);
-  });
-
-  it("rejects deleteJournal for unauthenticated callers", async () => {
-    const caller = makeCaller(null);
-    await expect(
-      caller.deleteJournal({ journalId })
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("throws NOT_FOUND when deleting a journal that does not exist", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(caller.deleteJournal({ journalId })).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
-  });
-
-  it("deletes a journal and removes it from the list", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-    await expect(caller.listJournals()).resolves.toHaveLength(1);
-
-    await caller.deleteJournal({ journalId });
-
-    await expect(caller.journalExists({ journalId })).resolves.toEqual({
-      exists: false,
-    });
-    await expect(caller.listJournals()).resolves.toEqual([]);
-  });
-
-  it("rejects getJournalConfig for unauthenticated callers", async () => {
-    const caller = makeCaller(null);
-    await expect(
-      caller.getJournalConfig({ journalId })
-    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  });
-
-  it("throws NOT_FOUND from getJournalConfig for a missing journal", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await expect(
-      caller.getJournalConfig({ journalId })
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
-  });
-
-  it("returns the stored config from getJournalConfig", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-    const config = journalConfigFixture("Travel Diary");
-
-    await caller.storeJournalConfig({ journalId, config });
-
-    await expect(caller.getJournalConfig({ journalId })).resolves.toEqual(
-      config
-    );
-  });
-
-  it("surfaces the first summary-marked field as the record summary", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-    await caller.storeDayRecord({
-      journalId,
-      dayRecord: {
-        ...dayRecordFixture("2026-09-01"),
-        dailyFormEntry: {
-          id: "daily-summary",
-          formId: "daily-form",
-          fieldValues: [
-            fieldValueFixture("v1", "notes", "climbed a hill"),
-            fieldValueFixture("v2", "mood", "great", true),
-            fieldValueFixture("v3", "tired", "false", true),
-          ],
-        },
-      },
-    });
-
-    await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
-      expect.objectContaining({ id: "record-1", date: "2026-09-01", summary: "great" })
-    );
-  });
-
-  it("reports a null summary when no field is marked summary", async () => {
-    tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
-    const caller = makeCaller(demoUser);
-
-    await caller.storeJournalConfig({
-      journalId,
-      config: journalConfigFixture("Travel Diary"),
-    });
-    await caller.storeDayRecord({
-      journalId,
-      dayRecord: dayRecordFixture("2026-09-01"),
-    });
-
-    await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
-      expect.objectContaining({ id: "record-1", summary: null })
-    );
-  });
+	it("greeting falls back to world without a name", async () => {
+		const caller = makeCaller(null);
+		await expect(caller.greeting()).resolves.toEqual({
+			message: "Hello world",
+		});
+	});
+
+	it("greeting uses the provided name", async () => {
+		const caller = makeCaller(null);
+		await expect(caller.greeting({ name: "Dan" })).resolves.toEqual({
+			message: "Hello Dan",
+		});
+	});
+
+	it("me rejects unauthenticated callers with UNAUTHORIZED", async () => {
+		const caller = makeCaller(null);
+		await expect(caller.me()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+	});
+
+	it("me maps the authenticated user's claims", async () => {
+		const caller = makeCaller(demoUser);
+		const result = await caller.me();
+		expect(result).toMatchObject({
+			id: "user-123",
+			username: "demo",
+			email: "demo@memo-nest.local",
+			fullName: null,
+		});
+		expect(result.claims.sub).toBe("user-123");
+		expect(result.claims.email_verified).toBe(true);
+	});
+
+	it("rejects storeDayRecord for unauthenticated callers", async () => {
+		const caller = makeCaller(null);
+		await expect(
+			caller.storeDayRecord({
+				journalId,
+				dayRecord: dayRecordFixture("2026-09-01"),
+			}),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+	});
+
+	it("rejects getDayRecord for unauthenticated callers", async () => {
+		const caller = makeCaller(null);
+		await expect(
+			caller.getDayRecord({ journalId, date: "2026-09-01" }),
+		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+	});
+
+	it("rejects storeDayRecord with an invalid date format", async () => {
+		const caller = makeCaller(demoUser);
+		await expect(
+			caller.storeDayRecord({
+				journalId,
+				dayRecord: dayRecordFixture("01/09/2026"),
+			}),
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+	});
+
+	it("rejects storeDayRecord when the journal has not been created yet", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(
+			caller.storeDayRecord({
+				journalId,
+				dayRecord: dayRecordFixture("2026-09-01"),
+			}),
+		).rejects.toMatchObject({ code: "NOT_FOUND" });
+	});
+
+	it("persists a day record as a .json file keyed by date", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const dayRecord = dayRecordFixture("2026-09-01");
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		const { path } = await caller.storeDayRecord({ journalId, dayRecord });
+
+		expect(path).toBe(`${journalId}/2026-09-01.json`);
+		const onDisk = JSON.parse(
+			await readFile(join(tempDir, "user-123", path), "utf8"),
+		) as { updatedAt: number; data?: unknown; deleted?: boolean };
+		expect(onDisk.data).toEqual(dayRecord);
+		expect(onDisk.updatedAt).toEqual(expect.any(Number));
+		expect(onDisk.deleted).toBeUndefined();
+	});
+
+	it("retrieves a previously stored day record", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const dayRecord = dayRecordFixture("2026-09-01");
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await caller.storeDayRecord({ journalId, dayRecord });
+
+		await expect(
+			caller.getDayRecord({ journalId, date: "2026-09-01" }),
+		).resolves.toEqual(dayRecord);
+	});
+
+	it("throws NOT_FOUND when no day record exists for a date", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(
+			caller.getDayRecord({ journalId, date: "2026-09-01" }),
+		).rejects.toMatchObject({ code: "NOT_FOUND" });
+	});
+
+	it("storeFormEntry creates a day record when none exists", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const formEntry = {
+			id: "daily-1",
+			formId: "daily-form",
+			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
+		};
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry,
+			entryType: "daily",
+		});
+
+		expect(result).toMatchObject({
+			id: expect.any(String),
+			date: "2026-09-01",
+			dailyFormEntry: formEntry,
+			quickFormEntries: [],
+		});
+	});
+
+	it("storeFormEntry overwrites the daily form entry when one exists", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const original = {
+			id: "daily-1",
+			formId: "daily-form",
+			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
+		};
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: original,
+			entryType: "daily",
+		});
+
+		const replacement = {
+			id: "daily-2",
+			formId: "daily-form",
+			submissions: [fieldSubmissionFixture("v3", "mood", "tired")],
+		};
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: replacement,
+			entryType: "daily",
+		});
+
+		expect(result.dailyFormEntry).toEqual(replacement);
+		expect(result.quickFormEntries).toHaveLength(0);
+	});
+
+	it("storeFormEntry appends to quick form entries", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const first = {
+			id: "quick-1",
+			formId: "quick-form",
+			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
+		};
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: first,
+			entryType: "quick",
+		});
+
+		const second = {
+			id: "quick-2",
+			formId: "quick-form",
+			submissions: [fieldSubmissionFixture("v2", "hungry", "true")],
+		};
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: second,
+			entryType: "quick",
+		});
+
+		expect(result.quickFormEntries).toEqual([first, second]);
+	});
+
+	it("storeFormEntry does not duplicate a replayed quick entry", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const entry = {
+			id: "quick-1",
+			formId: "quick-form",
+			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
+		};
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: entry,
+			entryType: "quick",
+		});
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: entry,
+			entryType: "quick",
+		});
+
+		expect(result.quickFormEntries).toEqual([entry]);
+	});
+
+	it("storeFormEntry keeps the record identity when the daily entry is replayed", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const entry = {
+			id: "daily-1",
+			formId: "daily-form",
+			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
+		};
+		const first = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: entry,
+			entryType: "daily",
+		});
+		const second = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: entry,
+			entryType: "daily",
+		});
+
+		expect(second.dailyFormEntry).toEqual(entry);
+		// The replayed identical entry is a no-op, so the day record generated on
+		// first creation is preserved rather than replaced.
+		expect(second.id).toBe(first.id);
+	});
+
+	it("reports journalExists false before the journal is created", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(caller.journalExists({ journalId })).resolves.toEqual({
+			exists: false,
+		});
+	});
+
+	it("reports journalExists true after the journal is created", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		await expect(caller.journalExists({ journalId })).resolves.toEqual({
+			exists: true,
+		});
+	});
+
+	it("reports journalExistsByName by scanning configs", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(
+			caller.journalExistsByName({ name: "Travel Diary" }),
+		).resolves.toEqual({ exists: false });
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		await expect(
+			caller.journalExistsByName({ name: "Travel Diary" }),
+		).resolves.toEqual({ exists: true });
+		await expect(
+			caller.journalExistsByName({ name: "Other Diary" }),
+		).resolves.toEqual({ exists: false });
+	});
+
+	it("rejects storeJournalConfig with a non-unique name", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		await expect(
+			caller.storeJournalConfig({
+				journalId: "journal-2",
+				config: journalConfigFixture("Travel Diary"),
+			}),
+		).rejects.toMatchObject({ code: "CONFLICT" });
+	});
+
+	it("allows storeJournalConfig to reuse a name within the same journal", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		await expect(
+			caller.storeJournalConfig({
+				journalId,
+				config: journalConfigFixture("Travel Diary"),
+			}),
+		).resolves.toMatchObject({ path: expect.stringContaining("config.json") });
+	});
+
+	it("rejects listJournals for unauthenticated callers", async () => {
+		const caller = makeCaller(null);
+		await expect(caller.listJournals()).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+	});
+
+	it("returns an empty list when the user has no journals", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(caller.listJournals()).resolves.toEqual([]);
+	});
+
+	it("lists the journals the user has created", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Aaa Goals"),
+		});
+		await caller.storeJournalConfig({
+			journalId: "journal-2",
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		await expect(caller.listJournals()).resolves.toEqual([
+			{ ...journalConfigFixture("Aaa Goals"), id: "config-1" },
+			{ ...journalConfigFixture("Travel Diary"), id: "config-1" },
+		]);
+	});
+
+	it("rejects deleteJournal for unauthenticated callers", async () => {
+		const caller = makeCaller(null);
+		await expect(caller.deleteJournal({ journalId })).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+	});
+
+	it("throws NOT_FOUND when deleting a journal that does not exist", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(caller.deleteJournal({ journalId })).rejects.toMatchObject({
+			code: "NOT_FOUND",
+		});
+	});
+
+	it("deletes a journal and removes it from the list", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await expect(caller.listJournals()).resolves.toHaveLength(1);
+
+		await caller.deleteJournal({ journalId });
+
+		await expect(caller.journalExists({ journalId })).resolves.toEqual({
+			exists: false,
+		});
+		await expect(caller.listJournals()).resolves.toEqual([]);
+	});
+
+	it("rejects getJournalConfig for unauthenticated callers", async () => {
+		const caller = makeCaller(null);
+		await expect(caller.getJournalConfig({ journalId })).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+		});
+	});
+
+	it("throws NOT_FOUND from getJournalConfig for a missing journal", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await expect(caller.getJournalConfig({ journalId })).rejects.toMatchObject({
+			code: "NOT_FOUND",
+		});
+	});
+
+	it("returns the stored config from getJournalConfig", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const config = journalConfigFixture("Travel Diary");
+
+		await caller.storeJournalConfig({ journalId, config });
+
+		await expect(caller.getJournalConfig({ journalId })).resolves.toEqual(
+			config,
+		);
+	});
+
+	it("surfaces the first summary-marked field as the record summary", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await caller.storeDayRecord({
+			journalId,
+			dayRecord: {
+				...dayRecordFixture("2026-09-01"),
+				dailyFormEntry: {
+					id: "daily-summary",
+					formId: "daily-form",
+					submissions: [
+						fieldSubmissionFixture("v1", "notes", "climbed a hill"),
+						fieldSubmissionFixture("v2", "mood", "great", true),
+						fieldSubmissionFixture("v3", "tired", "false", true),
+					],
+				},
+			},
+		});
+
+		await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
+			expect.objectContaining({
+				id: "record-1",
+				date: "2026-09-01",
+				summary: "great",
+			}),
+		);
+	});
+
+	it("reports a null summary when no field is marked summary", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await caller.storeDayRecord({
+			journalId,
+			dayRecord: dayRecordFixture("2026-09-01"),
+		});
+
+		await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
+			expect.objectContaining({ id: "record-1", summary: null }),
+		);
+	});
 });
 
 const journalConfigFixture = (name: string) => ({
-  id: "config-1",
-  name,
-  dailyFormConfiguration: {
-    id: "daily-form-config",
-    groups: [],
-  },
-  quickFormConfiguration: {
-    id: "quick-form-config",
-    groups: [],
-  },
+	id: "config-1",
+	name,
+	dailyFormConfiguration: {
+		id: "daily-form-config",
+		groups: [],
+	},
+	quickFormConfiguration: {
+		id: "quick-form-config",
+		groups: [],
+	},
 });
 
 const dayRecordFixture = (date: string) => ({
-  id: "record-1",
-  date,
-  dailyFormEntry: {
-    id: "daily-1",
-    formId: "daily-form",
-    fieldValues: [
-      fieldValueFixture("v1", "mood", "great"),
-    ],
-  },
-  quickFormEntries: [
-    {
-      id: "quick-1",
-      formId: "quick-form",
-      fieldValues: [fieldValueFixture("v2", "tired", "false")],
-    },
-  ],
+	id: "record-1",
+	date,
+	dailyFormEntry: {
+		id: "daily-1",
+		formId: "daily-form",
+		submissions: [fieldSubmissionFixture("v1", "mood", "great")],
+	},
+	quickFormEntries: [
+		{
+			id: "quick-1",
+			formId: "quick-form",
+			submissions: [fieldSubmissionFixture("v2", "tired", "false")],
+		},
+	],
 });
 
-const fieldValueFixture = (
-  id: string,
-  fieldId: string,
-  value: string,
-  summary = false
-): FieldValue => ({
-  id,
-  fieldConfig: {
-    id: fieldId,
-    name: `Field ${fieldId}`,
-    label: `Field ${fieldId}`,
-    summary,
-    type: FieldType.Text,
-  },
-  value,
+const fieldSubmissionFixture = (
+	id: string,
+	fieldId: string,
+	value: string,
+	summary = false,
+): FieldSubmission => ({
+	id,
+	fieldConfig: {
+		id: fieldId,
+		name: `Field ${fieldId}`,
+		label: `Field ${fieldId}`,
+		summary,
+		type: FieldType.Text,
+	},
+	value,
 });

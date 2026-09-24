@@ -26,10 +26,7 @@ interface DiscoveredRule {
 	dark: boolean;
 }
 
-function walkRules(
-	rules: CSSRuleList | null,
-	out: DiscoveredRule[],
-): void {
+function walkRules(rules: CSSRuleList | null, out: DiscoveredRule[]): void {
 	if (!rules) return;
 	for (const rule of Array.from(rules)) {
 		if (rule instanceof CSSStyleRule) {

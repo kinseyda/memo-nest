@@ -2,14 +2,14 @@
 import { defineComponent } from "vue";
 import { Label } from "@/components/ui/label";
 import FormField from "../fields/FormField.vue";
-import type { FieldValue } from "../../../../shared/types";
+import type { FieldSubmission } from "@shared/types";
 
 export default defineComponent({
 	name: "EntryFieldRow",
 	components: { Label, FormField },
 	props: {
-		fieldValue: {
-			type: Object as () => FieldValue,
+		submission: {
+			type: Object as () => FieldSubmission,
 			required: true,
 		},
 	},
@@ -18,10 +18,10 @@ export default defineComponent({
 
 <template>
 	<div class="row-between">
-		<Label>{{ fieldValue.fieldConfig.label }}</Label>
+		<Label>{{ submission.fieldConfig.label }}</Label>
 		<FormField
-			:field="fieldValue.fieldConfig"
-			:model-value="fieldValue.value"
+			:field="submission.fieldConfig"
+			:model-value="submission.value"
 			readonly
 		/>
 	</div>

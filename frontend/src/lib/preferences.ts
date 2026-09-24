@@ -8,30 +8,30 @@ import { Preferences } from "@capacitor/preferences";
 const PREFIX = "memonest.";
 
 export async function getPref<T>(key: string, fallback: T): Promise<T> {
-  const { value } = await Preferences.get({ key: PREFIX + key });
-  if (value === null) return fallback;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
+	const { value } = await Preferences.get({ key: PREFIX + key });
+	if (value === null) return fallback;
+	try {
+		return JSON.parse(value) as T;
+	} catch {
+		return fallback;
+	}
 }
 
 export async function setPref(key: string, value: unknown): Promise<void> {
-  await Preferences.set({ key: PREFIX + key, value: JSON.stringify(value) });
+	await Preferences.set({ key: PREFIX + key, value: JSON.stringify(value) });
 }
 
 export async function removePref(key: string): Promise<void> {
-  await Preferences.remove({ key: PREFIX + key });
+	await Preferences.remove({ key: PREFIX + key });
 }
 
 // The external/backup server this device connects to, chosen on the login
 // screen of native builds. Web builds never read it (the app always talks to
 // the instance that served the page).
 export async function getServerUrlSetting(): Promise<string | null> {
-  return getPref<string | null>("serverUrl", null);
+	return getPref<string | null>("serverUrl", null);
 }
 
 export async function saveServerUrlSetting(url: string): Promise<void> {
-  await setPref("serverUrl", url);
+	await setPref("serverUrl", url);
 }

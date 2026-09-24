@@ -9,59 +9,59 @@
 // scanning envelopes without a separate manifest document.
 
 export interface StoredEnvelope<T = unknown> {
-  /** Strictly monotonic revision used for last-write-wins conflict resolution. */
-  updatedAt: number;
-  /** Present only on tombstones: the record was deleted at this revision. */
-  deleted?: boolean;
-  /** The entity payload; absent on tombstones. */
-  data?: T;
+	/** Strictly monotonic revision used for last-write-wins conflict resolution. */
+	updatedAt: number;
+	/** Present only on tombstones: the record was deleted at this revision. */
+	deleted?: boolean;
+	/** The entity payload; absent on tombstones. */
+	data?: T;
 }
 
 /** A copy of an envelope coming from another location (sync push/pull). */
 export type RemoteEnvelope<T = unknown> = StoredEnvelope<T>;
 
 export interface ScanEntry {
-  updatedAt: number;
-  deleted?: boolean;
+	updatedAt: number;
+	deleted?: boolean;
 }
 
 /** Result of applying a pushed envelope: whether it won by LWW, and the
  * effective server state afterwards so the client can advance its own copy and
  * stop re-pushing the same path. */
 export interface ApplyRemoteResult {
-  applied: boolean;
-  currentUpdatedAt: number;
-  currentDeleted?: boolean;
+	applied: boolean;
+	currentUpdatedAt: number;
+	currentDeleted?: boolean;
 }
 
 export interface FileStore {
-  /** Reads one envelope; undefined when the path does not exist. */
-  get<T = unknown>(
-    userId: string,
-    path: string,
-  ): Promise<StoredEnvelope<T> | undefined>;
+	/** Reads one envelope; undefined when the path does not exist. */
+	get<T = unknown>(
+		userId: string,
+		path: string,
+	): Promise<StoredEnvelope<T> | undefined>;
 
-  /** Writes a live envelope and bumps the revision; returns the new updatedAt. */
-  put(userId: string, path: string, data: unknown): Promise<number>;
+	/** Writes a live envelope and bumps the revision; returns the new updatedAt. */
+	put(userId: string, path: string, data: unknown): Promise<number>;
 
-  /** Writes a tombstone envelope and bumps the revision; returns updatedAt. */
-  tombstone(userId: string, path: string): Promise<number>;
+	/** Writes a tombstone envelope and bumps the revision; returns updatedAt. */
+	tombstone(userId: string, path: string): Promise<number>;
 
-  /** Removes the file outright (post-sync confirmed-delete cleanup). */
-  deletePhysical(userId: string, path: string): Promise<void>;
+	/** Removes the file outright (post-sync confirmed-delete cleanup). */
+	deletePhysical(userId: string, path: string): Promise<void>;
 
-  /**
-   * Applies an incoming pushed envelope only when its revision is strictly
-   * newer than the stored one (last-write-wins). Returns whether it applied
-   * and the effective state afterwards so the caller can converge its own
-   * copy and stop re-pushing the same path.
-   */
-  applyRemote(
-    userId: string,
-    path: string,
-    incoming: RemoteEnvelope,
-  ): Promise<ApplyRemoteResult>;
+	/**
+	 * Applies an incoming pushed envelope only when its revision is strictly
+	 * newer than the stored one (last-write-wins). Returns whether it applied
+	 * and the effective state afterwards so the caller can converge its own
+	 * copy and stop re-pushing the same path.
+	 */
+	applyRemote(
+		userId: string,
+		path: string,
+		incoming: RemoteEnvelope,
+	): Promise<ApplyRemoteResult>;
 
-  /** Derived manifest: every path this user has, with its envelope header. */
-  scan(userId: string): Promise<Record<string, ScanEntry>>;
+	/** Derived manifest: every path this user has, with its envelope header. */
+	scan(userId: string): Promise<Record<string, ScanEntry>>;
 }

@@ -262,7 +262,7 @@
                                 "formId": {
                                   "type": "string"
                                 },
-                                "fieldValues": {
+                                "submissions": {
                                   "type": "array",
                                   "items": {
                                     "type": "object",
@@ -438,7 +438,20 @@
                                         ]
                                       },
                                       "value": {
-                                        "type": "string"
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
@@ -453,7 +466,7 @@
                               "required": [
                                 "id",
                                 "formId",
-                                "fieldValues"
+                                "submissions"
                               ],
                               "additionalProperties": false
                             },
@@ -468,7 +481,7 @@
                                   "formId": {
                                     "type": "string"
                                   },
-                                  "fieldValues": {
+                                  "submissions": {
                                     "type": "array",
                                     "items": {
                                       "type": "object",
@@ -644,7 +657,20 @@
                                           ]
                                         },
                                         "value": {
-                                          "type": "string"
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -659,7 +685,7 @@
                                 "required": [
                                   "id",
                                   "formId",
-                                  "fieldValues"
+                                  "submissions"
                                 ],
                                 "additionalProperties": false
                               }
@@ -668,7 +694,6 @@
                           "required": [
                             "id",
                             "date",
-                            "dailyFormEntry",
                             "quickFormEntries"
                           ],
                           "additionalProperties": false
@@ -774,7 +799,7 @@
                                     "formId": {
                                       "type": "string"
                                     },
-                                    "fieldValues": {
+                                    "submissions": {
                                       "type": "array",
                                       "items": {
                                         "type": "object",
@@ -950,7 +975,20 @@
                                             ]
                                           },
                                           "value": {
-                                            "type": "string"
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "boolean"
+                                              },
+                                              {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            ]
                                           }
                                         },
                                         "required": [
@@ -965,7 +1003,7 @@
                                   "required": [
                                     "id",
                                     "formId",
-                                    "fieldValues"
+                                    "submissions"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -980,7 +1018,7 @@
                                       "formId": {
                                         "type": "string"
                                       },
-                                      "fieldValues": {
+                                      "submissions": {
                                         "type": "array",
                                         "items": {
                                           "type": "object",
@@ -1156,7 +1194,20 @@
                                               ]
                                             },
                                             "value": {
-                                              "type": "string"
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "boolean"
+                                                },
+                                                {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              ]
                                             }
                                           },
                                           "required": [
@@ -1171,7 +1222,7 @@
                                     "required": [
                                       "id",
                                       "formId",
-                                      "fieldValues"
+                                      "submissions"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -1180,7 +1231,6 @@
                               "required": [
                                 "id",
                                 "date",
-                                "dailyFormEntry",
                                 "quickFormEntries"
                               ],
                               "additionalProperties": false
@@ -3182,7 +3232,7 @@
                           "formId": {
                             "type": "string"
                           },
-                          "fieldValues": {
+                          "submissions": {
                             "type": "array",
                             "items": {
                               "type": "object",
@@ -3348,7 +3398,20 @@
                                   ]
                                 },
                                 "value": {
-                                  "type": "string"
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -3362,7 +3425,7 @@
                         "required": [
                           "id",
                           "formId",
-                          "fieldValues"
+                          "submissions"
                         ]
                       },
                       "quickFormEntries": {
@@ -3376,7 +3439,7 @@
                             "formId": {
                               "type": "string"
                             },
-                            "fieldValues": {
+                            "submissions": {
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -3542,7 +3605,20 @@
                                     ]
                                   },
                                   "value": {
-                                    "type": "string"
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "boolean"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -3556,7 +3632,7 @@
                           "required": [
                             "id",
                             "formId",
-                            "fieldValues"
+                            "submissions"
                           ]
                         }
                       }
@@ -3564,7 +3640,6 @@
                     "required": [
                       "id",
                       "date",
-                      "dailyFormEntry",
                       "quickFormEntries"
                     ]
                   }
@@ -3674,7 +3749,7 @@
                       "formId": {
                         "type": "string"
                       },
-                      "fieldValues": {
+                      "submissions": {
                         "type": "array",
                         "items": {
                           "type": "object",
@@ -3840,7 +3915,20 @@
                               ]
                             },
                             "value": {
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -3854,7 +3942,7 @@
                     "required": [
                       "id",
                       "formId",
-                      "fieldValues"
+                      "submissions"
                     ]
                   },
                   "entryType": {
@@ -3906,7 +3994,7 @@
                                 "formId": {
                                   "type": "string"
                                 },
-                                "fieldValues": {
+                                "submissions": {
                                   "type": "array",
                                   "items": {
                                     "type": "object",
@@ -4082,7 +4170,20 @@
                                         ]
                                       },
                                       "value": {
-                                        "type": "string"
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "boolean"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
@@ -4097,7 +4198,7 @@
                               "required": [
                                 "id",
                                 "formId",
-                                "fieldValues"
+                                "submissions"
                               ],
                               "additionalProperties": false
                             },
@@ -4112,7 +4213,7 @@
                                   "formId": {
                                     "type": "string"
                                   },
-                                  "fieldValues": {
+                                  "submissions": {
                                     "type": "array",
                                     "items": {
                                       "type": "object",
@@ -4288,7 +4389,20 @@
                                           ]
                                         },
                                         "value": {
-                                          "type": "string"
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
@@ -4303,7 +4417,7 @@
                                 "required": [
                                   "id",
                                   "formId",
-                                  "fieldValues"
+                                  "submissions"
                                 ],
                                 "additionalProperties": false
                               }
@@ -4312,7 +4426,6 @@
                           "required": [
                             "id",
                             "date",
-                            "dailyFormEntry",
                             "quickFormEntries"
                           ],
                           "additionalProperties": false
@@ -5010,7 +5123,7 @@
                                   "data": {},
                                   "path": {
                                     "type": "string",
-                                    "pattern": "^[a-zA-Z0-9_-]{1,64}\\/(config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json)$"
+                                    "pattern": "^([a-zA-Z0-9_-]{1,64})\\/(config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json)$"
                                   }
                                 },
                                 "required": [
@@ -5100,7 +5213,7 @@
                         "data": {},
                         "path": {
                           "type": "string",
-                          "pattern": "^[a-zA-Z0-9_-]{1,64}\\/(config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json)$"
+                          "pattern": "^([a-zA-Z0-9_-]{1,64})\\/(config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json)$"
                         }
                       },
                       "required": [
@@ -5139,7 +5252,7 @@
                                 "properties": {
                                   "path": {
                                     "type": "string",
-                                    "pattern": "^[a-zA-Z0-9_-]{1,64}\\/(config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json)$"
+                                    "pattern": "^([a-zA-Z0-9_-]{1,64})\\/(config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json)$"
                                   },
                                   "applied": {
                                     "type": "boolean"

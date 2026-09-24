@@ -57,7 +57,11 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:3567/hello || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "curl -s -o /dev/null http://localhost:3567/hello || exit 1",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10

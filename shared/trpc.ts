@@ -1,16 +1,10 @@
 import { initTRPC, TRPCError } from "@trpc/server";
+import type { AuthenticatedUser } from "./schemas.js";
 
-export interface AuthenticatedUser {
-  sub: string;
-  username?: string;
-  email?: string;
-  email_verified?: boolean;
-  name?: string;
-  [claim: string]: unknown;
-}
+export type { AuthenticatedUser };
 
 export interface Context {
-  user: AuthenticatedUser | null;
+	user: AuthenticatedUser | null;
 }
 
 // allowOutsideOfServer lets the same router builder run inside the Capacitor
@@ -25,13 +19,13 @@ export const publicProcedure = t.procedure;
 // Exported so the OpenAPI spec generator can detect protected procedures by
 // middlewares identity.
 export const isAuthed = t.middleware(({ ctx, next }) => {
-  if (!ctx.user) {
-    throw new TRPCError({
-      code: "UNAUTHORIZED",
-      message: "Authentication required",
-    });
-  }
-  return next({ ctx: { ...ctx, user: ctx.user } });
+	if (!ctx.user) {
+		throw new TRPCError({
+			code: "UNAUTHORIZED",
+			message: "Authentication required",
+		});
+	}
+	return next({ ctx: { ...ctx, user: ctx.user } });
 });
 
 export const protectedProcedure = t.procedure.use(isAuthed);

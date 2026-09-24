@@ -29,16 +29,16 @@ curl -X POST http://localhost:3000/trpc/listJournals \
 
 ```json
 {
-  "result": {
-    "data": [
-      {
-        "id": "9f2b...",
-        "name": "Daily health",
-        "dailyFormConfiguration": { "id": "...", "groups": [] },
-        "quickFormConfiguration": { "id": "...", "groups": [] }
-      }
-    ]
-  }
+	"result": {
+		"data": [
+			{
+				"id": "9f2b...",
+				"name": "Daily health",
+				"dailyFormConfiguration": { "id": "...", "groups": [] },
+				"quickFormConfiguration": { "id": "...", "groups": [] }
+			}
+		]
+	}
 }
 ```
 
@@ -56,32 +56,32 @@ OpenAPI spec.
 
 ### Profile
 
-| Procedure | Kind | Notes |
-| --- | --- | --- |
-| `greeting` | query | Public. Returns `{ message }`; accepts an optional `name`. Useful as a no-auth smoke test. |
-| `me` | query | Current user profile: `id`, `username`, `email`, `fullName`, plus the raw `claims` from the session. |
+| Procedure  | Kind  | Notes                                                                                                |
+| ---------- | ----- | ---------------------------------------------------------------------------------------------------- |
+| `greeting` | query | Public. Returns `{ message }`; accepts an optional `name`. Useful as a no-auth smoke test.           |
+| `me`       | query | Current user profile: `id`, `username`, `email`, `fullName`, plus the raw `claims` from the session. |
 
 ### Journals
 
-| Procedure | Kind | Notes |
-| --- | --- | --- |
-| `storeJournalConfig` | mutation | Create/update a journal config. Returns `{ path }`. Throws `CONFLICT` if another journal already uses the `name`. |
-| `getJournalConfig` | query | One config; `NOT_FOUND` if missing or tombstoned. |
-| `listJournals` | query | All live configs, sorted by name. |
-| `journalExists` | query | Whether journal `id` exists and is not tombstoned. |
-| `journalExistsByName` | query | Whether a journal with `name` exists. |
-| `deleteJournal` | mutation | Tombstones every file of the journal (config + all day records) so other devices converge. Returns `{ path }`. |
+| Procedure             | Kind     | Notes                                                                                                             |
+| --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `storeJournalConfig`  | mutation | Create/update a journal config. Returns `{ path }`. Throws `CONFLICT` if another journal already uses the `name`. |
+| `getJournalConfig`    | query    | One config; `NOT_FOUND` if missing or tombstoned.                                                                 |
+| `listJournals`        | query    | All live configs, sorted by name.                                                                                 |
+| `journalExists`       | query    | Whether journal `id` exists and is not tombstoned.                                                                |
+| `journalExistsByName` | query    | Whether a journal with `name` exists.                                                                             |
+| `deleteJournal`       | mutation | Tombstones every file of the journal (config + all day records) so other devices converge. Returns `{ path }`.    |
 
 ### Day records
 
-| Procedure | Kind | Notes |
-| --- | --- | --- |
-| `storeDayRecord` | mutation | Replace a whole day record. Returns `{ path }`. |
-| `storeFormEntry` | mutation | Merge one form entry into the day's record: sets `dailyFormEntry` (replace-by-id) or appends a quick entry (idempotent by id). Returns the merged record. |
-| `getDayRecord` | query | One record by journal + date (`YYYY-MM-DD`). |
-| `listDayRecords` | query | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal — used to build the grid. `summary` is the first submitted field marked `summary` in the journal's form config, or null. |
-| `getDayRecordById` | query | A record plus its journal config, found by the record's **id** regardless of which journal or date holds it. |
-| `deleteDayRecord` | mutation | Tombstones the day's record. Returns the tombstoned path. |
+| Procedure          | Kind     | Notes                                                                                                                                                                                         |
+| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storeDayRecord`   | mutation | Replace a whole day record. Returns `{ path }`.                                                                                                                                               |
+| `storeFormEntry`   | mutation | Merge one form entry into the day's record: sets `dailyFormEntry` (absent until first stored; replace-by-id thereafter) or appends a quick entry (idempotent by id). Returns the merged record.                                                                       |
+| `getDayRecord`     | query    | One record by journal + date (`YYYY-MM-DD`).                                                                                                                                                  |
+| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal — used to build the grid. `summary` is the first submitted field marked `summary` in the journal's form config, or null. |
+| `getDayRecordById` | query    | A record plus its journal config, found by the record's **id** regardless of which journal or date holds it.                                                                                  |
+| `deleteDayRecord`  | mutation | Tombstones the day's record. Returns the tombstoned path.                                                                                                                                     |
 
 Journals must exist before their day records can be written; a
 `storeDayRecord`/`storeFormEntry` for a missing journal fails with `NOT_FOUND`.
@@ -90,11 +90,11 @@ Journal ids and dates are validated by the input schemas (`YYYY-MM-DD`, and
 
 ### Sync
 
-| Procedure | Kind | Notes |
-| --- | --- | --- |
-| `sync.manifest` | query | The full per-path manifest `{ path: { updatedAt, deleted? } }` for the caller. |
-| `sync.pull` | query | Envelopes newer than the supplied `remoteManifest`. Tombstones are never returned for paths the caller has no record of. |
-| `sync.push` | mutation | Apply pushed envelopes (configs before records, LWW). Returns per-path outcomes: `applied`, `currentUpdatedAt`, `currentDeleted`, or `reason: "journalMissing"`. |
+| Procedure       | Kind     | Notes                                                                                                                                                            |
+| --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sync.manifest` | query    | The full per-path manifest `{ path: { updatedAt, deleted? } }` for the caller.                                                                                   |
+| `sync.pull`     | query    | Envelopes newer than the supplied `remoteManifest`. Tombstones are never returned for paths the caller has no record of.                                         |
+| `sync.push`     | mutation | Apply pushed envelopes (configs before records, LWW). Returns per-path outcomes: `applied`, `currentUpdatedAt`, `currentDeleted`, or `reason: "journalMissing"`. |
 
 The sync procedures are the raw protocol the mobile device engine uses (see
 [Architecture](/architecture/#sync-protocol)). Push items carry any live
@@ -123,7 +123,7 @@ Two perfectly normal ways, both type-safe:
   over `httpBatchLink` with a 10-second request timeout. The SuperTokens SDK's
   fetch patch attaches the auth header automatically.
 - **In-process (native offline mode):** `frontend/src/lib/localApi.ts` runs the
-  *same* router against the on-device JSON store and exposes it shaped like a
+  _same_ router against the on-device JSON store and exposes it shaped like a
   tRPC client, so the app's repository layer (`frontend/src/lib/repository.ts`)
   has one code path for both worlds.
 

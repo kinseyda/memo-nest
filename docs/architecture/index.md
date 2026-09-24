@@ -6,12 +6,12 @@ contract, the sync protocol, and the auth model.
 
 ## Workspaces
 
-| Workspace | What lives here |
-| --- | --- |
-| `shared/` | The tRPC router, Zod schemas, domain types, and the `FileStore` contract — imported by both server and client |
-| `backend/` | Express + tRPC server, SuperTokens init, the disk `FileStore` |
-| `frontend/` | The Vue 3 SPA (web + Capacitor mobile shells) |
-| `docs/` | This VitePress site + the OpenAPI generator |
+| Workspace   | What lives here                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `shared/`   | The tRPC router, Zod schemas, domain types, and the `FileStore` contract — imported by both server and client |
+| `backend/`  | Express + tRPC server, SuperTokens init, the disk `FileStore`                                                 |
+| `frontend/` | The Vue 3 SPA (web + Capacitor mobile shells)                                                                 |
+| `docs/`     | This VitePress site + the OpenAPI generator                                                                   |
 
 The API contract is defined **once** in `shared/` and consumed by both sides:
 a tRPC procedure is literally the same function on the server and (for
@@ -73,9 +73,10 @@ FormFieldConfiguration (discriminated by type)
 
 DayRecord                   (one JSON file per day)
 ├─ date                    "YYYY-MM-DD"
-├─ dailyFormEntry          FormEntry (one, replaces the previous — "edit today")
+├─ dailyFormEntry?         FormEntry (absent until the first daily entry is
+│                          stored; editing today replaces it by id)
 └─ quickFormEntries        FormEntry[] (append-only by id)
-    FormEntry ── fieldValues: FieldValue[] { id, fieldConfig, value }
+    FormEntry ── submissions: FieldSubmission[] { id, fieldConfig, value }
 ```
 
 ### Logical paths
@@ -103,12 +104,12 @@ router, and the sync schemas — nothing outside that shape ever touches disk.
 
 ```ts
 interface FileStore {
-  get(userId, path): Promise<StoredEnvelope | undefined>;
-  put(userId, path, data): Promise<number>;        // write, bump revision
-  tombstone(userId, path): Promise<number>;        // delete = new revision
-  deletePhysical(userId, path): Promise<void>;     // remove file after sync confirms
-  applyRemote(userId, path, incoming): Promise<ApplyRemoteResult>; // LWW
-  scan(userId): Promise<Record<string, ScanEntry>>; // derived manifest
+	get(userId, path): Promise<StoredEnvelope | undefined>;
+	put(userId, path, data): Promise<number>; // write, bump revision
+	tombstone(userId, path): Promise<number>; // delete = new revision
+	deletePhysical(userId, path): Promise<void>; // remove file after sync confirms
+	applyRemote(userId, path, incoming): Promise<ApplyRemoteResult>; // LWW
+	scan(userId): Promise<Record<string, ScanEntry>>; // derived manifest
 }
 ```
 

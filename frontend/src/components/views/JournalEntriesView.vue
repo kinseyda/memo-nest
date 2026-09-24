@@ -1,10 +1,13 @@
 <script lang="ts">
 import { defineComponent } from "vue";
+import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { getPref, setPref } from "@/lib/preferences";
-import { syncEngine } from "@/lib/sync";
 import { Button } from "@/components/ui/button";
 import { Sun, Zap } from "@lucide/vue";
+import FloatingActionButton from "@/components/FloatingActionButton.vue";
+import LoadingState from "@/components/LoadingState.vue";
+import ErrorState from "@/components/ErrorState.vue";
 import {
 	Select,
 	SelectContent,
@@ -17,10 +20,13 @@ import {
 	DISPLAY_MODE_PREF_KEY,
 	resolveDisplayMode,
 } from "../journals/displayModes";
-import type { DayRecordPayload, JournalConfiguration } from "../../../../shared/types";
+import type {
+	DayRecordListItem,
+	JournalConfiguration,
+} from "@shared/types";
 
 export default defineComponent({
-	name: "JournalDetailView",
+	name: "JournalEntriesView",
 	components: {
 		Button,
 		Select,
@@ -30,6 +36,9 @@ export default defineComponent({
 		SelectValue,
 		Sun,
 		Zap,
+		FloatingActionButton,
+		LoadingState,
+		ErrorState,
 	},
 	props: {
 		journalId: { type: String, required: true },
@@ -38,7 +47,7 @@ export default defineComponent({
 		return {
 			journal: null as JournalConfiguration | null,
 			journals: [] as JournalConfiguration[],
-			entries: [] as DayRecordPayload[],
+			entries: [] as DayRecordListItem[],
 			loading: false,
 			error: null as string | null,
 			displayModeId: DISPLAY_MODES[0].id,
@@ -76,9 +85,8 @@ export default defineComponent({
 			this.journal = null;
 			this.error = null;
 			try {
-				// Converge with the server before reading the local store so
-				// entries added elsewhere appear here; a no-op on the web.
-				await syncEngine.syncNow();
+				// Repository reads converge with the server before the local
+				// store is read, so entries added elsewhere appear here.
 				this.journals = await repository.listJournals();
 				this.journal = await repository.getJournalConfig({
 					journalId: this.journalId,
@@ -87,8 +95,7 @@ export default defineComponent({
 					journalId: this.journalId,
 				});
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 			} finally {
 				this.loading = false;
 			}
@@ -108,7 +115,7 @@ export default defineComponent({
 			this.displayModeId = value;
 			await setPref(DISPLAY_MODE_PREF_KEY, value);
 		},
-		backToJournals() {
+		backToJournal() {
 			this.$router.push({ name: "entries" });
 		},
 		openForm(entryType: "daily" | "quick") {
@@ -117,7 +124,7 @@ export default defineComponent({
 				params: { journalId: this.journalId, entryType },
 			});
 		},
-		async deleteEntry(entry: DayRecordPayload) {
+		async deleteEntry(entry: DayRecordListItem) {
 			if (!this.journal) return;
 			this.loading = true;
 			this.error = null;
@@ -127,8 +134,7 @@ export default defineComponent({
 				});
 				this.entries = this.entries.filter((e) => e.id !== entry.id);
 			} catch (error) {
-				this.error =
-					error instanceof Error ? error.message : String(error);
+				this.error = errorMessage(error);
 			} finally {
 				this.loading = false;
 			}
@@ -139,24 +145,38 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<header v-if="journals.length > 0" class="flex flex-wrap items-center gap-3">
+		<header
+			v-if="journals.length > 0"
+			class="flex flex-wrap items-center gap-3"
+		>
 			<Select :model-value="journalId" @update:model-value="switchJournal">
 				<SelectTrigger class="min-w-44" aria-label="Journal">
 					<SelectValue placeholder="Select journal" />
 				</SelectTrigger>
 				<SelectContent>
-					<SelectItem v-for="journal in journals" :key="journal.id" :value="journal.id">
+					<SelectItem
+						v-for="journal in journals"
+						:key="journal.id"
+						:value="journal.id"
+					>
 						{{ journal.name }}
 					</SelectItem>
 				</SelectContent>
 			</Select>
 
-			<Select :model-value="displayModeId" @update:model-value="changeDisplayMode">
+			<Select
+				:model-value="displayModeId"
+				@update:model-value="changeDisplayMode"
+			>
 				<SelectTrigger class="min-w-40" aria-label="Display mode">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
-					<SelectItem v-for="mode in displayModes" :key="mode.id" :value="mode.id">
+					<SelectItem
+						v-for="mode in displayModes"
+						:key="mode.id"
+						:value="mode.id"
+					>
 						{{ mode.label }}
 					</SelectItem>
 				</SelectContent>
@@ -166,36 +186,46 @@ export default defineComponent({
 				<span v-if="journal" class="muted">
 					{{ entries.length }} {{ entries.length === 1 ? "entry" : "entries" }}
 				</span>
-				<Button variant="outline" @click="backToJournals">
+				<Button variant="outline" @click="backToJournal">
 					Back to journals
 				</Button>
 			</div>
 		</header>
 
-		<p v-if="loading" class="muted">Loading journal…</p>
+		<LoadingState v-if="loading" text="Loading journal…" />
 
-		<div v-else-if="error" class="panel--error">
-			<p>{{ error }}</p>
-			<Button variant="outline" class="self-start" @click="backToJournals">
-				Back to journals
-			</Button>
-		</div>
+		<ErrorState
+			v-else-if="error"
+			:error="error"
+			action-label="Back to journals"
+			@action="backToJournal"
+		/>
 
 		<template v-else-if="journal">
-			<component :is="displayMode.component" :journal="journal" :entries="entries" @delete="deleteEntry" />
+			<component
+				:is="displayMode.component"
+				:journal="journal"
+				:entries="entries"
+				@delete="deleteEntry"
+			/>
 		</template>
 
 		<!-- Floating action buttons stay visible regardless of load state. Anchored to
-		     the layout's content container (SidebarInset on the horizontal layout,
-		     the relative wrapper in VerticalLayout), so they stay inside the view
+		     the layout's content container (SidebarInset on the sidebar layout,
+		     the relative wrapper in DockLayout), so they stay inside the view
 		     area, clear of the sidebar and nav dock. -->
-		<Button size="icon" class="absolute bottom-4 left-4 m-4 z-40 size-16 rounded-full shadow-lg"
-			aria-label="Add daily form entry" @click="openForm('daily')">
+		<FloatingActionButton
+			label="Add daily form entry"
+			position="left"
+			@click="openForm('daily')"
+		>
 			<Sun class="size-8" />
-		</Button>
-		<Button size="icon" class="absolute bottom-4 right-4 m-4 z-40 size-16 rounded-full shadow-lg"
-			aria-label="Add quick form entry" @click="openForm('quick')">
+		</FloatingActionButton>
+		<FloatingActionButton
+			label="Add quick form entry"
+			@click="openForm('quick')"
+		>
 			<Zap class="size-8" />
-		</Button>
+		</FloatingActionButton>
 	</section>
 </template>

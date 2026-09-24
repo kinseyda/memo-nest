@@ -1,7 +1,7 @@
 # MemoNest
 
 MemoNest is a journaling app for the web and Android / iOS. It is self-hostable,
-or usable entirely on mobile without a server. 
+or usable entirely on mobile without a server.
 
 The primary goal of MemoNest is to balance convenience and data quality. Many
 journaling / mood tracking apps are restrictive of formats, provide limited
@@ -46,16 +46,16 @@ two main types of form:
 
 ## Tech stack
 
-| Layer | Technology |
-| --- | --- |
-| Frontend | Vue 3, TypeScript, Vite, Tailwind CSS, Pinia |
-| Mobile | Capacitor (Android + iOS wrappers around the Vue build) |
-| Backend | Node.js, Express, tRPC server |
-| Type safety | tRPC with Zod validation; one shared router in `shared/` |
-| Auth | SuperTokens (email/password), sessions via `supertokens-node`, Postgres for auth state |
-| Storage | Plain JSON files on disk — server `data/` plus an on-device store on mobile |
-| Deploy | Docker + Docker Compose (multi-stage builds) |
-| Tests | Vitest (backend), Playwright (end-to-end) |
+| Layer       | Technology                                                                             |
+| ----------- | -------------------------------------------------------------------------------------- |
+| Frontend    | Vue 3, TypeScript, Vite, Tailwind CSS, Pinia                                           |
+| Mobile      | Capacitor (Android + iOS wrappers around the Vue build)                                |
+| Backend     | Node.js, Express, tRPC server                                                          |
+| Type safety | tRPC with Zod validation; one shared router in `shared/`                               |
+| Auth        | SuperTokens (email/password), sessions via `supertokens-node`, Postgres for auth state |
+| Storage     | Plain JSON files on disk — server `data/` plus an on-device store on mobile            |
+| Deploy      | Docker + Docker Compose (multi-stage builds)                                           |
+| Tests       | Vitest (backend), Playwright (end-to-end)                                              |
 
 ## Project status
 

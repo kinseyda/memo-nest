@@ -1,21 +1,30 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getBackendUrl, signUpErrorText, signUpUser } from "@/lib/auth";
-import { saveServerUrlForNextBoot } from "@/lib/serverConfig";
+import { ensureServerUrl } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import ServerAddressField from "@/components/ServerAddressField.vue";
-import { isNative, unlockLocalStore } from "@/lib/localApi";
-import { isNetworkFailure } from "@/lib/errors";
+import ServerAddressField from "@/components/auth/ServerAddressField.vue";
+import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
+import { enterApp, isNative } from "@/lib/localApi";
+import { errorMessage, isNetworkFailure } from "@/lib/errors";
+import AuthShell from "@/components/auth/AuthShell.vue";
+import AuthSwitchLink from "@/components/auth/AuthSwitchLink.vue";
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default defineComponent({
 	name: "SignUpView",
-	components: { Button, Input, Label, ServerAddressField },
+	components: {
+		Button,
+		Input,
+		ServerAddressField,
+		FormFieldGroup,
+		AuthShell,
+		AuthSwitchLink,
+	},
 	data() {
 		return {
 			username: "",
@@ -33,13 +42,9 @@ export default defineComponent({
 			this.submitting = true;
 			try {
 				// A changed server address takes effect on the next boot, so
-				// persist it and reload instead of submitting to the old server.
-				const connection = await saveServerUrlForNextBoot(this.serverUrl);
-				if (connection.error) {
-					toast.error(connection.error);
-					return;
-				}
-				if (connection.reload) return;
+				// persist it (toasting any validation error) and reload instead
+				// of submitting against the old server.
+				if (!(await ensureServerUrl(this.serverUrl))) return;
 				const username = this.username.trim();
 				if (!USERNAME_PATTERN.test(username)) {
 					toast.error(
@@ -66,13 +71,12 @@ export default defineComponent({
 					// public shell, or the first view hits a locked local store.
 					// App.vue later enriches the local user with the profile and
 					// persists the offline-account record.
-					await unlockLocalStore();
-					await this.$router.push({ name: "entries" });
+					await enterApp(this.$router);
 					return;
 				}
 				toast.error(signUpErrorText(result));
 			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				// On native, a transport failure usually means the server field
 				// points at the wrong address, so point the user at it.
 				const hint =
@@ -89,19 +93,17 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="flex min-h-screen items-center justify-center px-4 py-10">
-		<div class="w-full max-w-sm">
-			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
-				<p class="mt-1 text-sm text-muted-foreground">Start journaling today</p>
-			</header>
-
-			<form @submit.prevent="submit" class="panel space-y-4">
-				<ServerAddressField v-model="serverUrl" :disabled="submitting" />
-				<div>
-					<Label for="username" class="mb-2 block">Username</Label>
+	<AuthShell subtitle="Start journaling today">
+		<form @submit.prevent="submit" class="panel space-y-4">
+			<ServerAddressField v-model="serverUrl" :disabled="submitting" />
+			<FormFieldGroup
+				label="Username"
+				for="username"
+				hint="3–32 characters; letters, numbers, dots, underscores, or dashes."
+			>
+				<template #default="{ inputId }">
 					<Input
-						id="username"
+						:id="inputId"
 						v-model="username"
 						type="text"
 						required
@@ -111,29 +113,28 @@ export default defineComponent({
 						placeholder="Username"
 						:disabled="submitting"
 					/>
-					<p class="mt-1 text-xs text-muted-foreground">
-						3–32 characters; letters, numbers, dots, underscores, or dashes.
-					</p>
-				</div>
-				<div>
-					<Label for="email" class="mb-2 block">Email (optional)</Label>
+				</template>
+			</FormFieldGroup>
+			<FormFieldGroup
+				label="Email (optional)"
+				for="email"
+				hint="Optional. Accounts without an email cannot recover a forgotten password."
+			>
+				<template #default="{ inputId }">
 					<Input
-						id="email"
+						:id="inputId"
 						v-model="email"
 						type="email"
 						autocomplete="email"
 						placeholder="you@example.com"
 						:disabled="submitting"
 					/>
-					<p class="mt-1 text-xs text-muted-foreground">
-						Optional. Accounts without an email cannot recover a forgotten
-						password.
-					</p>
-				</div>
-				<div>
-					<Label for="password" class="mb-2 block">Password</Label>
+				</template>
+			</FormFieldGroup>
+			<FormFieldGroup label="Password" for="password">
+				<template #default="{ inputId }">
 					<Input
-						id="password"
+						:id="inputId"
 						v-model="password"
 						type="password"
 						required
@@ -141,11 +142,12 @@ export default defineComponent({
 						autocomplete="new-password"
 						:disabled="submitting"
 					/>
-				</div>
-				<div>
-					<Label for="confirm-password" class="mb-2 block">Confirm password</Label>
+				</template>
+			</FormFieldGroup>
+			<FormFieldGroup label="Confirm password" for="confirm-password">
+				<template #default="{ inputId }">
 					<Input
-						id="confirm-password"
+						:id="inputId"
 						v-model="confirmPassword"
 						type="password"
 						required
@@ -153,18 +155,22 @@ export default defineComponent({
 						autocomplete="new-password"
 						:disabled="submitting"
 					/>
-				</div>
-				<Button type="submit" variant="default" class="w-full" :disabled="submitting">
-					{{ submitting ? "Creating account…" : "Create account" }}
-				</Button>
-			</form>
+				</template>
+			</FormFieldGroup>
+			<Button
+				type="submit"
+				variant="default"
+				class="w-full"
+				:disabled="submitting"
+			>
+				{{ submitting ? "Creating account…" : "Create account" }}
+			</Button>
+		</form>
 
-			<p class="mt-4 text-center text-sm text-muted-foreground">
-				Already have an account?
-				<RouterLink :to="{ name: 'signIn' }" class="text-primary hover:underline">
-					Sign in
-				</RouterLink>
-			</p>
-		</div>
-	</div>
+		<AuthSwitchLink
+			before="Already have an account?"
+			link-text="Sign in"
+			route-name="signIn"
+		/>
+	</AuthShell>
 </template>

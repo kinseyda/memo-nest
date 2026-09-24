@@ -4,13 +4,13 @@ import { syncEngine } from "./sync";
 import { getOfflineAccount } from "./offlineAuth";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { isNetworkFailure } from "./errors";
-import type { MePayload } from "../../../shared/router";
+import type { MePayload } from "@shared/router";
 import type {
 	DayRecord,
-	DayRecordPayload,
+	DayRecordListItem,
 	FormEntry,
 	JournalConfiguration,
-} from "../../../shared/types";
+} from "@shared/types";
 
 // Two deployments, one interface:
 // - Native (Capacitor) writes read from the in-process router over the device's
@@ -37,33 +37,40 @@ async function nativeWrite<T>(operation: () => Promise<T>): Promise<T> {
 	return value;
 }
 
+// Converge the local store with the server before any read so edits made
+// elsewhere appear; a no-op on the web thin client, which has no store.
+async function withSync<T>(readFn: () => Promise<T>): Promise<T> {
+	await syncEngine.syncNow();
+	return readFn();
+}
+
 export function listJournals(): Promise<JournalConfiguration[]> {
-	return client().listJournals.query();
+	return withSync(() => client().listJournals.query());
 }
 
 export function getJournalConfig(input: {
 	journalId: string;
 }): Promise<JournalConfiguration> {
-	return client().getJournalConfig.query(input);
+	return withSync(() => client().getJournalConfig.query(input));
 }
 
 export function listDayRecords(input: {
 	journalId: string;
-}): Promise<DayRecordPayload[]> {
-	return client().listDayRecords.query(input);
+}): Promise<DayRecordListItem[]> {
+	return withSync(() => client().listDayRecords.query(input));
 }
 
 export function getDayRecordById(input: {
 	dayRecordId: string;
 }): Promise<{ record: DayRecord; journal: JournalConfiguration }> {
-	return client().getDayRecordById.query(input);
+	return withSync(() => client().getDayRecordById.query(input));
 }
 
 export function getDayRecord(input: {
 	journalId: string;
 	date: string;
 }): Promise<DayRecord> {
-	return client().getDayRecord.query(input);
+	return withSync(() => client().getDayRecord.query(input));
 }
 
 export function storeJournalConfig(input: {
@@ -99,6 +106,15 @@ export function deleteJournal(input: {
 	journalId: string;
 }): Promise<{ path: string }> {
 	return nativeWrite(() => client().deleteJournal.mutate(input));
+}
+
+// Deletes the journal on the backing store and returns the surviving list, so
+// callers never have to re-sync and filter locally afterwards.
+export async function removeJournal(
+	journal: JournalConfiguration,
+): Promise<JournalConfiguration[]> {
+	await deleteJournal({ journalId: journal.id });
+	return listJournals();
 }
 
 // Profile for the header. Online it is the live server profile (which also

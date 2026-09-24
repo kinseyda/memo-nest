@@ -32,19 +32,19 @@ Everything you need to build, test, and extend MemoNest.
 
 From the repo root (`npm` workspaces):
 
-| Task | Command |
-| --- | --- |
-| Install everything | `npm install` |
-| Backend dev (watch) | `npm run dev --workspace backend` |
-| Frontend dev | `npm run dev --workspace frontend` |
-| Full stack (Docker) | `docker compose up --build` |
-| Backend tests | `npm test --workspace backend` |
-| Typecheck backend | `npm run typecheck --workspace backend` |
-| Typecheck frontend | `npm run typecheck --workspace frontend` |
-| E2e tests | `npm run test:e2e` (auto-starts the Docker stack) |
-| Docs dev (port 5174) | `npm run docs:dev` |
-| Docs build / preview | `npm run docs:build` · `npm run docs:preview` |
-| Regenerate OpenAPI | `npm run openapi:generate` |
+| Task                 | Command                                           |
+| -------------------- | ------------------------------------------------- |
+| Install everything   | `npm install`                                     |
+| Backend dev (watch)  | `npm run dev --workspace backend`                 |
+| Frontend dev         | `npm run dev --workspace frontend`                |
+| Full stack (Docker)  | `docker compose up --build`                       |
+| Backend tests        | `npm test --workspace backend`                    |
+| Typecheck backend    | `npm run typecheck --workspace backend`           |
+| Typecheck frontend   | `npm run typecheck --workspace frontend`          |
+| E2e tests            | `npm run test:e2e` (auto-starts the Docker stack) |
+| Docs dev (port 5174) | `npm run docs:dev`                                |
+| Docs build / preview | `npm run docs:build` · `npm run docs:preview`     |
+| Regenerate OpenAPI   | `npm run openapi:generate`                        |
 
 Local development still needs the SuperTokens core running (`docker compose up
 -d supertokens`), and the e2e suite needs the whole Docker stack. See
@@ -88,7 +88,7 @@ API shape:
 
 1. Define/extend the Zod schema in `shared/schemas.ts`.
 2. Add the procedure in `shared/router.ts` with `.input(...)` and
-   **`.output(...)`** — the output schema is a runtime validator *and* the
+   **`.output(...)`** — the output schema is a runtime validator _and_ the
    source of the OpenAPI spec.
 3. The generated spec updates automatically via the pre-commit hook (below).
 
@@ -99,8 +99,8 @@ API shape:
 export const memoOutputSchema = z.object({ text: z.string() });
 
 export const storeMemoInputSchema = z.object({
-  journalId: journalIdSchema,
-  text: z.string().min(1),
+	journalId: journalIdSchema,
+	text: z.string().min(1),
 });
 ```
 
@@ -169,10 +169,10 @@ The generated platform projects live in `frontend/android` and
 `frontend/ios`. The backend URL is baked in at build time from
 platform-specific env files:
 
-| File | Used by | Default host |
-| --- | --- | --- |
+| File                    | Used by                 | Default host                                              |
+| ----------------------- | ----------------------- | --------------------------------------------------------- |
 | `frontend/.env.android` | `npm run build:android` | `http://10.0.2.2:3000` (emulator alias for host loopback) |
-| `frontend/.env.ios` | `npm run build:ios` | `http://localhost:3000` (simulator shares host network) |
+| `frontend/.env.ios`     | `npm run build:ios`     | `http://localhost:3000` (simulator shares host network)   |
 
 ```bash
 docker compose up -d          # device reaches the backend on your host

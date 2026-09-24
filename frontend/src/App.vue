@@ -1,6 +1,7 @@
 <script lang="ts">
-import { defineComponent, onBeforeUnmount } from "vue";
+import { defineComponent } from "vue";
 import { onSessionExpired } from "./lib/auth";
+import { errorMessage } from "./lib/errors";
 import { getMe } from "./lib/repository";
 import { syncEngine } from "./lib/sync";
 import { setLocalUser } from "./lib/localApi";
@@ -8,17 +9,18 @@ import { saveOfflineAccount } from "./lib/offlineAuth";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useLayoutStore } from "./stores/layout";
 import { useSessionStore } from "./stores/session";
-import type { MePayload } from "../../shared/router";
-import HorizontalLayout from "./components/layouts/HorizontalLayout.vue";
-import VerticalLayout from "./components/layouts/VerticalLayout.vue";
-import SyncStatus from "./components/SyncStatus.vue";
+import type { MePayload } from "@shared/router";
+import SidebarLayout from "./components/layouts/SidebarLayout.vue";
+import DockLayout from "./components/layouts/DockLayout.vue";
+import SyncControl from "./components/SyncControl.vue";
 import { Toaster } from "@/components/ui/sonner";
 import "vue-sonner/style.css";
 
 type AuthState = "initializing" | "ready";
 
 export default defineComponent({
-	components: { HorizontalLayout, VerticalLayout, SyncStatus, Toaster },
+	name: "App",
+	components: { SidebarLayout, DockLayout, SyncControl, Toaster },
 	data() {
 		return {
 			state: "initializing" as AuthState,
@@ -30,7 +32,7 @@ export default defineComponent({
 	computed: {
 		currentLayout() {
 			const layoutStore = useLayoutStore();
-			return layoutStore.layout === "vertical" ? VerticalLayout : HorizontalLayout;
+			return layoutStore.layout === "dock" ? DockLayout : SidebarLayout;
 		},
 		isPublicRoute() {
 			return this.$route.meta.public === true;
@@ -46,26 +48,19 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		// After signing in (or back), fetch the profile for the layout header
-		// and converge the device store with the server now that a (local)
-		// session is live.
+		// After signing in (or back), fetch the profile for the layout header.
+		// Reads below converge with the server via the repository layer.
 		"$route.meta.public"(isPublic: boolean | undefined) {
 			if (!isPublic) {
 				if (!this.me) {
 					this.loadMe();
 				}
-				void syncEngine.syncNow();
 			}
 		},
 	},
 	mounted() {
-		const layoutStore = useLayoutStore();
-		layoutStore.update();
-		const onResize = () => layoutStore.update();
-		window.addEventListener("resize", onResize);
-		onBeforeUnmount(() => {
-			window.removeEventListener("resize", onResize);
-		});
+		useLayoutStore().update();
+		window.addEventListener("resize", this.onResize);
 
 		onSessionExpired(() => {
 			this.me = null;
@@ -77,24 +72,27 @@ export default defineComponent({
 
 		this.bootstrap();
 	},
-	methods: {
-async bootstrap() {
-		// initAuth already ran in main.ts before the app was mounted.
-		this.state = "ready";
-		const connectivity = useConnectivityStore();
-		await connectivity.start();
-		await syncEngine.restore();
-		// Wire the online/foreground/poll triggers up front: a boot straight
-		// into a public route (e.g. the login page) would otherwise never call
-		// syncNow and those listeners would never attach.
-		syncEngine.wire();
-		if (this.$route.meta.public !== true) {
-			await this.loadMe();
-			// Kick a background sync now that we know a session is live: flush
-			// anything queued from an offline session, then refresh the cache.
-			void syncEngine.syncNow();
-		}
+	beforeUnmount() {
+		window.removeEventListener("resize", this.onResize);
 	},
+	methods: {
+		onResize() {
+			useLayoutStore().update();
+		},
+		async bootstrap() {
+			// initAuth already ran in main.ts before the app was mounted.
+			this.state = "ready";
+			const connectivity = useConnectivityStore();
+			await connectivity.start();
+			await syncEngine.restore();
+			// Wire the online/foreground/poll triggers up front: a boot straight
+			// into a public route (e.g. the login page) would otherwise never call
+			// syncNow and those listeners would never attach.
+			syncEngine.wire();
+			if (this.$route.meta.public !== true) {
+				await this.loadMe();
+			}
+		},
 		async loadMe() {
 			this.meError = null;
 			this.me = null;
@@ -104,7 +102,7 @@ async bootstrap() {
 				// OfflineCacheMissError (and any surprise auth failure) still
 				// surfaces so the user knows the profile is unavailable.
 				console.error("Failed to load auth data:", error);
-				this.meError = error instanceof Error ? error.message : String(error);
+				this.meError = errorMessage(error);
 				return;
 			}
 			// Persist the profile for offline unlock and signal that the router
@@ -123,8 +121,11 @@ async bootstrap() {
 </script>
 
 <template>
-<div class="min-h-screen bg-background">
-		<div v-if="state === 'initializing'" class="flex min-h-screen items-center justify-center">
+	<div class="min-h-screen bg-background">
+		<div
+			v-if="state === 'initializing'"
+			class="flex min-h-screen items-center justify-center"
+		>
 			<p class="text-lg text-muted-foreground">Loading…</p>
 		</div>
 

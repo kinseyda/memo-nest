@@ -1,62 +1,34 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import SyncStatus from "@/components/SyncStatus.vue";
-
-import { ChartColumn, Form, NotebookPen, Settings } from "@lucide/vue"; 
+import SyncControl from "@/components/SyncControl.vue";
+import { NAV_ITEMS } from "@/lib/navigation";
 
 export default defineComponent({
+	name: "NavDock",
 	components: {
-		Form,
-		NotebookPen,
-		ChartColumn,
-		Settings,
-		SyncStatus,
+		SyncControl,
 	},
 	data() {
 		return {
+			menu: NAV_ITEMS,
 		};
-	},
-	mounted() {
-	},
-	methods: {
-
 	},
 });
 </script>
 
 <template>
-<SyncStatus />
+	<SyncControl />
 	<nav class="nav-bar justify-evenly">
 		<RouterLink
-class="nav-link flex flex-col items-center gap-1 h-full w-full"
-			active-class="bg-accent text-accent-foreground" :to="{ name: 'entries' }">
-		<NotebookPen class="h-8 w-8" />
+			v-for="item in menu"
+			:key="item.routeName"
+			class="nav-link flex flex-col items-center gap-1 h-full w-full"
+			active-class="bg-accent text-accent-foreground"
+			:to="{ name: item.routeName }"
+		>
+			<component :is="item.icon" class="h-8 w-8" />
 			<span class="text-xs">
-				Journal
-			</span>
-		</RouterLink>
-		<RouterLink
-class="nav-link flex flex-col items-center gap-1 h-full w-full"
-			active-class="bg-accent text-accent-foreground" :to="{ name: 'reports' }">
-		<ChartColumn class="h-8 w-8" />
-			<span class="text-xs">
-				Stats
-			</span>
-		</RouterLink>
-		<RouterLink
-class="nav-link flex flex-col items-center gap-1 h-full w-full"
-			active-class="bg-accent text-accent-foreground" :to="{ name: 'config' }">
-		<Form class="h-8 w-8" />
-			<span class="text-xs">
-				Configure
-			</span>
-		</RouterLink>
-		<RouterLink
-class="nav-link flex flex-col items-center gap-1 h-full w-full"
-			active-class="bg-accent text-accent-foreground" :to="{ name: 'account' }">
-		<Settings class="h-8 w-8" />
-			<span class="text-xs">
-				Settings
+				{{ item.title }}
 			</span>
 		</RouterLink>
 	</nav>

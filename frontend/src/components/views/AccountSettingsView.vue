@@ -1,16 +1,20 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getRecoveryCodes, signOutUser } from "@/lib/auth";
+import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { useSessionStore } from "@/stores/session";
 import { useThemeStore } from "@/stores/theme";
+import PageHeader from "@/components/PageHeader.vue";
+import SettingsRow from "@/components/settings/SettingsRow.vue";
+import SettingsSection from "@/components/settings/SettingsSection.vue";
 
 export default defineComponent({
 	name: "AccountSettingsView",
-	components: { Button },
+	components: { Button, PageHeader, SettingsRow, SettingsSection },
 	data() {
 		return {
 			username: null as string | null,
@@ -41,7 +45,7 @@ export default defineComponent({
 						: "No recovery codes were generated.",
 				);
 			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(`Could not generate recovery codes: ${message}`);
 			} finally {
 				this.generating = false;
@@ -62,35 +66,20 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<header>
-			<h1 class="page-title">Account settings</h1>
-			<p class="page-lead">
-				Account details and preferences
-			</p>
-		</header>
+		<PageHeader
+			title="Account settings"
+			lead="Account details and preferences"
+		/>
 
 		<div class="flex flex-col gap-4">
-			<div class="panel row-between px-5 py-4">
-				<span class="text-sm font-medium text-foreground">Username</span>
-				<span class="text-sm text-muted-foreground">{{ username ?? "—" }}</span>
-			</div>
-			<div class="panel row-between px-5 py-4">
-				<span class="text-sm font-medium text-foreground">Email</span>
-				<span class="text-sm text-muted-foreground">{{ email ?? "—" }}</span>
-			</div>
-			<div class="panel row-between px-5 py-4">
-				<span class="text-sm font-medium text-foreground">Language</span>
-				<span class="text-sm text-muted-foreground">English</span>
-			</div>
+			<SettingsRow label="Username">{{ username ?? "—" }}</SettingsRow>
+			<SettingsRow label="Email">{{ email ?? "—" }}</SettingsRow>
+			<SettingsRow label="Language">English</SettingsRow>
 
-			<div class="panel space-y-4 px-5 py-4">
-				<div>
-					<h2 class="text-sm font-medium text-foreground">Theme</h2>
-					<p class="mt-1 text-xs text-muted-foreground">
-						Pick how MemoNest looks. The choice is stored on this device and
-						is not synced to your account.
-					</p>
-				</div>
+			<SettingsSection
+				title="Theme"
+				description="Pick how MemoNest looks. The choice is stored on this device and is not synced to your account."
+			>
 				<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
 					<li v-for="theme in themeStore.themeOptions" :key="theme.id">
 						<button
@@ -126,46 +115,40 @@ export default defineComponent({
 						</button>
 					</li>
 				</ul>
-			</div>
+			</SettingsSection>
 
-			<div class="panel space-y-4 px-5 py-4">
-				<div class="row-between">
-					<div>
-						<h2 class="text-sm font-medium text-foreground">Recovery codes</h2>
-						<p class="mt-1 text-xs text-muted-foreground">
-							One-time codes that can reset your password if you ever forget it.
-							Generating a new set invalidates the previous one. They are shown
-							only once — store them somewhere safe.
-						</p>
-					</div>
-					<Button variant="outline-muted" :disabled="generating" @click="generate">
+			<SettingsSection
+				title="Recovery codes"
+				description="One-time codes that can reset your password if you ever forget it. Generating a new set invalidates the previous one. They are shown only once — store them somewhere safe."
+			>
+				<template #actions>
+					<Button
+						variant="outline-muted"
+						:disabled="generating"
+						@click="generate"
+					>
 						{{ generating ? "Generating…" : "Generate codes" }}
 					</Button>
-				</div>
+				</template>
 
 				<ul v-if="codes" class="space-y-1">
-					<li
-						v-for="code in codes"
-						:key="code"
-						class="recovery-code rounded-md bg-muted px-3 py-1.5 font-mono text-sm text-foreground"
-					>
+					<li v-for="code in codes" :key="code" class="recovery-code">
 						{{ code }}
 					</li>
 				</ul>
 				<p v-else class="text-xs text-muted-foreground">
 					No recovery codes set up yet.
 				</p>
-			</div>
+			</SettingsSection>
 
-			<div class="panel row-between px-5 py-4">
-				<div>
-					<h2 class="text-sm font-medium text-foreground">Sign out</h2>
-					<p class="mt-1 text-xs text-muted-foreground">
-						Sign out of MemoNest on this device.
-					</p>
-				</div>
-				<Button variant="destructive" @click="signOut">Sign out</Button>
-			</div>
+			<SettingsSection
+				title="Sign out"
+				description="Sign out of MemoNest on this device."
+			>
+				<template #actions>
+					<Button variant="destructive" @click="signOut">Sign out</Button>
+				</template>
+			</SettingsSection>
 		</div>
 	</section>
 </template>

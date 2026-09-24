@@ -1,20 +1,23 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { newPasswordErrorText, submitNewPassword } from "@/lib/auth";
+import { getResetToken } from "@/lib/router";
+import { errorMessage } from "@/lib/errors";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
+import AuthShell from "@/components/auth/AuthShell.vue";
 
 function clearResetTokenFromUrl() {
-  // The token stays in the query string while submitNewPassword reads it;
-  // once the flow completes, drop it so the router guard stops redirecting here.
-  window.history.replaceState(null, "", window.location.pathname);
+	// The token stays in the query string while submitNewPassword reads it;
+	// once the flow completes, drop it so the router guard stops redirecting here.
+	window.history.replaceState(null, "", window.location.pathname);
 }
 
 export default defineComponent({
 	name: "ResetPasswordView",
-	components: { Button, Input, Label },
+	components: { Button, Input, FormFieldGroup, AuthShell },
 	data() {
 		return {
 			password: "",
@@ -24,7 +27,7 @@ export default defineComponent({
 	},
 	computed: {
 		hasToken(): boolean {
-			return Boolean(new URLSearchParams(window.location.search).get("token"));
+			return Boolean(getResetToken());
 		},
 	},
 	methods: {
@@ -48,7 +51,7 @@ export default defineComponent({
 					await this.$router.push({ name: "forgotPassword" });
 				}
 			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(`Could not reset the password: ${message}`);
 			} finally {
 				this.submitting = false;
@@ -59,18 +62,12 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="flex min-h-screen items-center justify-center px-4 py-10">
-		<div class="w-full max-w-sm">
-			<header class="mb-8 text-center">
-				<h1 class="text-2xl font-bold tracking-tight text-foreground">MemoNest</h1>
-				<p class="mt-1 text-sm text-muted-foreground">Choose a new password</p>
-			</header>
-
-			<form v-if="hasToken" @submit.prevent="submit" class="panel space-y-4">
-				<div>
-					<Label for="password" class="mb-2 block">New password</Label>
+	<AuthShell subtitle="Choose a new password">
+		<form v-if="hasToken" @submit.prevent="submit" class="panel space-y-4">
+			<FormFieldGroup label="New password" for="password">
+				<template #default="{ inputId }">
 					<Input
-						id="password"
+						:id="inputId"
 						v-model="password"
 						type="password"
 						required
@@ -78,11 +75,12 @@ export default defineComponent({
 						autocomplete="new-password"
 						:disabled="submitting"
 					/>
-				</div>
-				<div>
-					<Label for="confirm-password" class="mb-2 block">Confirm password</Label>
+				</template>
+			</FormFieldGroup>
+			<FormFieldGroup label="Confirm password" for="confirm-password">
+				<template #default="{ inputId }">
 					<Input
-						id="confirm-password"
+						:id="inputId"
 						v-model="confirmPassword"
 						type="password"
 						required
@@ -90,23 +88,28 @@ export default defineComponent({
 						autocomplete="new-password"
 						:disabled="submitting"
 					/>
-				</div>
-				<Button type="submit" variant="default" class="w-full" :disabled="submitting">
-					{{ submitting ? "Updating password…" : "Update password" }}
-				</Button>
-			</form>
+				</template>
+			</FormFieldGroup>
+			<Button
+				type="submit"
+				variant="default"
+				class="w-full"
+				:disabled="submitting"
+			>
+				{{ submitting ? "Updating password…" : "Update password" }}
+			</Button>
+		</form>
 
-			<div v-else class="panel space-y-4">
-				<p class="text-sm text-foreground">
-					This reset link is invalid or has expired.
-				</p>
-				<RouterLink
-					:to="{ name: 'forgotPassword' }"
-					class="text-sm text-primary hover:underline"
-				>
-					Request a new link
-				</RouterLink>
-			</div>
+		<div v-else class="panel space-y-4">
+			<p class="text-sm text-foreground">
+				This reset link is invalid or has expired.
+			</p>
+			<RouterLink
+				:to="{ name: 'forgotPassword' }"
+				class="text-sm text-primary hover:underline"
+			>
+				Request a new link
+			</RouterLink>
 		</div>
-	</div>
+	</AuthShell>
 </template>

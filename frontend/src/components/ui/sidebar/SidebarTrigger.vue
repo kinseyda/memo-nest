@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from "vue"
-import { ChevronsLeft } from "@lucide/vue"
-import { cn } from "@/lib/utils"
-import { Button } from '@/components/ui/button'
-import { useSidebar } from "./utils"
+import type { HTMLAttributes } from "vue";
+import { ChevronsLeft } from "@lucide/vue";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { useSidebar } from "./utils";
 
 const props = defineProps<{
-	class?: HTMLAttributes["class"]
-}>()
+	class?: HTMLAttributes["class"];
+}>();
 
-const { toggleSidebar, state } = useSidebar()
+const { toggleSidebar, state } = useSidebar();
 </script>
 
 <template>
-	<Button data-sidebar="trigger" data-slot="sidebar-trigger" variant="ghost" size="icon"
-		:class="cn('h-7 w-7 cursor-pointer', props.class)" @click="toggleSidebar">
-		<ChevronsLeft class="transition-transform duration-150" :class="state === 'collapsed' && 'rotate-180'" />
+	<Button
+		data-sidebar="trigger"
+		data-slot="sidebar-trigger"
+		variant="ghost"
+		size="icon"
+		:class="cn('h-7 w-7 cursor-pointer', props.class)"
+		@click="toggleSidebar"
+	>
+		<ChevronsLeft
+			class="transition-transform duration-150"
+			:class="state === 'collapsed' && 'rotate-180'"
+		/>
 		<span class="sr-only">Toggle Sidebar</span>
 	</Button>
 </template>

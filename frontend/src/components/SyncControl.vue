@@ -5,7 +5,7 @@ import { useSyncStore } from "@/stores/sync";
 import { syncEngine } from "@/lib/sync";
 
 export default defineComponent({
-	name: "SyncStatus",
+	name: "SyncControl",
 	data() {
 		return {
 			connectivity: useConnectivityStore(),
@@ -85,7 +85,10 @@ export default defineComponent({
 			v-else-if="syncStore.lastError"
 			class="h-2 w-2 rounded-full bg-red-400"
 		/>
-		<span v-else-if="!connectivity.isOnline" class="h-2 w-2 rounded-full bg-zinc-400" />
+		<span
+			v-else-if="!connectivity.isOnline"
+			class="h-2 w-2 rounded-full bg-zinc-400"
+		/>
 		<span v-else class="h-2 w-2 rounded-full bg-emerald-500" />
 		<span class="group-data-[collapsible=icon]:hidden">{{ label }}</span>
 	</button>

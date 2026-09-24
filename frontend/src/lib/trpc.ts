@@ -1,5 +1,5 @@
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
-import type { AppRouter } from "../../../shared/router";
+import type { AppRouter } from "@shared/router";
 import { getBackendUrl } from "./auth";
 
 // Created lazily so the first request picks up the server address that main.ts
@@ -14,36 +14,36 @@ let trpcClient: ReturnType<typeof createClient> | undefined;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 function createClient() {
-  return createTRPCClient<AppRouter>({
-    // supertokens-web-js patches fetch, so the Authorization header for this
-    // host is attached (and refreshed) automatically; no manual header wiring
-    // needed.
-    links: [
-      httpBatchLink({
-        url: `${getBackendUrl()}/trpc`,
-        fetch: async (input, init) => {
-          const controller = new AbortController();
-          const timer = setTimeout(
-            () => controller.abort(),
-            REQUEST_TIMEOUT_MS,
-          );
-          try {
-            return await globalThis.fetch(input, {
-              ...init,
-              signal: controller.signal,
-            });
-          } finally {
-            clearTimeout(timer);
-          }
-        },
-      }),
-    ],
-  });
+	return createTRPCClient<AppRouter>({
+		// supertokens-web-js patches fetch, so the Authorization header for this
+		// host is attached (and refreshed) automatically; no manual header wiring
+		// needed.
+		links: [
+			httpBatchLink({
+				url: `${getBackendUrl()}/trpc`,
+				fetch: async (input, init) => {
+					const controller = new AbortController();
+					const timer = setTimeout(
+						() => controller.abort(),
+						REQUEST_TIMEOUT_MS,
+					);
+					try {
+						return await globalThis.fetch(input, {
+							...init,
+							signal: controller.signal,
+						});
+					} finally {
+						clearTimeout(timer);
+					}
+				},
+			}),
+		],
+	});
 }
 
 export function getTrpc() {
-  trpcClient ??= createClient();
-  return trpcClient;
+	trpcClient ??= createClient();
+	return trpcClient;
 }
 
 export type TrpcClient = ReturnType<typeof getTrpc>;

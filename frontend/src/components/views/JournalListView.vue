@@ -2,20 +2,21 @@
 import { defineComponent } from "vue";
 import { z } from "zod";
 import { toast } from "vue-sonner";
+import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
-import { syncEngine } from "@/lib/sync";
-import { createDefaultJournal } from "../../../../shared/defaults";
+import { createDefaultJournal } from "@shared/defaults";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import JournalList from "../journals/JournalList.vue";
-import type { JournalConfiguration } from "../../../../shared/types";
+import JournalCardGrid from "../journals/JournalCardGrid.vue";
+import PageHeader from "@/components/PageHeader.vue";
+import type { JournalConfiguration } from "@shared/types";
 
 const journalNameSchema = z.string().trim().min(1, "Provide a journal name.");
 
 export default defineComponent({
 	name: "JournalListView",
-	components: { Button, Input, Label, JournalList },
+	components: { Button, Input, Label, JournalCardGrid, PageHeader },
 	data() {
 		return {
 			journalName: "",
@@ -25,20 +26,25 @@ export default defineComponent({
 			journals: [] as JournalConfiguration[],
 		};
 	},
+	computed: {
+		journalCountLead(): string {
+			return `${this.journals.length} ${
+				this.journals.length === 1 ? "journal" : "journals"
+			} created`;
+		},
+	},
 	mounted() {
-		// Converge with the server before reading the local store so edits made
-		// elsewhere appear on this screen; a no-op on the web thin client.
+		// The repository read converges with the server first (a no-op on the
+		// web thin client), so the grid reflects edits made elsewhere.
 		void this.loadJournals();
 	},
 	methods: {
 		async loadJournals() {
 			this.loadingJournals = true;
 			try {
-				await syncEngine.syncNow();
 				this.journals = await repository.listJournals();
 			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(`Could not load journals: ${message}`);
 			} finally {
 				this.loadingJournals = false;
@@ -63,8 +69,7 @@ export default defineComponent({
 				this.journalName = "";
 				await this.loadJournals();
 			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(message);
 			} finally {
 				this.creating = false;
@@ -79,14 +84,10 @@ export default defineComponent({
 		async deleteJournal(journal: JournalConfiguration) {
 			this.deletingId = journal.id;
 			try {
-				await repository.deleteJournal({ journalId: journal.id });
-				this.journals = this.journals.filter(
-					(j) => j.id !== journal.id,
-				);
+				this.journals = await repository.removeJournal(journal);
 				toast.success(`Journal "${journal.name}" deleted.`);
 			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : String(error);
+				const message = errorMessage(error);
 				toast.error(message);
 			} finally {
 				this.deletingId = null;
@@ -98,18 +99,10 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<header>
-			<h1 class="page-title">Journals</h1>
-			<p class="page-lead">
-				{{ journals.length }} {{ journals.length === 1 ? "journal" : "journals" }} created
-			</p>
-		</header>
+		<PageHeader title="Journals" :lead="journalCountLead" />
 
-		<form @submit.prevent="createJournal"
-			class="panel">
-			<Label for="journal-name" class="mb-2 block">
-				New journal
-			</Label>
+		<form @submit.prevent="createJournal" class="panel">
+			<Label for="journal-name" class="mb-2 block"> New journal </Label>
 			<div class="flex gap-3">
 				<Input
 					id="journal-name"
@@ -126,7 +119,7 @@ export default defineComponent({
 			</div>
 		</form>
 
-		<JournalList
+		<JournalCardGrid
 			:journals="journals"
 			:loading="loadingJournals"
 			:deleting-id="deletingId"

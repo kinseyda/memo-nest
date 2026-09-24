@@ -1,236 +1,241 @@
 import { z } from "zod";
 import { FieldType } from "./types.js";
+import { journalFileNamePattern, journalIdPattern } from "./paths.js";
+import type { ScanEntry } from "./fileStore.js";
 
 // Journal ids are embedded in the FileStore's logical paths, so they may only
-// contain path-safe characters.
+// contain path-safe characters. The grammar comes from paths.ts — both the
+// storage contract and the wire schemas share the one definition.
 export const journalIdSchema = z
-  .string()
-  .regex(/^[a-zA-Z0-9_-]{1,64}$/, "journalId must be 1-64 letters, digits, _ or -");
+	.string()
+	.regex(
+		new RegExp(`^${journalIdPattern}$`),
+		"journalId must be 1-64 letters, digits, _ or -",
+	);
 
 // The only paths the store accepts: a journal's config or a date-keyed record.
 // Reused by the sync procedures so nothing outside this shape ever touches disk.
 export const journalPathSchema = z
-  .string()
-  .regex(
-    /^[a-zA-Z0-9_-]{1,64}\/(config\.json|\d{4}-\d{2}-\d{2}\.json)$/,
-    "invalid journal path",
-  );
+	.string()
+	.regex(
+		new RegExp(`^(${journalIdPattern})\/(${journalFileNamePattern})$`),
+		"invalid journal path",
+	);
 
 const textFieldSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  summary: z.boolean().default(false),
-  type: z.literal(FieldType.Text),
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Text),
 });
 
 const numberFieldSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  summary: z.boolean().default(false),
-  type: z.literal(FieldType.Number),
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Number),
 });
 
 const booleanFieldSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  summary: z.boolean().default(false),
-  type: z.literal(FieldType.Boolean),
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Boolean),
 });
 
 const multiselectFieldSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  summary: z.boolean().default(false),
-  type: z.literal(FieldType.Multiselect),
-  options: z.array(z.string()),
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Multiselect),
+	options: z.array(z.string()),
 });
 
 const moodFieldSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  label: z.string(),
-  summary: z.boolean().default(false),
-  type: z.literal(FieldType.Mood),
-  max: z.number().int().positive(),
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Mood),
+	max: z.number().int().positive(),
 });
 
 const formFieldConfigurationSchema = z.discriminatedUnion("type", [
-  textFieldSchema,
-  numberFieldSchema,
-  booleanFieldSchema,
-  multiselectFieldSchema,
-  moodFieldSchema,
+	textFieldSchema,
+	numberFieldSchema,
+	booleanFieldSchema,
+	multiselectFieldSchema,
+	moodFieldSchema,
 ]);
 
 const fieldGroupSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  fields: z.array(formFieldConfigurationSchema),
+	id: z.string(),
+	name: z.string(),
+	fields: z.array(formFieldConfigurationSchema),
 });
 
 const formConfigurationSchema = z.object({
-  id: z.string(),
-  groups: z.array(fieldGroupSchema),
+	id: z.string(),
+	groups: z.array(fieldGroupSchema),
 });
 
 export const journalConfigSchema = z.object({
-  id: z.string(),
-  name: z.string().min(1, "name must not be empty"),
-  dailyFormConfiguration: formConfigurationSchema,
-  quickFormConfiguration: formConfigurationSchema,
+	id: z.string(),
+	name: z.string().min(1, "name must not be empty"),
+	dailyFormConfiguration: formConfigurationSchema,
+	quickFormConfiguration: formConfigurationSchema,
 });
 
-const fieldValueSchema = z.object({
-  id: z.string(),
-  fieldConfig: formFieldConfigurationSchema,
-  value: z.string(),
+const fieldSubmissionSchema = z.object({
+	id: z.string(),
+	fieldConfig: formFieldConfigurationSchema,
+	value: z.union([z.string(), z.boolean(), z.array(z.string())]),
 });
 
 export const formEntrySchema = z.object({
-  id: z.string(),
-  formId: z.string(),
-  fieldValues: z.array(fieldValueSchema),
+	id: z.string(),
+	formId: z.string(),
+	submissions: z.array(fieldSubmissionSchema),
 });
 
 export const dayRecordSchema = z.object({
-  id: z.string(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-  dailyFormEntry: formEntrySchema,
-  quickFormEntries: z.array(formEntrySchema),
+	id: z.string(),
+	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+	dailyFormEntry: formEntrySchema.optional(),
+	quickFormEntries: z.array(formEntrySchema),
 });
 
 export const dayRecordByIdInputSchema = z.object({
-  dayRecordId: z.string(),
-});
-
-export const deleteDayRecordInputSchema = z.object({
-  dayRecordId: z.string(),
+	dayRecordId: z.string(),
 });
 
 export const journalExistsInputSchema = z.object({
-  journalId: journalIdSchema,
+	journalId: journalIdSchema,
 });
 
 export const journalExistsByNameInputSchema = z.object({
-  name: z.string().min(1, "name must not be empty"),
+	name: z.string().min(1, "name must not be empty"),
 });
 
 export const storeFormEntryInputSchema = z.object({
-  journalId: journalIdSchema,
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-  formEntry: formEntrySchema,
-  entryType: z.enum(["daily", "quick"]),
+	journalId: journalIdSchema,
+	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+	formEntry: formEntrySchema,
+	entryType: z.enum(["daily", "quick"]),
 });
 
 export const storeDayRecordInputSchema = z.object({
-  journalId: journalIdSchema,
-  dayRecord: dayRecordSchema,
+	journalId: journalIdSchema,
+	dayRecord: dayRecordSchema,
 });
 
 export const getDayRecordInputSchema = z.object({
-  journalId: journalIdSchema,
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+	journalId: journalIdSchema,
+	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 });
 
 export const storeJournalConfigInputSchema = z.object({
-  journalId: journalIdSchema,
-  config: journalConfigSchema,
+	journalId: journalIdSchema,
+	config: journalConfigSchema,
 });
 
 // The on-disk storage format: an entity plus the revision/tombstone state used
 // for sync. The optional `data` payload is validated with the entity schema
 // (journalConfigSchema / dayRecordSchema) by whichever procedure uses it.
 export const envelopeSchema = z.object({
-  updatedAt: z.number().int().positive(),
-  deleted: z.boolean().optional(),
-  data: z.unknown().optional(),
+	updatedAt: z.number().int().positive(),
+	deleted: z.boolean().optional(),
+	data: z.unknown().optional(),
 });
-
-export type EnvelopeInput = z.infer<typeof envelopeSchema>;
 
 // Output schemas for the tRPC procedures. These are runtime validators as well
 // as the source of truth for the generated OpenAPI spec, so every procedure
 // advertises its response shape through `.output(...)`.
 
 export const greetingOutputSchema = z.object({
-  message: z.string(),
+	message: z.string(),
 });
 
-// The claims payload mirrors AuthenticatedUser from trpc.ts. The catchall keeps
-// the spec honest about the unknown SuperTokens claim surface.
+// The claims payload the auth layer attaches to protected procedures. The
+// catchall keeps the spec honest about the unknown SuperTokens claim surface.
 export const authenticatedUserSchema = z
-  .object({
-    sub: z.string(),
-    username: z.string().optional(),
-    email: z.string().optional(),
-    email_verified: z.boolean().optional(),
-    name: z.string().optional(),
-  })
-  .catchall(z.unknown());
+	.object({
+		sub: z.string(),
+		username: z.string().optional(),
+		email: z.string().optional(),
+		email_verified: z.boolean().optional(),
+		name: z.string().optional(),
+	})
+	.catchall(z.unknown());
+
+export type AuthenticatedUser = z.infer<typeof authenticatedUserSchema>;
 
 export const mePayloadSchema = z.object({
-  id: z.string(),
-  username: z.string().nullable(),
-  email: z.string().nullable(),
-  fullName: z.string().nullable(),
-  claims: authenticatedUserSchema,
+	id: z.string(),
+	username: z.string().nullable(),
+	email: z.string().nullable(),
+	fullName: z.string().nullable(),
+	claims: authenticatedUserSchema,
 });
 
 export const pathOutputSchema = z.object({
-  path: z.string(),
+	path: z.string(),
 });
 
 export const journalExistsOutputSchema = z.object({
-  exists: z.boolean(),
+	exists: z.boolean(),
 });
 
-export const dayRecordPayloadSchema = z.object({
-  fileName: z.string(),
-  id: z.string(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-  summary: z.string().nullable(),
+export const dayRecordListItemSchema = z.object({
+	fileName: z.string(),
+	id: z.string(),
+	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
+	summary: z.string().nullable(),
 });
 
 export const getDayRecordByIdOutputSchema = z.object({
-  record: dayRecordSchema,
-  journal: journalConfigSchema,
+	record: dayRecordSchema,
+	journal: journalConfigSchema,
 });
 
-// A device's derived per-path sync state, mirroring ScanEntry from the storage
-// contract. sent/loaded as a plain record keyed by logical journal path.
-export const scanEntrySchema = z.object({
-  updatedAt: z.number().int().positive(),
-  deleted: z.boolean().optional(),
+// A device's derived per-path sync state, sent/loaded as a plain record keyed
+// by logical journal path. The shape is the storage contract's ScanEntry; the
+// ZodType annotation ties this runtime schema to that one interface so they
+// cannot drift apart.
+export const scanEntrySchema: z.ZodType<ScanEntry> = z.object({
+	updatedAt: z.number().int().positive(),
+	deleted: z.boolean().optional(),
 });
+
+export type { ScanEntry };
 
 export const syncManifestSchema = z.record(z.string(), scanEntrySchema);
 
 export type SyncManifest = z.infer<typeof syncManifestSchema>;
-export type ScanEntry = z.infer<typeof scanEntrySchema>;
 
 export const syncPullInputSchema = z
-  .object({
-    remoteManifest: syncManifestSchema,
-  })
-  .optional();
+	.object({
+		remoteManifest: syncManifestSchema,
+	})
+	.optional();
 
 export type SyncPullInput = z.infer<typeof syncPullInputSchema>;
 
 // One pushed envelope plus the path it lives at. `data` stays unvalidated at
 // the schema level; the sync procedure validates it with the matching entity
 // schema (journalConfigSchema / dayRecordSchema) before writing.
-export const syncItemSchema = envelopeSchema.extend({
-  path: journalPathSchema,
+export const syncEnvelopeSchema = envelopeSchema.extend({
+	path: journalPathSchema,
 });
 
-export type SyncItem = z.infer<typeof syncItemSchema>;
+export type SyncEnvelope = z.infer<typeof syncEnvelopeSchema>;
 
 export const syncPushInputSchema = z.object({
-  items: z.array(syncItemSchema).min(1).max(1000),
+	items: z.array(syncEnvelopeSchema).min(1).max(1000),
 });
 
 export type SyncPushInput = z.infer<typeof syncPushInputSchema>;
@@ -239,17 +244,17 @@ export type SyncPushInput = z.infer<typeof syncPushInputSchema>;
 // already at least as new (currentUpdatedAt lets the client converge) or that
 // the journal had not reached the server yet (reason: journalMissing).
 export const syncPushResultItemSchema = z.object({
-  path: journalPathSchema,
-  applied: z.boolean(),
-  currentUpdatedAt: z.number().int().positive().optional(),
-  currentDeleted: z.boolean().optional(),
-  reason: z.literal("journalMissing").optional(),
+	path: journalPathSchema,
+	applied: z.boolean(),
+	currentUpdatedAt: z.number().int().positive().optional(),
+	currentDeleted: z.boolean().optional(),
+	reason: z.literal("journalMissing").optional(),
 });
 
 export const syncPullOutputSchema = z.object({
-  items: z.array(syncItemSchema),
+	items: z.array(syncEnvelopeSchema),
 });
 
 export const syncPushOutputSchema = z.object({
-  results: z.array(syncPushResultItemSchema),
+	results: z.array(syncPushResultItemSchema),
 });
