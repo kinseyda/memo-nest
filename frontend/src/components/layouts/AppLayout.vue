@@ -2,10 +2,11 @@
 import { defineComponent } from "vue";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import NavSidebar from "../nav/NavSidebar.vue";
+import NavDock from "../nav/NavDock.vue";
 
 export default defineComponent({
-	name: "SidebarLayout",
-	components: { SidebarInset, NavSidebar, SidebarProvider },
+	name: "AppLayout",
+	components: { NavDock, NavSidebar, SidebarInset, SidebarProvider },
 	data() {
 		return {
 			// The sidebar provider only toggles when an `open` v-model
@@ -17,12 +18,22 @@ export default defineComponent({
 </script>
 
 <template>
-	<SidebarProvider v-model:open="sidebarOpen">
-		<NavSidebar />
+	<!-- Both nav surfaces stay mounted and are shown or hidden by Tailwind's
+		`md` breakpoint: phone-width screens get the dock, everything wider gets
+		the sidebar. The switch is in the classes, so no scripted width is
+		needed. -->
+	<SidebarProvider v-model:open="sidebarOpen" class="min-h-0 flex-1">
+		<div class="hidden md:block">
+			<NavSidebar />
+		</div>
 		<SidebarInset>
 			<main class="min-h-0 flex-1 overflow-y-auto px-6 py-8">
 				<slot />
 			</main>
 		</SidebarInset>
 	</SidebarProvider>
+
+	<div class="md:hidden">
+		<NavDock />
+	</div>
 </template>

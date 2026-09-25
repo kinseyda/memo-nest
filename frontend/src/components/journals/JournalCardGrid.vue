@@ -46,14 +46,29 @@ export default defineComponent({
 			type: String as () => string | null,
 			default: null,
 		},
+		// Show per-form edit buttons on each card. Used on the form
+		// configuration page; the journals page only opens the journal.
+		configurable: { type: Boolean, default: false },
+		// The journal whose config dialog is open, so its buttons can be
+		// disabled while editing.
+		configuringId: {
+			type: String as () => string | null,
+			default: null,
+		},
 	},
-	emits: ["select", "delete"],
+	emits: ["select", "delete", "configure-daily", "configure-quick"],
 	methods: {
 		selectJournal(journal: JournalConfiguration) {
 			this.$emit("select", journal);
 		},
 		deleteJournal(journal: JournalConfiguration) {
 			this.$emit("delete", journal);
+		},
+		configureDaily(journal: JournalConfiguration) {
+			this.$emit("configure-daily", journal);
+		},
+		configureQuick(journal: JournalConfiguration) {
+			this.$emit("configure-quick", journal);
 		},
 	},
 });
@@ -76,7 +91,10 @@ export default defineComponent({
 				v-for="journal in journals"
 				:key="journal.id"
 				as="article"
-				:aria-label="`Select journal ${journal.name}`"
+				:selectable="!configurable"
+				:aria-label="
+					configurable ? undefined : `Select journal ${journal.name}`
+				"
 				@select="selectJournal(journal)"
 			>
 				<div class="row-between">
@@ -84,11 +102,33 @@ export default defineComponent({
 						<h2 class="heading">{{ journal.name }}</h2>
 					</div>
 					<div class="flex items-center gap-2">
+						<template v-if="configurable">
+							<Button
+								variant="outline"
+								size="sm"
+								:disabled="configuringId !== null || deletingId !== null"
+								:aria-label="`Edit daily form for ${journal.name}`"
+								@click.stop="configureDaily(journal)"
+								@keydown.stop
+							>
+								Edit daily form
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								:disabled="configuringId !== null || deletingId !== null"
+								:aria-label="`Edit quick form for ${journal.name}`"
+								@click.stop="configureQuick(journal)"
+								@keydown.stop
+							>
+								Edit quick form
+							</Button>
+						</template>
 						<AlertDialog>
 							<AlertDialogTrigger as-child>
 								<Button
 									variant="destructive"
-									:disabled="deletingId !== null"
+									:disabled="deletingId !== null || configuringId !== null"
 									:aria-label="`Delete journal ${journal.name}`"
 									@click.stop
 									@keydown.stop

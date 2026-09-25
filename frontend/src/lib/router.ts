@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
 import { unlockLocalStore } from "./localApi";
+import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 import JournalListView from "../components/views/JournalListView.vue";
 import JournalEntriesView from "../components/views/JournalEntriesView.vue";
@@ -75,6 +76,33 @@ export function getResetToken(): string | null {
 	return new URLSearchParams(window.location.search).get("token");
 }
 
+// SuperTokens' doesSessionExist() refreshes an expired token over the network
+// with no timeout of its own; awaited directly it would stall navigation for
+// the platform's full TCP connect timeout against an unreachable backend.
+const SESSION_PROBE_TIMEOUT_MS = 2_500;
+
+async function checkSessionOnline(): Promise<boolean> {
+	const connectivity = useConnectivityStore();
+	let timedOut = false;
+	const result = await Promise.race([
+		doesSessionExist().catch(() => {
+			// A rejected probe (as opposed to a clean "no session" false) means
+			// the refresh attempt hit the network; classify offline so later
+			// navigation never waits on it again.
+			connectivity.markOffline();
+			return false;
+		}),
+		new Promise<boolean>((resolve) => {
+			setTimeout(() => {
+				timedOut = true;
+				resolve(false);
+			}, SESSION_PROBE_TIMEOUT_MS);
+		}),
+	]);
+	if (timedOut) connectivity.markOffline();
+	return result;
+}
+
 router.beforeEach(async (to) => {
 	const resetToken = getResetToken();
 	if (resetToken && to.name !== "resetPassword") {
@@ -83,16 +111,21 @@ router.beforeEach(async (to) => {
 		return { name: "resetPassword" };
 	}
 
+	const connectivity = useConnectivityStore();
+	const sessionStore = useSessionStore();
+
+	// Classify the link before deciding anything: waiting for the initial probe
+	// lets a dead backend count as offline (skipping the session check) on the
+	// very first navigation instead of stalling on the refresh timeout.
+	await connectivity.ready;
+
 	let hasSession = false;
-	try {
-		hasSession = await doesSessionExist();
-	} catch {
-		hasSession = false;
+	if (connectivity.isOnline) {
+		hasSession = await checkSessionOnline();
 	}
 
 	// An offline unlock counts as signed-in for routing, so a device that was
 	// unlocked offline is never kicked back to the login screen on navigation.
-	const sessionStore = useSessionStore();
 	const authorized = hasSession || sessionStore.isOfflineUnlocked;
 
 	// A cold start with a live session but no cached offline account (fresh

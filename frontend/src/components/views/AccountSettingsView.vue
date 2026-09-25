@@ -6,15 +6,41 @@ import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useSessionStore } from "@/stores/session";
 import { useThemeStore } from "@/stores/theme";
+import { useDebugModeStore } from "@/stores/debugMode";
 import PageHeader from "@/components/PageHeader.vue";
 import SettingsRow from "@/components/settings/SettingsRow.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 
 export default defineComponent({
 	name: "AccountSettingsView",
-	components: { Button, PageHeader, SettingsRow, SettingsSection },
+	components: {
+		Button,
+		AlertDialog,
+		AlertDialogAction,
+		AlertDialogCancel,
+		AlertDialogContent,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		AlertDialogTrigger,
+		PageHeader,
+		SettingsRow,
+		SettingsSection,
+	},
 	data() {
 		return {
 			username: null as string | null,
@@ -23,6 +49,7 @@ export default defineComponent({
 			generating: false,
 			themeStore: useThemeStore(),
 			sessionStore: useSessionStore(),
+			debugStore: useDebugModeStore(),
 		};
 	},
 	async mounted() {
@@ -59,6 +86,16 @@ export default defineComponent({
 				this.sessionStore.clearAccount();
 				this.$router.push({ name: "signIn" });
 			}
+		},
+		// Enabling is a one-way gate; the alert dialog confirms the opt-in.
+		enableDebugMode() {
+			this.debugStore.set(true);
+			toast.success("Debug mode enabled.");
+		},
+		// Turning it off is safe, so it happens straight away.
+		disableDebugMode() {
+			this.debugStore.set(false);
+			toast.success("Debug mode disabled.");
 		},
 	},
 });
@@ -138,6 +175,46 @@ export default defineComponent({
 				</ul>
 				<p v-else class="text-xs text-muted-foreground">
 					No recovery codes set up yet.
+				</p>
+			</SettingsSection>
+
+			<SettingsSection
+				title="Debug mode"
+				description="Turns on diagnostic logging and developer information. The choice is stored on this device and is not synced to your account."
+			>
+				<template #actions>
+					<div v-if="debugStore.enabled">
+						<Button variant="outline-muted" @click="disableDebugMode">
+							Disable debug mode
+						</Button>
+					</div>
+					<AlertDialog v-else>
+						<AlertDialogTrigger as-child>
+							<Button variant="outline-muted">Enable debug mode</Button>
+						</AlertDialogTrigger>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>Enable debug mode?</AlertDialogTitle>
+								<AlertDialogDescription>
+									Debug mode adds buttons for testing that may affect your data. 
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel>Cancel</AlertDialogCancel>
+								<AlertDialogAction @click="enableDebugMode">
+									Enable debug mode
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
+				</template>
+
+				<p class="text-xs text-muted-foreground">
+					{{
+						debugStore.enabled
+							? "Debug mode is on."
+							: "Debug mode is off."
+					}}
 				</p>
 			</SettingsSection>
 

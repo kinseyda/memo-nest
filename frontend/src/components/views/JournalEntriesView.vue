@@ -1,10 +1,13 @@
 <script lang="ts">
 import { defineComponent } from "vue";
+import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { getPref, setPref } from "@/lib/preferences";
+import { seedJournalDays } from "@/lib/seedDebugData";
+import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
-import { Sun, Zap } from "@lucide/vue";
+import { Bug, Sun, Zap } from "@lucide/vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
@@ -36,6 +39,7 @@ export default defineComponent({
 		SelectValue,
 		Sun,
 		Zap,
+		Bug,
 		FloatingActionButton,
 		LoadingState,
 		ErrorState,
@@ -49,8 +53,10 @@ export default defineComponent({
 			journals: [] as JournalConfiguration[],
 			entries: [] as DayRecordListItem[],
 			loading: false,
+			seeding: false,
 			error: null as string | null,
 			displayModeId: DISPLAY_MODES[0].id,
+			debugStore: useDebugModeStore(),
 		};
 	},
 	computed: {
@@ -139,6 +145,33 @@ export default defineComponent({
 				this.loading = false;
 			}
 		},
+		// Debug-only: backfills seven days (today and the six before it) with
+		// randomly generated entries. Days that already have data are skipped.
+		async seedDebugData() {
+			if (!this.journal) return;
+			this.seeding = true;
+			this.error = null;
+			try {
+				const existingDates = new Set(this.entries.map((e) => e.date));
+				const seeded = await seedJournalDays(
+					this.journalId,
+					this.journal,
+					existingDates,
+				);
+				toast.success(
+					seeded > 0
+						? `Seeded ${seeded} day${seeded === 1 ? "" : "s"} of data.`
+						: "Every day already has an entry.",
+				);
+				await this.loadJournal();
+			} catch (error) {
+				const message = errorMessage(error);
+				this.error = message;
+				toast.error(`Could not seed data: ${message}`);
+			} finally {
+				this.seeding = false;
+			}
+		},
 	},
 });
 </script>
@@ -186,6 +219,15 @@ export default defineComponent({
 				<span v-if="journal" class="muted">
 					{{ entries.length }} {{ entries.length === 1 ? "entry" : "entries" }}
 				</span>
+				<Button
+					v-if="debugStore.enabled && journal"
+					variant="outline"
+					:disabled="seeding"
+					@click="seedDebugData"
+				>
+					<Bug class="size-4" />
+					{{ seeding ? "Seeding…" : "Seed 7 days" }}
+				</Button>
 				<Button variant="outline" @click="backToJournal">
 					Back to journals
 				</Button>
@@ -211,8 +253,7 @@ export default defineComponent({
 		</template>
 
 		<!-- Floating action buttons stay visible regardless of load state. Anchored to
-		     the layout's content container (SidebarInset on the sidebar layout,
-		     the relative wrapper in DockLayout), so they stay inside the view
+		     the layout's content container (SidebarInset), so they stay inside the view
 		     area, clear of the sidebar and nav dock. -->
 		<FloatingActionButton
 			label="Add daily form entry"

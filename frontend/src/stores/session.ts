@@ -37,7 +37,10 @@ export const useSessionStore = defineStore("session", () => {
 	}
 
 	function noteSignedIn(): void {
-		state.value = "signedIn";
+		// An offline unlock is what authorizes navigation without a live
+		// session; the cached-profile fallback (App.vue loadMe) must not
+		// downgrade it, or the guard would start probing the session again.
+		if (state.value !== "offlineUnlocked") state.value = "signedIn";
 	}
 
 	// A session that died while offline must not strand the user: the offline

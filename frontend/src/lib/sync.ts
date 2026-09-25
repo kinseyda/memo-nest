@@ -77,6 +77,11 @@ class SyncEngine {
 		const syncStore = useSyncStore();
 		if (!isNative()) return;
 		const connectivity = useConnectivityStore();
+		// Classify the link first: a boot on a blackholed backend reports
+		// "online" until the reachability probe settles, and a pull against it
+		// would stall this read on the full request timeout. Awaiting the probe
+		// (a no-op once settled) turns that into one quick bounded wait.
+		await connectivity.ready;
 		if (!connectivity.isOnline || this.syncRunning) return;
 		let local;
 		let userId;

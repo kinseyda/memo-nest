@@ -122,6 +122,23 @@ export async function removeJournal(
 // back to the non-secret account info cached on this device.
 export async function getMe(): Promise<MePayload> {
 	const connectivity = useConnectivityStore();
+	// Classify the link before deciding: on a backend already known to be
+	// unreachable, serve the cached profile immediately instead of waiting out
+	// a request timeout. The reachability probe and any later successful
+	// request flip this back to a live fetch.
+	await connectivity.ready;
+	if (!connectivity.isOnline) {
+		const account = await getOfflineAccount();
+		if (account) {
+			return {
+				id: account.userId,
+				username: account.username,
+				email: null,
+				fullName: account.displayName,
+				claims: { sub: account.userId },
+			};
+		}
+	}
 	try {
 		const me = await getTrpc().me.query();
 		connectivity.markOnline();

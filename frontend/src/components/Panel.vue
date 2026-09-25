@@ -9,10 +9,11 @@ type PanelVariant = "group" | "field" | "error";
 const VARIANT_CLASSES: Record<PanelVariant, string> = {
 	error:
 		"flex flex-col gap-4 rounded-xl border border-destructive/40 bg-destructive/10 p-5 text-destructive",
-	group:
-		"flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4",
+	group: "flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4",
+	// The field panel stacks its inputs in a column; it reserves room on the
+	// right for the remove button callers pin to the top-right corner.
 	field:
-		"flex flex-col gap-2 rounded-lg border border-border bg-muted/25 p-3 sm:flex-row sm:items-center",
+		"relative flex flex-col gap-3 rounded-lg border border-border bg-muted/25 p-3 pr-12",
 };
 
 export default defineComponent({

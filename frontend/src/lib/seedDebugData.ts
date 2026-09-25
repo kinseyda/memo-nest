@@ -1,0 +1,130 @@
+import * as repository from "@/lib/repository";
+import { FieldType } from "@shared/types";
+import type {
+	FormEntry,
+	FormFieldConfiguration,
+	FormConfiguration,
+	JournalConfiguration,
+} from "@shared/types";
+
+// Debug-only seeding: fills a journal with seven days of plausible entries so
+// the UI (list, detail, reports) has something to render during development.
+// Dates that already have an entry are left untouched so re-seeding never
+// duplicates or clobbers real work.
+
+function randomIntInclusive(min: number, max: number): number {
+	return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pick(values: readonly string[]): string {
+	return values[Math.floor(Math.random() * values.length)];
+}
+
+// Unbiased per-option coin flips; always keeps at least one option so a
+// multiselect field never renders empty.
+function randomSubset(options: string[]): string[] {
+	const subset = options.filter(() => Math.random() < 0.5);
+	return subset.length > 0 ? subset : [pick(options)];
+}
+
+// Generic journal-ish sentences that fit most free-text fields. Specific
+// enough to scan as real entries, generic enough to survive any field label.
+const SENTENCES = [
+	"Went for a long walk in the park.",
+	"Finished a big piece of work today.",
+	"Cooked a new recipe for dinner.",
+	"Caught up with an old friend on the phone.",
+	"Read a few chapters of a good book.",
+	"Had a calm, productive morning.",
+	"Slept better than usual last night.",
+	"Feeling tired but satisfied with the day.",
+	"Planning something fun for the weekend.",
+	"Watched a movie and relaxed in the evening.",
+];
+
+function randomFieldValue(field: FormFieldConfiguration): string | boolean | string[] {
+	switch (field.type) {
+		case FieldType.Boolean:
+			return Math.random() < 0.5;
+		case FieldType.Multiselect:
+			return randomSubset(field.options);
+		case FieldType.Mood:
+			return String(randomIntInclusive(1, Math.max(2, field.max)));
+		case FieldType.Number:
+			// Sleep-hours is the only number field in the default journal, so
+			// give it a believable range (with halves); everything else gets a
+			// generic magnitude.
+			if (/sleep/i.test(field.label)) {
+				const hours = randomIntInclusive(4, 9);
+				return String(Math.random() < 0.5 ? hours : hours + 0.5);
+			}
+			return String(randomIntInclusive(0, 99));
+		default:
+			return pick(SENTENCES);
+	}
+}
+
+function buildEntry(form: FormConfiguration): FormEntry {
+	const submissions = form.groups.flatMap((group) => group.fields).map((field) => ({
+		id: crypto.randomUUID(),
+		// Snapshot the field's current configuration just like a real
+		// submission, so the seeded data survives config edits the same way.
+		fieldConfig: { ...field },
+		value: randomFieldValue(field),
+	}));
+	return {
+		id: crypto.randomUUID(),
+		formId: form.id,
+		submissions,
+	};
+}
+
+function dateStringDaysAgo(days: number): string {
+	const date = new Date();
+	date.setDate(date.getDate() - days);
+	const yyyy = date.getFullYear();
+	const mm = String(date.getMonth() + 1).padStart(2, "0");
+	const dd = String(date.getDate()).padStart(2, "0");
+	return `${yyyy}-${mm}-${dd}`;
+}
+
+// Seeds today and the six preceding days. Returns the number of days that got
+// new entries (days already present in `existingDates` are skipped).
+export async function seedJournalDays(
+	journalId: string,
+	journal: JournalConfiguration,
+	existingDates: ReadonlySet<string>,
+): Promise<number> {
+	let seededDays = 0;
+	for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
+		const date = dateStringDaysAgo(daysAgo);
+		if (existingDates.has(date)) continue;
+
+		const daily = journal.dailyFormConfiguration;
+		if (daily.groups.some((group) => group.fields.length > 0)) {
+			await repository.storeFormEntry({
+				journalId,
+				date,
+				entryType: "daily",
+				formEntry: buildEntry(daily),
+			});
+		}
+
+		// A few random quick captures make the day feel lived-in.
+		const quick = journal.quickFormConfiguration;
+		if (quick.groups.some((group) => group.fields.length > 0)) {
+			const quickCount = randomIntInclusive(0, 2);
+			for (let i = 0; i < quickCount; i++) {
+				await repository.storeFormEntry({
+					journalId,
+					date,
+					entryType: "quick",
+					formEntry: buildEntry(quick),
+				});
+			}
+		}
+
+		seededDays++;
+	}
+	return seededDays;
+}

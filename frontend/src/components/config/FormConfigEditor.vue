@@ -4,6 +4,7 @@ import { PlusIcon, Trash2Icon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import Panel from "@/components/Panel.vue";
 import {
 	Select,
@@ -26,6 +27,7 @@ export default defineComponent({
 		Button,
 		Checkbox,
 		Input,
+		Label,
 		Panel,
 		PlusIcon,
 		Select,
@@ -36,8 +38,6 @@ export default defineComponent({
 		Trash2Icon,
 	},
 	props: {
-		title: { type: String, required: true },
-		description: { type: String, required: true },
 		// The config lives in a single object edited in place (including a
 		// type switch on fields); options drafts are kept in optionTexts,
 		// keyed by field id, and only folded into options on save.
@@ -49,9 +49,7 @@ export default defineComponent({
 			type: Object as () => Record<string, string>,
 			required: true,
 		},
-		saving: { type: Boolean, default: false },
 	},
-	emits: ["save"],
 	data() {
 		return {
 			FieldType,
@@ -111,17 +109,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="panel">
-		<div class="row-between">
-			<div>
-				<h2 class="heading text-lg">{{ title }}</h2>
-				<p class="muted mt-1">{{ description }}</p>
-			</div>
-			<Button type="button" :disabled="saving" @click="$emit('save')">
-				{{ saving ? "Saving…" : "Save" }}
-			</Button>
-		</div>
-
+	<div class="flex flex-col gap-4">
 		<ul v-if="form.groups.length" class="flex flex-col gap-3">
 			<Panel
 				v-for="group in form.groups"
@@ -131,12 +119,18 @@ export default defineComponent({
 			>
 				<div class="flex items-center gap-3">
 					<p class="eyebrow shrink-0">Group</p>
-					<Input
-						v-model="group.name"
-						type="text"
-						placeholder="Group name"
-						class="min-w-0 flex-1"
-					/>
+					<div class="min-w-0 flex-1">
+						<Label :for="`group-name-${group.id}`" class="mb-2 block">
+							Name
+						</Label>
+						<Input
+							:id="`group-name-${group.id}`"
+							v-model="group.name"
+							type="text"
+							placeholder="Group name"
+							class="w-full"
+						/>
+					</div>
 					<Button
 						variant="ghost"
 						size="sm"
@@ -155,64 +149,87 @@ export default defineComponent({
 						as="li"
 						variant="field"
 					>
-						<Input
-							v-model="field.name"
-							type="text"
-							placeholder="Field name"
-							class="min-w-0 flex-1"
-						/>
-						<Select
-							:model-value="field.type"
-							@update:model-value="setFieldType(field, $event)"
-						>
-							<SelectTrigger class="w-full sm:w-40" aria-label="Field type">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem
-									v-for="option in fieldTypeOptions"
-									:key="option.value"
-									:value="option.value"
-								>
-									{{ option.label }}
-								</SelectItem>
-							</SelectContent>
-						</Select>
-						<label
-							class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
-						>
-							<Checkbox
-								:model-value="field.summary"
-								@update:model-value="setSummary(field, $event)"
-							/>
-							Summary
-						</label>
-						<Input
-							v-if="field.type === FieldType.Multiselect"
-							v-model="optionTexts[field.id]"
-							type="text"
-							placeholder="Options, comma-separated"
-							class="min-w-0 flex-1"
-						/>
-						<input
-							v-if="field.type === FieldType.Mood"
-							:value="moodScale(field)"
-							@input="setMoodScale(field, $event)"
-							type="number"
-							min="2"
-							placeholder="Rating out of"
-							:aria-label="`Mood rating scale for ${field.name || 'this field'}`"
-							class="input min-w-0 flex-1"
-						/>
 						<Button
 							variant="ghost"
 							size="sm"
-							class="shrink-0"
+							class="absolute right-2 top-2"
 							aria-label="Remove field"
 							@click="removeField(group, field)"
 						>
 							<Trash2Icon />
 						</Button>
+						<div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+							<div class="min-w-0 flex-1 basis-48">
+								<Label :for="`field-name-${field.id}`" class="mb-2 block">
+									Name
+								</Label>
+								<Input
+									:id="`field-name-${field.id}`"
+									v-model="field.name"
+									type="text"
+									placeholder="Field name"
+									class="w-full"
+								/>
+							</div>
+							<div class="shrink-0">
+								<Label :for="`field-type-${field.id}`" class="mb-2 block">
+									Type
+								</Label>
+								<Select
+									:model-value="field.type"
+									@update:model-value="setFieldType(field, $event)"
+								>
+									<SelectTrigger :id="`field-type-${field.id}`" class="w-40">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem
+											v-for="option in fieldTypeOptions"
+											:key="option.value"
+											:value="option.value"
+										>
+											{{ option.label }}
+										</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+							<label
+								class="flex shrink-0 items-center gap-2 text-xs text-muted-foreground"
+							>
+								<Checkbox
+									:model-value="field.summary"
+									@update:model-value="setSummary(field, $event)"
+								/>
+								Summary
+							</label>
+						</div>
+						<div v-if="field.type === FieldType.Multiselect">
+							<Label :for="`field-options-${field.id}`" class="mb-2 block">
+								Options
+							</Label>
+							<Input
+								:id="`field-options-${field.id}`"
+								v-model="optionTexts[field.id]"
+								type="text"
+								placeholder="Options, comma-separated"
+								class="w-full"
+							/>
+						</div>
+						<div v-if="field.type === FieldType.Mood">
+							<Label :for="`field-scale-${field.id}`" class="mb-2 block">
+								Scale
+							</Label>
+							<input
+								:id="`field-scale-${field.id}`"
+								:value="moodScale(field)"
+								@input="setMoodScale(field, $event)"
+								type="number"
+								min="2"
+								placeholder="Rating out of"
+								:aria-label="`Mood rating scale for ${field.name || 'this field'}`"
+								class="input w-full"
+							/>
+						</div>
 					</Panel>
 				</ul>
 

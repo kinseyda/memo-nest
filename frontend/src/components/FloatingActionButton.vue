@@ -15,9 +15,8 @@ export default defineComponent({
 	emits: ["click"],
 	computed: {
 		positionClasses(): string {
-			// Anchored to the layout's content container (SidebarInset / the
-			// DockLayout wrapper's relative box) so the button stays inside the
-			// view, clear of the sidebar and nav dock.
+			// Anchored to the layout's content container (SidebarInset) so the
+			// button stays inside the view, clear of the sidebar and nav dock.
 			return this.position === "left" ? "left-4" : "right-4";
 		},
 	},

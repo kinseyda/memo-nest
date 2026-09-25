@@ -19,10 +19,14 @@ export default defineComponent({
 <template>
 	<div class="row-between">
 		<Label>{{ submission.fieldConfig.label }}</Label>
-		<FormField
-			:field="submission.fieldConfig"
-			:model-value="submission.value"
-			readonly
-		/>
+		<!-- Read-only rows keep a fixed value column; the editable form is the
+		     only place the inputs stretch to full width. -->
+		<div class="flex w-52 justify-end">
+			<FormField
+				:field="submission.fieldConfig"
+				:model-value="submission.value"
+				readonly
+			/>
+		</div>
 	</div>
 </template>

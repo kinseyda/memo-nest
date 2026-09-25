@@ -16,6 +16,9 @@ export default defineComponent({
 			type: String as () => "panel" | "row",
 			default: "panel",
 		},
+		// When false the card renders as a plain, non-interactive container so
+		// grids whose actions live on nested controls don't hint at selection.
+		selectable: { type: Boolean, default: true },
 	},
 	emits: ["select"],
 	computed: {
@@ -25,12 +28,14 @@ export default defineComponent({
 	},
 	methods: {
 		select() {
+			if (!this.selectable) return;
 			this.$emit("select");
 		},
 		onKeydown(event: KeyboardEvent) {
 			// A key event bubbling up from a nested control (e.g. a delete
 			// button) must not activate the card; only a direct press on the
 			// card's own box does.
+			if (!this.selectable) return;
 			if (event.target !== event.currentTarget) return;
 			if (event.key === "Enter" || event.key === " ") {
 				event.preventDefault();
@@ -44,10 +49,14 @@ export default defineComponent({
 <template>
 	<component
 		:is="as"
-		class="cursor-pointer transition duration-150 hover:border-primary/50 hover:bg-accent/30 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-		:class="shellClasses"
-		role="button"
-		tabindex="0"
+		:class="[
+			shellClasses,
+			selectable
+				? 'cursor-pointer transition duration-150 hover:border-primary/50 hover:bg-accent/30 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none'
+				: '',
+		]"
+		:role="selectable ? 'button' : undefined"
+		:tabindex="selectable ? 0 : undefined"
 		@click="select"
 		@keydown="onKeydown"
 	>

@@ -7,11 +7,9 @@ import { syncEngine } from "./lib/sync";
 import { setLocalUser } from "./lib/localApi";
 import { saveOfflineAccount } from "./lib/offlineAuth";
 import { useConnectivityStore } from "./stores/connectivity";
-import { useLayoutStore } from "./stores/layout";
 import { useSessionStore } from "./stores/session";
 import type { MePayload } from "@shared/router";
-import SidebarLayout from "./components/layouts/SidebarLayout.vue";
-import DockLayout from "./components/layouts/DockLayout.vue";
+import AppLayout from "./components/layouts/AppLayout.vue";
 import SyncControl from "./components/SyncControl.vue";
 import { Toaster } from "@/components/ui/sonner";
 import "vue-sonner/style.css";
@@ -20,7 +18,7 @@ type AuthState = "initializing" | "ready";
 
 export default defineComponent({
 	name: "App",
-	components: { SidebarLayout, DockLayout, SyncControl, Toaster },
+	components: { AppLayout, SyncControl, Toaster },
 	data() {
 		return {
 			state: "initializing" as AuthState,
@@ -30,10 +28,6 @@ export default defineComponent({
 		};
 	},
 	computed: {
-		currentLayout() {
-			const layoutStore = useLayoutStore();
-			return layoutStore.layout === "dock" ? DockLayout : SidebarLayout;
-		},
 		isPublicRoute() {
 			return this.$route.meta.public === true;
 		},
@@ -59,9 +53,6 @@ export default defineComponent({
 		},
 	},
 	mounted() {
-		useLayoutStore().update();
-		window.addEventListener("resize", this.onResize);
-
 		onSessionExpired(() => {
 			this.me = null;
 			// Keep the offline account so an offline relaunch can still be
@@ -72,13 +63,7 @@ export default defineComponent({
 
 		this.bootstrap();
 	},
-	beforeUnmount() {
-		window.removeEventListener("resize", this.onResize);
-	},
 	methods: {
-		onResize() {
-			useLayoutStore().update();
-		},
 		async bootstrap() {
 			// initAuth already ran in main.ts before the app was mounted.
 			this.state = "ready";
@@ -141,9 +126,9 @@ export default defineComponent({
 					Could not load auth data from the API: {{ meError }}
 				</div>
 
-				<component :is="currentLayout">
-					<RouterView />
-				</component>
+<AppLayout>
+				<RouterView />
+			</AppLayout>
 			</div>
 		</div>
 

@@ -25,7 +25,7 @@ export default defineComponent({
 		:model-value="inputModelValue"
 		type="text"
 		:readonly="readonly"
-		class="w-52"
+		class="w-full text-right"
 		@update:model-value="updateValue"
 	/>
 </template>

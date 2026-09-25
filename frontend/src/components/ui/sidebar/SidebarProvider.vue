@@ -36,7 +36,10 @@ const emits = defineEmits<{
 	"update:open": [open: boolean];
 }>();
 
-const isMobile = useMediaQuery("(max-width: 768px)");
+// Expressed in rem so it lines up exactly with Tailwind's `md` breakpoint
+// (48rem); below that the AppLayout shows the nav dock instead, so the
+// mobile drawer branch is never seen but keeps matching the same threshold.
+const isMobile = useMediaQuery("(width < 48rem)");
 const openMobile = ref(false);
 
 const open = useVModel(props, "open", emits, {

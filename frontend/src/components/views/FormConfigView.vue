@@ -8,14 +8,15 @@ import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
+import { Button } from "@/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { useLayoutStore } from "@/stores/layout";
 import { hydrateOptions, serializeForm, validateForm } from "@/lib/formConfig";
 import type { FormConfiguration, JournalConfiguration } from "@shared/types";
 
@@ -27,6 +28,18 @@ const FORM_CONFIG_KEYS = {
 	quick: "quickFormConfiguration",
 } as const satisfies Record<"daily" | "quick", keyof JournalConfiguration>;
 
+// The config dialog adapts to the layout with Tailwind's `md` breakpoint:
+// below md (where the nav dock shows) the dialog owns the screen, at md it
+// becomes a centered dialog that clips to the viewport so tall configs scroll
+// inside instead of offscreen.
+const CONFIG_DIALOG_CLASS =
+	"m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0 sm:max-w-none md:h-auto md:max-h-[calc(100dvh-2rem)] md:max-w-4xl md:overflow-hidden md:rounded-lg md:border";
+
+// The dock layout's dialog owns the screen, so its body scrolls instead of the
+// overlay; the sidebar dialog applies the same scrolling to the same body.
+const CONFIG_EDITOR_CLASS =
+	"flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 pr-1 md:pb-0 md:pr-0";
+
 export default defineComponent({
 	name: "FormConfigView",
 	components: {
@@ -35,9 +48,11 @@ export default defineComponent({
 		PageHeader,
 		LoadingState,
 		ErrorState,
+		Button,
 		Dialog,
 		DialogContent,
 		DialogDescription,
+		DialogFooter,
 		DialogHeader,
 		DialogTitle,
 	},
@@ -45,7 +60,8 @@ export default defineComponent({
 		return {
 			journals: [] as JournalConfiguration[],
 			journal: null as JournalConfiguration | null,
-			selectedJournalId: "",
+			configuringId: null as string | null,
+			editingForm: "" as "" | "daily" | "quick",
 			configOpen: false,
 			dailyForm: null as FormConfiguration | null,
 			quickForm: null as FormConfiguration | null,
@@ -60,20 +76,11 @@ export default defineComponent({
 		};
 	},
 	computed: {
-		// Portrait: cover the screen. Landscape: centered dialog.
 		configDialogClass() {
-			const layoutStore = useLayoutStore();
-			return layoutStore.layout === "dock"
-				? "m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0"
-				: "flex flex-col";
+			return CONFIG_DIALOG_CLASS;
 		},
-		// In portrait the dialog owns the screen, so its body scrolls instead of
-		// the overlay.
 		configEditorClass() {
-			const layoutStore = useLayoutStore();
-			return layoutStore.layout === "dock"
-				? "flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 pr-1"
-				: "flex flex-col gap-8";
+			return CONFIG_EDITOR_CLASS;
 		},
 	},
 	mounted() {
@@ -91,13 +98,16 @@ export default defineComponent({
 				this.loadingJournals = false;
 			}
 		},
-		selectJournal(journal: JournalConfiguration) {
+		// Opens the config dialog for a single form, chosen on the journal
+		// card, so the daily and quick forms are edited one at a time.
+		editForm(journal: JournalConfiguration, which: "daily" | "quick") {
 			this.resetEditor();
-			this.selectedJournalId = journal.id;
+			this.configuringId = journal.id;
+			this.editingForm = which;
 			this.configOpen = true;
 			void this.loadConfig(journal.id);
 		},
-		// Resets the editor state when the sheet closes so the next selection
+		// Resets the editor state when the dialog closes so the next selection
 		// loads the config from scratch again.
 		closeConfig(open: boolean) {
 			if (open) return;
@@ -112,13 +122,15 @@ export default defineComponent({
 			this.dailyForm = null;
 			this.quickForm = null;
 			this.optionTexts = {};
+			this.editingForm = "";
+			this.configuringId = null;
 		},
 		async deleteJournal(journal: JournalConfiguration) {
 			this.deletingId = journal.id;
 			try {
 				this.journals = await repository.removeJournal(journal);
-				if (this.selectedJournalId === journal.id) {
-					this.selectedJournalId = "";
+				if (this.configuringId === journal.id) {
+					this.configuringId = null;
 					this.configOpen = false;
 					this.resetEditor();
 				}
@@ -187,6 +199,12 @@ export default defineComponent({
 				this.saving = "";
 			}
 		},
+		// Saves the form the dialog is currently editing, wired to the footer
+		// button shared by the daily and quick configs.
+		saveCurrent() {
+			if (!this.editingForm) return;
+			void this.saveForm(this.editingForm);
+		},
 	},
 });
 </script>
@@ -204,16 +222,19 @@ export default defineComponent({
 			:journals="journals"
 			:loading="loadingJournals"
 			:deleting-id="deletingId"
-			@select="selectJournal"
+			:configuring-id="configuringId"
+			:configurable="true"
 			@delete="deleteJournal"
+			@configure-daily="editForm($event, 'daily')"
+			@configure-quick="editForm($event, 'quick')"
 		/>
 
 		<Dialog :open="configOpen" @update:open="closeConfig">
 			<DialogContent :class="configDialogClass">
 				<DialogHeader>
-					<DialogTitle>Configure forms</DialogTitle>
-					<DialogDescription v-if="journal">
-						Building the daily and quick forms for "{{ journal.name }}".
+					<DialogTitle>Configure {{ editingForm }} form</DialogTitle>
+					<DialogDescription v-if="journal && editingForm">
+						Building the {{ editingForm }} form for "{{ journal.name }}".
 					</DialogDescription>
 				</DialogHeader>
 
@@ -226,22 +247,25 @@ export default defineComponent({
 					:class="configEditorClass"
 				>
 					<FormConfigEditor
-						title="Daily form"
-						description="Shown once per day."
+						v-if="editingForm === 'daily'"
 						:form="dailyForm"
 						:option-texts="optionTexts"
-						:saving="saving === 'daily'"
-						@save="saveForm('daily')"
 					/>
 					<FormConfigEditor
-						title="Quick form"
-						description="Blank each time it opens."
+						v-else
 						:form="quickForm"
 						:option-texts="optionTexts"
-						:saving="saving === 'quick'"
-						@save="saveForm('quick')"
 					/>
 				</div>
+
+				<DialogFooter
+					v-if="journal && dailyForm && quickForm"
+					class="border-t border-border pt-4"
+				>
+					<Button type="button" :disabled="saving !== ''" @click="saveCurrent">
+						{{ saving ? "Saving…" : "Save" }}
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	</section>

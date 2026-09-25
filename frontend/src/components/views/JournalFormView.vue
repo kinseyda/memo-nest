@@ -194,13 +194,13 @@ export default defineComponent({
 			<div
 				v-for="group in formConfiguration.groups"
 				:key="group.id"
-				class="panel"
+				class="panel flex flex-col gap-3"
 			>
 				<p class="eyebrow">
 					{{ group.name }}
 				</p>
 
-				<div v-for="field in group.fields" :key="field.id" class="row-between">
+				<div v-for="field in group.fields" :key="field.id" class="flex flex-col gap-1.5">
 					<Label :for="field.id">
 						{{ field.label }}
 					</Label>

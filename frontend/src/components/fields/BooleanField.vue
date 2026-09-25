@@ -30,10 +30,12 @@ export default defineComponent({
 </script>
 
 <template>
-	<Checkbox
-		:id="id"
-		:model-value="checked"
-		:disabled="readonly"
-		@update:model-value="onChange"
-	/>
+	<div class="flex justify-end">
+		<Checkbox
+			:id="id"
+			:model-value="checked"
+			:disabled="readonly"
+			@update:model-value="onChange"
+		/>
+	</div>
 </template>

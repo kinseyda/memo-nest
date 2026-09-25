@@ -82,10 +82,10 @@ export default defineComponent({
 					:id="id"
 					type="button"
 					variant="outline"
-					class="w-52 justify-between"
+					class="w-full justify-between"
 					aria-label="Select options"
 				>
-					<span class="truncate">{{ triggerText }}</span>
+					<span class="min-w-0 flex-1 truncate text-right">{{ triggerText }}</span>
 					<ChevronsUpDown class="size-4 shrink-0 opacity-50" />
 				</Button>
 			</ComboboxTrigger>
