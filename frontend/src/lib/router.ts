@@ -4,74 +4,82 @@ import { unlockLocalStore } from "./localApi";
 import { rememberLastJournal } from "./lastJournal";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
-import JournalListView from "../components/views/JournalListView.vue";
-import JournalEntriesView from "../components/views/JournalEntriesView.vue";
-import JournalEntryDetailView from "../components/views/JournalEntryDetailView.vue";
-import JournalFormView from "../components/views/JournalFormView.vue";
-import ReportsView from "../components/views/ReportsView.vue";
-import FormConfigView from "../components/views/FormConfigView.vue";
-import AccountSettingsView from "../components/views/AccountSettingsView.vue";
-import LoginView from "../components/views/LoginView.vue";
-import SignUpView from "../components/views/SignUpView.vue";
-import ConnectServerView from "../components/views/ConnectServerView.vue";
-import ForgotPasswordView from "../components/views/ForgotPasswordView.vue";
-import ResetPasswordView from "../components/views/ResetPasswordView.vue";
+
+// Views are code-split: each screen is a separate chunk fetched the first time
+// its route is entered, so a launch only parses the shell plus the one view it
+// lands on instead of all twelve.
 
 export const router = createRouter({
 	// Hash history works on web and inside Capacitor's file:// webviews alike.
 	history: createWebHashHistory(),
 	routes: [
 		{ path: "/", redirect: "/entries" },
-		{ path: "/entries", name: "entries", component: JournalListView },
+		{
+			path: "/entries",
+			name: "entries",
+			component: () => import("../components/views/JournalListView.vue"),
+		},
 		{
 			path: "/entries/:journalId",
 			name: "journalEntries",
-			component: JournalEntriesView,
+			component: () => import("../components/views/JournalEntriesView.vue"),
 			props: true,
 		},
 		{
 			path: "/entries/:journalId/:dayRecordId",
 			name: "journalEntryDetail",
-			component: JournalEntryDetailView,
+			component: () => import("../components/views/JournalEntryDetailView.vue"),
 			props: true,
 		},
 		{
 			path: "/entries/:journalId/form/:entryType",
 			name: "journalForm",
-			component: JournalFormView,
+			component: () => import("../components/views/JournalFormView.vue"),
 			props: true,
 		},
-		{ path: "/reports", name: "reports", component: ReportsView },
-		{ path: "/config", name: "config", component: FormConfigView },
-		{ path: "/account", name: "account", component: AccountSettingsView },
+		{
+			path: "/reports",
+			name: "reports",
+			component: () => import("../components/views/ReportsView.vue"),
+		},
+		{
+			path: "/config",
+			name: "config",
+			component: () => import("../components/views/FormConfigView.vue"),
+		},
+		{
+			path: "/account",
+			name: "account",
+			component: () => import("../components/views/AccountSettingsView.vue"),
+		},
 		{
 			path: "/sign-in",
 			name: "signIn",
-			component: LoginView,
+			component: () => import("../components/views/LoginView.vue"),
 			meta: { public: true },
 		},
 		{
 			path: "/sign-up",
 			name: "signUp",
-			component: SignUpView,
+			component: () => import("../components/views/SignUpView.vue"),
 			meta: { public: true },
 		},
 		{
 			path: "/connect-server",
 			name: "connectServer",
-			component: ConnectServerView,
+			component: () => import("../components/views/ConnectServerView.vue"),
 			meta: { public: true },
 		},
 		{
 			path: "/forgot-password",
 			name: "forgotPassword",
-			component: ForgotPasswordView,
+			component: () => import("../components/views/ForgotPasswordView.vue"),
 			meta: { public: true },
 		},
 		{
 			path: "/reset-password",
 			name: "resetPassword",
-			component: ResetPasswordView,
+			component: () => import("../components/views/ResetPasswordView.vue"),
 			meta: { public: true },
 		},
 	],
@@ -132,17 +140,20 @@ router.beforeEach(async (to) => {
 	const connectivity = useConnectivityStore();
 	const sessionStore = useSessionStore();
 
-	// Classify the link before deciding anything: waiting for the initial probe
-	// lets a dead backend count as offline (skipping the session check) on the
-	// very first navigation instead of stalling on the refresh timeout.
-	await connectivity.ready;
-
-	let hasSession = false;
+	// Classify the link and check the session together rather than in series.
+	// The two probes are independent and both bounded, so awaiting them one
+	// after the other made a cold start pay two round-trips back to back — and
+	// against a dead backend, up to PROBE_TIMEOUT_MS of link classification
+	// followed by up to SESSION_PROBE_TIMEOUT_MS more on the session. Run
+	// together they cost a single round-trip when the backend is reachable, and
+	// only the longer of the two timeouts when it is not.
 	// A device-local account can never hold a SuperTokens session, so probing
 	// it only burns a network round-trip before falling back to the unlock.
-	if (connectivity.isOnline && !sessionStore.isLocalAccount) {
-		hasSession = await checkSessionOnline();
-	}
+	const sessionProbe =
+		connectivity.isOnline && !sessionStore.isLocalAccount
+			? checkSessionOnline()
+			: Promise.resolve(false);
+	const [, hasSession] = await Promise.all([connectivity.ready, sessionProbe]);
 
 	// An offline unlock counts as signed-in for routing, so a device that was
 	// unlocked offline is never kicked back to the login screen on navigation.

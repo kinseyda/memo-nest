@@ -141,6 +141,84 @@ describe("appRouter via caller", () => {
 		).resolves.toEqual(dayRecord);
 	});
 
+	// The journalId argument exists so the lookup reads one journal's files
+	// instead of every day record the user owns. These cover the three cases
+	// that scoping has to keep straight: it finds a match, it reports no match
+	// rather than falling back to a global search, and omitting it still works.
+	it("getDayRecordById finds a record when the journal matches", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const dayRecord = dayRecordFixture("2026-09-01");
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await caller.storeDayRecord({ journalId, dayRecord });
+
+		await expect(
+			caller.getDayRecordById({ dayRecordId: dayRecord.id, journalId }),
+		).resolves.toEqual({
+			record: dayRecord,
+			journal: journalConfigFixture("Travel Diary"),
+		});
+	});
+
+	it("getDayRecordById does not find a record in a different journal", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const dayRecord = dayRecordFixture("2026-09-01");
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await caller.storeJournalConfig({
+			journalId: "journal-2",
+			config: { ...journalConfigFixture("Other"), id: "config-2" },
+		});
+		await caller.storeDayRecord({ journalId, dayRecord });
+
+		await expect(
+			caller.getDayRecordById({
+				dayRecordId: dayRecord.id,
+				journalId: "journal-2",
+			}),
+		).rejects.toMatchObject({ code: "NOT_FOUND" });
+	});
+
+	it("getDayRecordById searches every journal when journalId is omitted", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const dayRecord = dayRecordFixture("2026-09-01");
+
+		await caller.storeJournalConfig({
+			journalId: "journal-2",
+			config: { ...journalConfigFixture("Other"), id: "config-2" },
+		});
+		await caller.storeDayRecord({ journalId: "journal-2", dayRecord });
+
+		await expect(
+			caller.getDayRecordById({ dayRecordId: dayRecord.id }),
+		).resolves.toMatchObject({
+			record: dayRecord,
+			journal: { name: "Other" },
+		});
+	});
+
+	it("listJournals returns only the id and name, not the form configuration", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const [journal] = await caller.listJournals();
+		expect(Object.keys(journal).sort()).toEqual(["id", "name"]);
+	});
+
 	it("throws NOT_FOUND when no day record exists for a date", async () => {
 		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
 		const caller = makeCaller(demoUser);
@@ -421,8 +499,8 @@ describe("appRouter via caller", () => {
 		});
 
 		await expect(caller.listJournals()).resolves.toEqual([
-			{ ...journalConfigFixture("Aaa Goals"), id: "config-1" },
-			{ ...journalConfigFixture("Travel Diary"), id: "config-1" },
+			{ id: "config-1", name: "Aaa Goals" },
+			{ id: "config-1", name: "Travel Diary" },
 		]);
 	});
 

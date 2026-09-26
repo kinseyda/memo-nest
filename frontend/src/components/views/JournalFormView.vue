@@ -61,10 +61,14 @@ export default defineComponent({
 			this.error = null;
 			this.fieldValues = {};
 			try {
-				this.journal = await repository.getJournalConfig({
-					journalId: this.journalId,
-				});
-				await this.preloadDailyEntry();
+				// The config and today's existing daily entry are independent
+				// reads, so they are issued together and batched into one
+				// round-trip rather than one after the other.
+				const [journal] = await Promise.all([
+					repository.getJournalConfig({ journalId: this.journalId }),
+					this.preloadDailyEntry(),
+				]);
+				this.journal = journal;
 			} catch (error) {
 				this.error = errorMessage(error);
 			} finally {
@@ -200,7 +204,11 @@ export default defineComponent({
 					{{ group.name }}
 				</p>
 
-				<div v-for="field in group.fields" :key="field.id" class="flex flex-col gap-1.5">
+				<div
+					v-for="field in group.fields"
+					:key="field.id"
+					class="flex flex-col gap-1.5"
+				>
 					<Label :for="field.id">
 						{{ field.label }}
 					</Label>

@@ -1,6 +1,5 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { z } from "zod";
 import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
@@ -11,9 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
-import type { JournalConfiguration } from "@shared/types";
-
-const journalNameSchema = z.string().trim().min(1, "Provide a journal name.");
+import type { JournalListItem } from "@shared/types";
 
 export default defineComponent({
 	name: "JournalListView",
@@ -24,7 +21,7 @@ export default defineComponent({
 			creating: false,
 			deletingId: null as string | null,
 			loadingJournals: false,
-			journals: [] as JournalConfiguration[],
+			journals: [] as JournalListItem[],
 		};
 	},
 	computed: {
@@ -45,25 +42,37 @@ export default defineComponent({
 	},
 	methods: {
 		// This list is where a cold start, a sign-in and the journal nav item all
-		// land, so hand the user back to the journal they were last in. The
-		// journals load first because a remembered journal that no longer exists
-		// has to fall back to the grid instead of opening an unloadable view.
+		// land, so hand the user back to the journal they were last in.
 		async openJournals() {
-			// The repository read converges with the server first (a no-op on the
-			// web thin client), so the grid reflects edits made elsewhere.
-			await this.loadJournals();
-			if (this.showAllJournals) return;
+			// The remembered id is a local read, so it comes back immediately.
 			const lastJournalId = await getLastJournalId();
-			if (!lastJournalId) return;
-			if (!this.journals.some((journal) => journal.id === lastJournalId)) {
-				return;
+			// ?all=1 is an explicit request for the grid, so there is nothing to
+			// resume into and no reason to probe for a journal.
+			if (!this.showAllJournals && lastJournalId) {
+				// Resume by asking for that one journal rather than loading the
+				// whole list and searching it: a missing journal is the only thing
+				// the list was needed to rule out, and the destination view loads
+				// the same config anyway, so this costs one read and replaces
+				// the navigation instead of stacking the grid behind it.
+				if (await this.resumeInto(lastJournalId)) return;
+			}
+			await this.loadJournals();
+		},
+		// Navigates into the remembered journal if it still exists. Returns false
+		// when it does not, so the caller falls back to the grid.
+		async resumeInto(journalId: string): Promise<boolean> {
+			try {
+				await repository.getJournalConfig({ journalId });
+			} catch {
+				return false;
 			}
 			// Replace, so backing out of the resumed journal skips the grid the
 			// user never meant to stop on.
-			this.$router.replace({
+			await this.$router.replace({
 				name: "journalEntries",
-				params: { journalId: lastJournalId },
+				params: { journalId },
 			});
+			return true;
 		},
 		async loadJournals() {
 			this.loadingJournals = true;
@@ -77,9 +86,12 @@ export default defineComponent({
 			}
 		},
 		async createJournal() {
-			const parsed = journalNameSchema.safeParse(this.journalName);
-			if (!parsed.success) {
-				toast.error(parsed.error.issues[0]?.message ?? "Invalid journal name.");
+			// Validated inline rather than with a Zod schema: this one rule would
+			// otherwise pull the whole Zod runtime into the startup bundle for
+			// every user, including those who never create a journal.
+			const name = this.journalName.trim();
+			if (name.length === 0) {
+				toast.error("Provide a journal name.");
 				return;
 			}
 			this.creating = true;
@@ -88,10 +100,10 @@ export default defineComponent({
 				const config = {
 					...createDefaultJournal(),
 					id: journalId,
-					name: parsed.data,
+					name,
 				};
 				await repository.storeJournalConfig({ journalId, config });
-				toast.success(`Journal "${parsed.data}" created.`);
+				toast.success(`Journal "${name}" created.`);
 				this.journalName = "";
 				await this.loadJournals();
 			} catch (error) {
@@ -101,13 +113,13 @@ export default defineComponent({
 				this.creating = false;
 			}
 		},
-		openJournal(journal: JournalConfiguration) {
+		openJournal(journal: JournalListItem) {
 			this.$router.push({
 				name: "journalEntries",
 				params: { journalId: journal.id },
 			});
 		},
-		async deleteJournal(journal: JournalConfiguration) {
+		async deleteJournal(journal: JournalListItem) {
 			this.deletingId = journal.id;
 			try {
 				this.journals = await repository.removeJournal(journal);

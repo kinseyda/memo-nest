@@ -79,10 +79,9 @@ export default defineComponent({
 						toast.success("Linked to your server account.");
 					}
 					// Unlock the device journal store before the router leaves the
-					// public shell, or the first view hits a locked local store.
-					// App.vue later enriches the local user with the profile and
-					// persists the offline-account record.
-					await enterApp(this.$router);
+					// public shell, or the first view hits a locked local store, and
+					// record the account for offline unlock.
+					await enterApp(this.$router, username);
 					return;
 				}
 				toast.error(signUpErrorText(result));

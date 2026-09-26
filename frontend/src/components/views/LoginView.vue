@@ -11,6 +11,7 @@ import { enterApp, isNative } from "@/lib/localApi";
 import { errorMessage, isNetworkFailure } from "@/lib/errors";
 import {
 	createLocalAccount,
+	getLastLocalName,
 	promptDeviceAuth,
 	type UnlockFailureKind,
 } from "@/lib/offlineAuth";
@@ -47,17 +48,20 @@ export default defineComponent({
 			// Native offers an explicit online/offline choice for how to get in;
 			// web ignores the mode and keeps its own automatic panels.
 			mode: "online" as "online" | "offline",
+			// Set once the user picks a side, so a reachability verdict that
+			// lands later never overrides a deliberate choice.
+			modeChosen: false,
 			connectivity: useConnectivityStore(),
 			sessionStore: useSessionStore(),
 		};
 	},
 	created() {
-		// Default the native toggle to where the device already is: offline (or
-		// a local account that can only be re-entered via the device lock) lands
-		// on the on-device path, an online fresh device lands on the server form.
+		// A device that already holds an account opens on the on-device path:
+		// unlocking is one tap, where the server form asks for a password the
+		// owner may well not remember while offline. A device with no account
+		// has nothing to unlock, so it opens on the server form.
 		if (isNative()) {
-			this.mode =
-				this.offline || this.sessionStore.isLocalAccount ? "offline" : "online";
+			this.mode = this.sessionStore.hasOfflineAccount ? "offline" : "online";
 		}
 	},
 	computed: {
@@ -104,18 +108,35 @@ export default defineComponent({
 				"this device"
 			);
 		},
+		// The name is what the unlock screen greets the owner by, so there is
+		// nothing to create until one is typed.
+		canStartOffline(): boolean {
+			return this.localName.trim().length > 0 && !this.startingOffline;
+		},
 	},
-	mounted() {
+	watch: {
+		// The reachability probe settles after this view is created, so a cold
+		// start on a dead link only learns it is offline here. Move to the
+		// on-device path, unless the user has already chosen for themselves.
+		offline(isOffline: boolean) {
+			if (isOffline && !this.modeChosen) this.mode = "offline";
+		},
+	},
+	async mounted() {
 		// Coming from Account settings → Connect to a server, drop straight
 		// onto the server form (the online mode) instead of the unlock panel.
 		// If the backend is unreachable the sign-in itself reports that.
 		if (this.sessionStore.preferServerSignIn) {
 			this.mode = "online";
 		}
+		// A device nearly always has the one user, so the offline form reopens
+		// on the name they gave it rather than an empty field.
+		this.localName = await getLastLocalName();
 	},
 	methods: {
 		setMode(mode: "online" | "offline") {
 			this.mode = mode;
+			this.modeChosen = true;
 		},
 		async submit() {
 			this.submitting = true;
@@ -137,9 +158,8 @@ export default defineComponent({
 					this.sessionStore.noteSignedIn();
 					// Unlock the device journal store before the router leaves the
 					// public shell, or the first view (JournalCardGrid) hits a locked
-					// local store. App.vue later enriches the local user with the
-					// profile and persists the offline-account record.
-					await enterApp(this.$router);
+					// local store, and record the account for offline unlock.
+					await enterApp(this.$router, this.identifier);
 					return;
 				}
 				toast.error(signInErrorText(result));
@@ -170,7 +190,7 @@ export default defineComponent({
 				const account = await createLocalAccount({
 					displayName: this.localName,
 				});
-				this.sessionStore.activateLocalAccount(account);
+				await this.sessionStore.activateLocalAccount(account);
 				await this.$router.push({ name: "entries" });
 			} catch (error) {
 				toast.error(`Could not start offline: ${errorMessage(error)}`);
@@ -292,18 +312,21 @@ export default defineComponent({
 					Start journaling without a server.
 				</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					Your journal lives on this device, protected by your screen lock. You
-					can connect to a server later from Account settings to sync it.
+					Your journal lives on this device. Your name is how the app greets
+					you, and your screen lock is what stands in for a password.
 				</p>
 			</div>
-			<FormFieldGroup label="Your name (optional)" for="local-name">
+			<FormFieldGroup label="Your name" for="local-name">
 				<template #default="{ inputId }">
 					<Input
 						:id="inputId"
 						v-model="localName"
 						type="text"
+						required
+						autocomplete="nickname"
 						placeholder="e.g. Me"
 						:disabled="startingOffline"
+						@keyup.enter="canStartOffline && startOffline()"
 					/>
 				</template>
 			</FormFieldGroup>
@@ -311,7 +334,7 @@ export default defineComponent({
 				type="button"
 				variant="default"
 				class="w-full"
-				:disabled="startingOffline"
+				:disabled="!canStartOffline"
 				@click="startOffline"
 			>
 				{{ startingOffline ? "Starting…" : "Start offline" }}

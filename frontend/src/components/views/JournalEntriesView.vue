@@ -26,6 +26,7 @@ import {
 import type {
 	DayRecordListItem,
 	JournalConfiguration,
+	JournalListItem,
 } from "@shared/types";
 
 export default defineComponent({
@@ -50,7 +51,7 @@ export default defineComponent({
 	data() {
 		return {
 			journal: null as JournalConfiguration | null,
-			journals: [] as JournalConfiguration[],
+			journals: [] as JournalListItem[],
 			entries: [] as DayRecordListItem[],
 			loading: false,
 			seeding: false,
@@ -92,14 +93,18 @@ export default defineComponent({
 			this.error = null;
 			try {
 				// Repository reads converge with the server before the local
-				// store is read, so entries added elsewhere appear here.
-				this.journals = await repository.listJournals();
-				this.journal = await repository.getJournalConfig({
-					journalId: this.journalId,
-				});
-				this.entries = await repository.listDayRecords({
-					journalId: this.journalId,
-				});
+				// store is read, so entries added elsewhere appear here. The
+				// three reads are independent, so they are issued together:
+				// httpBatchLink coalesces them into a single round-trip instead
+				// of paying one per read.
+				const [journals, journal, entries] = await Promise.all([
+					repository.listJournals(),
+					repository.getJournalConfig({ journalId: this.journalId }),
+					repository.listDayRecords({ journalId: this.journalId }),
+				]);
+				this.journals = journals;
+				this.journal = journal;
+				this.entries = entries;
 			} catch (error) {
 				this.error = errorMessage(error);
 			} finally {

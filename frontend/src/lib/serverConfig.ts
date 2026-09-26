@@ -1,5 +1,5 @@
 import { getBackendUrl, setBackendUrl } from "./auth";
-import { isNative } from "./localApi";
+import { isNative } from "./platform";
 import { getServerUrlSetting, saveServerUrlSetting } from "./preferences";
 import { toast } from "vue-sonner";
 
@@ -9,6 +9,10 @@ import { toast } from "vue-sonner";
 // and reapplied on every boot before anything talks to a server.
 
 const SERVER_URL_PATTERN = /^https?:\/\/[^/]+/i;
+
+// How long the reconnect notice stays up before the page restarts. Long enough
+// to read on a phone, short enough not to feel like a hang.
+const RELOAD_NOTICE_MS = 1_200;
 
 function normalizeServerUrl(url: string): string {
 	return url.trim().replace(/\/+$/, "");
@@ -43,6 +47,13 @@ export async function saveServerUrlForNextBoot(
 		};
 	}
 	await saveServerUrlSetting(next);
+	// SuperTokens freezes apiDomain when the recipe initialises, so a new host
+	// can only take effect from a fresh page. Announce the restart before it
+	// happens: the submit ends here without an error, so without a message the
+	// button just springs back and the reload looks like a dead button. The
+	// short pause gives the toast a frame to paint before the page unloads.
+	toast.info(`Reconnecting to ${next}…`);
+	await new Promise((resolve) => setTimeout(resolve, RELOAD_NOTICE_MS));
 	location.reload();
 	return { reload: true };
 }

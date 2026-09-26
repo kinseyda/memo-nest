@@ -64,4 +64,19 @@ export interface FileStore {
 
 	/** Derived manifest: every path this user has, with its envelope header. */
 	scan(userId: string): Promise<Record<string, ScanEntry>>;
+
+	/**
+	 * Every envelope this user has, keyed by path. The list and lookup
+	 * procedures need each record's payload, and `scan` has already read and
+	 * parsed every file to produce the manifest — so deriving the payloads from
+	 * the same pass avoids reading and parsing the whole store a second time.
+	 */
+	scanEnvelopes(userId: string): Promise<Record<string, StoredEnvelope>>;
+
+	/**
+	 * Only the `{journalId}/config.json` envelopes. Listing journals is the
+	 * common first read of a session and needs nothing but these, so they are
+	 * read directly instead of paying for every day record in the account.
+	 */
+	scanJournalConfigs(userId: string): Promise<Record<string, StoredEnvelope>>;
 }

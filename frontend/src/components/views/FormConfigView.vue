@@ -18,7 +18,11 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { hydrateOptions, serializeForm, validateForm } from "@/lib/formConfig";
-import type { FormConfiguration, JournalConfiguration } from "@shared/types";
+import type {
+	FormConfiguration,
+	JournalConfiguration,
+	JournalListItem,
+} from "@shared/types";
 
 // The JournalConfiguration property each editor writes back to, keyed by the
 // editor selection so a schema rename fails at compile time instead of
@@ -58,7 +62,7 @@ export default defineComponent({
 	},
 	data() {
 		return {
-			journals: [] as JournalConfiguration[],
+			journals: [] as JournalListItem[],
 			journal: null as JournalConfiguration | null,
 			configuringId: null as string | null,
 			editingForm: "" as "" | "daily" | "quick",
@@ -100,7 +104,7 @@ export default defineComponent({
 		},
 		// Opens the config dialog for a single form, chosen on the journal
 		// card, so the daily and quick forms are edited one at a time.
-		editForm(journal: JournalConfiguration, which: "daily" | "quick") {
+		editForm(journal: JournalListItem, which: "daily" | "quick") {
 			this.resetEditor();
 			this.configuringId = journal.id;
 			this.editingForm = which;
@@ -125,7 +129,7 @@ export default defineComponent({
 			this.editingForm = "";
 			this.configuringId = null;
 		},
-		async deleteJournal(journal: JournalConfiguration) {
+		async deleteJournal(journal: JournalListItem) {
 			this.deletingId = journal.id;
 			try {
 				this.journals = await repository.removeJournal(journal);
@@ -189,8 +193,12 @@ export default defineComponent({
 					this.quickForm = serialized;
 				}
 				hydrateOptions(serialized, this.optionTexts);
+				// The list holds only what a journal card renders, so a renamed
+				// journal is reflected there by id and name alone.
 				const index = this.journals.findIndex((j) => j.id === updated.id);
-				if (index !== -1) this.journals[index] = updated;
+				if (index !== -1) {
+					this.journals[index] = { id: updated.id, name: updated.name };
+				}
 				toast.success(`${which === "daily" ? "Daily" : "Quick"} form saved.`);
 			} catch (error) {
 				this.error = errorMessage(error);

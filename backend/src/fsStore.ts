@@ -3,9 +3,14 @@ import { join } from "node:path";
 import type {
 	ApplyRemoteResult,
 	FileStore,
+	ScanEntry,
 	StoredEnvelope,
 } from "../../shared/fileStore.js";
-import { journalPathPattern } from "../../shared/paths.js";
+import { configFileName, journalPathPattern } from "../../shared/paths.js";
+import {
+	STORE_CONCURRENCY,
+	mapWithConcurrency,
+} from "../../shared/concurrency.js";
 
 // Docker Desktop bind mounts on Windows intermittently fail a directory
 // listing with EINVAL/EIO; retrying a few times usually clears it.
@@ -99,6 +104,106 @@ export function nodeFsStore(baseDir: string): FileStore {
 		);
 	}
 
+	// The user's journal directory names. Their ids are the directory names, so
+	// this is the one listing that every read path shares — reading a known
+	// journal's files never needs a per-journal listing of its own.
+	async function listJournalIds(userId: string): Promise<string[]> {
+		let userEntries;
+		try {
+			userEntries = await withFsRetry(() =>
+				readdir(userDirFor(userId), { withFileTypes: true }),
+			);
+		} catch (err) {
+			if (isEnoent(err)) return [];
+			throw err;
+		}
+		return userEntries
+			.filter((entry) => entry.isDirectory())
+			.map((e) => e.name);
+	}
+
+	// The .json files in one journal directory. A directory that vanished
+	// mid-scan reads as empty rather than failing the whole operation.
+	async function listJournalFiles(
+		userId: string,
+		journalId: string,
+	): Promise<string[]> {
+		try {
+			const entries = await withFsRetry(() =>
+				readdir(join(userDirFor(userId), journalId), { withFileTypes: true }),
+			);
+			return entries
+				.filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+				.map((entry) => entry.name);
+		} catch {
+			return [];
+		}
+	}
+
+	// Reads the given logical paths concurrently, dropping the ones that are
+	// unreadable: a malformed file or one that vanished mid-scan is simply not
+	// part of the result.
+	async function readEnvelopes(
+		userId: string,
+		paths: readonly string[],
+	): Promise<Record<string, StoredEnvelope>> {
+		const found = await mapWithConcurrency(
+			paths,
+			STORE_CONCURRENCY,
+			async (path): Promise<[string, StoredEnvelope] | undefined> => {
+				try {
+					const envelope = await readEnvelope(userId, path);
+					return envelope ? [path, envelope] : undefined;
+				} catch {
+					return undefined;
+				}
+			},
+		);
+		const envelopes: Record<string, StoredEnvelope> = {};
+		for (const entry of found) {
+			if (entry) envelopes[entry[0]] = entry[1];
+		}
+		return envelopes;
+	}
+
+	// Every envelope the user has, keyed by path. `scan` and `scanJournalConfigs`
+	// are narrower views, but all three read each file at most once, so a caller
+	// never pays for two full passes over the store.
+	async function readAllEnvelopes(
+		userId: string,
+	): Promise<Record<string, StoredEnvelope>> {
+		const journalIds = await listJournalIds(userId);
+		const fileNames = await mapWithConcurrency(
+			journalIds,
+			STORE_CONCURRENCY,
+			async (journalId) => ({
+				journalId,
+				files: await listJournalFiles(userId, journalId),
+			}),
+		);
+		return readEnvelopes(
+			userId,
+			fileNames.flatMap(({ journalId, files }) =>
+				files.map((file) => `${journalId}/${file}`),
+			),
+		);
+	}
+
+	// The per-journal manifest, which `deleteJournal` needs: every path it holds,
+	// tombstones included.
+	async function scanAll(userId: string): Promise<Record<string, ScanEntry>> {
+		const envelopes = await readAllEnvelopes(userId);
+		const manifest: Record<string, { updatedAt: number; deleted?: boolean }> =
+			{};
+		for (const [path, envelope] of Object.entries(envelopes)) {
+			manifest[path] =
+				envelope.deleted === true
+					? { updatedAt: envelope.updatedAt, deleted: true }
+					: { updatedAt: envelope.updatedAt };
+		}
+		return manifest;
+	}
+
 	return {
 		async get<T>(userId: string, path: string) {
 			return readEnvelope<T>(userId, path);
@@ -142,48 +247,22 @@ export function nodeFsStore(baseDir: string): FileStore {
 		},
 
 		async scan(userId) {
-			const manifest: Record<string, { updatedAt: number; deleted?: boolean }> =
-				{};
-			let userEntries;
-			try {
-				userEntries = await withFsRetry(() =>
-					readdir(userDirFor(userId), { withFileTypes: true }),
-				);
-			} catch (err) {
-				if (isEnoent(err)) return manifest;
-				throw err;
-			}
-			for (const userEntry of userEntries) {
-				if (!userEntry.isDirectory()) continue;
-				const journalId = userEntry.name;
-				let files;
-				try {
-					files = await withFsRetry(() =>
-						readdir(join(userDirFor(userId), journalId), {
-							withFileTypes: true,
-						}),
-					);
-				} catch {
-					// A journal dir that vanished mid-scan is simply not in the manifest.
-					continue;
-				}
-				for (const file of files) {
-					if (!file.isFile() || !file.name.endsWith(".json")) continue;
-					const path = `${journalId}/${file.name}`;
-					try {
-						const envelope = await readEnvelope(userId, path);
-						if (!envelope) continue;
-						manifest[path] =
-							envelope.deleted === true
-								? { updatedAt: envelope.updatedAt, deleted: true }
-								: { updatedAt: envelope.updatedAt };
-					} catch {
-						// A malformed file is not part of the syncable manifest.
-						continue;
-					}
-				}
-			}
-			return manifest;
+			return scanAll(userId);
+		},
+
+		async scanEnvelopes(userId) {
+			return readAllEnvelopes(userId);
+		},
+
+		async scanJournalConfigs(userId) {
+			// The config filename is fixed, so the journal ids from the one
+			// directory listing are enough to build the paths — no per-journal
+			// listing, and no day record is ever opened.
+			const journalIds = await listJournalIds(userId);
+			return readEnvelopes(
+				userId,
+				journalIds.map((journalId) => `${journalId}/${configFileName}`),
+			);
 		},
 	};
 }

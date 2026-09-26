@@ -5,7 +5,7 @@ import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { resetDeviceDataStore } from "@/lib/capacitorStore";
-import { isNative } from "@/lib/localApi";
+import { isNative } from "@/lib/platform";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +56,9 @@ export default defineComponent({
 		};
 	},
 	async mounted() {
+		// The theme picker is the only consumer of the sampled palettes, and
+		// sampling them forces a style recalculation per theme.
+		this.themeStore.ensureThemeColors();
 		try {
 			const me = await repository.getMe();
 			this.username = me.username;
@@ -98,22 +101,19 @@ export default defineComponent({
 				this.generating = false;
 			}
 		},
+		// Signing out ends the session, not the device's copy of the journal: the
+		// envelopes stay on disk and so does the offline record, so the journal is
+		// still reachable with the device lock. Signing back in overwrites the
+		// record with whichever account authenticates. Only the debug reset, which
+		// wipes the data as well, drops it.
 		async signOut() {
 			try {
 				await signOutUser();
 			} finally {
-				await clearOfflineAccount();
-				this.sessionStore.clearAccount();
-				this.$router.push({ name: "signIn" });
+				this.sessionStore.lockOffline();
+				await this.$router.push({ name: "signIn" });
+				toast.success("Signed out. Unlock this device to read your journal.");
 			}
-		},
-		// A local account's sign-out locks the device back out of it rather than
-		// deleting anything: the journal only exists on this device, so its
-		// record and data stay, and re-entry re-authenticates with the device.
-		async signOutLocal() {
-			this.sessionStore.lockOffline();
-			await this.$router.push({ name: "signIn" });
-			toast.success("Signed out. Unlock this device to get back in.");
 		},
 		connectToServer() {
 			// The router guard bounces public routes off an offline-unlocked
@@ -199,16 +199,16 @@ export default defineComponent({
 						>
 							<span
 								class="mb-2 flex h-8 items-end gap-1 rounded-md border border-border p-1"
-								:style="{ backgroundColor: theme.colors.background }"
+								:style="{ backgroundColor: theme.colors?.background }"
 							>
 								<span
 									class="h-2 w-6 rounded-sm"
-									:style="{ backgroundColor: theme.colors.primary }"
+									:style="{ backgroundColor: theme.colors?.primary }"
 								/>
 								<span
 									class="h-1.5 w-6 rounded-sm"
 									:style="{
-										backgroundColor: theme.colors.primary,
+										backgroundColor: theme.colors?.primary,
 										opacity: 0.4,
 									}"
 								/>
@@ -331,12 +331,7 @@ export default defineComponent({
 				"
 			>
 				<template #actions>
-					<Button
-						variant="destructive"
-						@click="isLocalAccount ? signOutLocal() : signOut()"
-					>
-						Sign out
-					</Button>
+					<Button variant="destructive" @click="signOut()"> Sign out </Button>
 				</template>
 			</SettingsSection>
 		</div>

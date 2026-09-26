@@ -117,7 +117,7 @@ describe("sync procedures", () => {
 		expect(push.results.length).toBe(2);
 		expect(push.results.every((r) => r.applied)).toBe(true);
 		await expect(device.listJournals()).resolves.toEqual([
-			journalConfigFixture(),
+			{ id: "config-1", name: "Travel Diary" },
 		]);
 		await expect(
 			device.getDayRecord({ journalId, date: "2026-09-01" }),
@@ -256,7 +256,7 @@ describe("sync procedures", () => {
 
 		expect(results.map((r) => r.applied)).toEqual([true, true]);
 		await expect(server.listJournals()).resolves.toEqual([
-			journalConfigFixture(),
+			{ id: "config-1", name: "Travel Diary" },
 		]);
 		await expect(
 			server.getDayRecord({ journalId, date: "2026-09-01" }),

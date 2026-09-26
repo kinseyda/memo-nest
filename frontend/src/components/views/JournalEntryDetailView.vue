@@ -14,6 +14,7 @@ export default defineComponent({
 	components: { Button, EntryFieldRow, LoadingState, ErrorState, EmptyState },
 	props: {
 		dayRecordId: { type: String, required: true },
+		journalId: { type: String, required: true },
 	},
 	data() {
 		return {
@@ -38,8 +39,11 @@ export default defineComponent({
 			this.journal = null;
 			this.error = null;
 			try {
+				// journalId scopes the lookup to the journal being browsed, so
+				// the server reads one journal's records instead of all of them.
 				const result = await repository.getDayRecordById({
 					dayRecordId: this.dayRecordId,
+					journalId: this.journalId,
 				});
 				this.record = result.record;
 				this.journal = result.journal;
@@ -108,14 +112,8 @@ export default defineComponent({
 
 			<div class="flex flex-col gap-3">
 				<h3 class="heading">Daily Form</h3>
-				<EmptyState
-					v-if="!record.dailyFormEntry"
-					text="No daily entry yet."
-				/>
-				<div
-					v-else
-					class="panel flex flex-col gap-2"
-				>
+				<EmptyState v-if="!record.dailyFormEntry" text="No daily entry yet." />
+				<div v-else class="panel flex flex-col gap-2">
 					<EntryFieldRow
 						v-for="submission in record.dailyFormEntry.submissions"
 						:key="submission.id"

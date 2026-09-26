@@ -3,10 +3,7 @@ import { defineComponent } from "vue";
 import { Button } from "@/components/ui/button";
 import SelectableCard from "@/components/journals/SelectableCard.vue";
 import EmptyState from "@/components/EmptyState.vue";
-import type {
-	DayRecordListItem,
-	JournalConfiguration,
-} from "@shared/types";
+import type { DayRecordListItem, JournalConfiguration } from "@shared/types";
 
 export default defineComponent({
 	name: "JournalEntryList",
@@ -24,9 +21,11 @@ export default defineComponent({
 	emits: ["delete"],
 	methods: {
 		openEntry(entry: DayRecordListItem) {
+			// journalId is passed explicitly: the detail view uses it to scope the
+			// record lookup to this journal.
 			this.$router.push({
 				name: "journalEntryDetail",
-				params: { dayRecordId: entry.id },
+				params: { journalId: this.journal.id, dayRecordId: entry.id },
 			});
 		},
 		handleDelete(entry: DayRecordListItem) {
@@ -39,7 +38,10 @@ export default defineComponent({
 <template>
 	<EmptyState v-if="entries.length === 0" text="No entries yet." />
 
-	<ul v-else class="flex flex-col gap-2">
+	<!-- pb-24 reserves the band the form FABs occupy (2rem offset plus their
+	     4rem height) so the last rows can always be scrolled clear of them
+	     instead of being permanently covered. -->
+	<ul v-else class="flex flex-col gap-2 pb-24">
 		<SelectableCard
 			v-for="entry in entries"
 			:key="entry.id"

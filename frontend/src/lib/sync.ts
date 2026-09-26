@@ -1,7 +1,9 @@
 import { App } from "@capacitor/app";
 import { getTrpc } from "./trpc";
 import { deviceStore } from "./capacitorStore";
-import { getLocalApi, getLocalUserId, isNative } from "./localApi";
+import { ensureLocalApi, getLocalUserId } from "./localApi";
+import { isNative } from "./platform";
+import { doesSessionExist } from "./auth";
 import { getOfflineAccount } from "./offlineAuth";
 import { getPref, setPref } from "./preferences";
 import { useConnectivityStore } from "@/stores/connectivity";
@@ -11,21 +13,48 @@ import { errorMessage, isNetworkFailure } from "./errors";
 const SYNC_DEBOUNCE_MS = 500;
 const POLL_INTERVAL_MS = 60_000;
 const LAST_SYNC_KEY = "lastSyncAt";
+const DIRTY_PATHS_KEY = "dirtySyncPaths";
+// How recently a sync must have completed for a read to skip converging. The
+// engine already re-pulls on a poll, on app-foreground and after each local
+// write, so a read arriving moments after a successful sync has nothing new to
+// fetch — and paying a full manifest scan plus a round-trip for it is what made
+// opening a page feel slow on a device.
+const MIN_CONVERGE_INTERVAL_MS = 15_000;
+// Paths are pushed in batches because the server's push input is capped.
+const MAX_PUSH_BATCH = 200;
+
+// Splits a list into fixed-size batches, so a device with a large backlog of
+// unconfirmed writes pushes it in server-sized pieces instead of one oversized
+// request.
+function chunk<T>(items: readonly T[], size: number): T[][] {
+	const batches: T[][] = [];
+	for (let i = 0; i < items.length; i += size) {
+		batches.push(items.slice(i, i + size));
+	}
+	return batches;
+}
 
 // Whole-file envelope sync. On native devices the journal lives in the local
 // JSON-file store and this engine converges it with the server: pull applies
-// whatever the server has that is newer, then push every local envelope and let
-// the server last-write-wins its way through our changes (it rejects anything
-// stale, so pushing our full set is always safe). Tombstones that the server
-// confirms as deleted are physically removed from the device so they don't
-// accumulate. The web build is a thin client and participates in no sync.
+// whatever the server has that is newer, then push the local writes the server
+// has not confirmed yet and let it last-write-wins them through. Because the
+// server keeps whichever revision is higher, re-sending an unchanged envelope
+// can never win, so only paths in the dirty set are pushed. Tombstones that the
+// server confirms as deleted are physically removed from the device so they
+// don't accumulate. The web build is a thin client and participates in no sync.
 class SyncEngine {
-	private syncRunning = false;
+	private inFlight: Promise<void> | null = null;
 	private debounceTimer: ReturnType<typeof setTimeout> | undefined;
 	private pollTimer: ReturnType<typeof setInterval> | undefined;
 	private wired = false;
 	private pending = 0;
 	private appActive = true;
+	// Local paths the server has not confirmed at their current revision.
+	// Persisted alongside the store because an in-memory set would strand a
+	// write made moments before the app was killed.
+	private dirty = new Set<string>();
+	private dirtyLoaded = false;
+	private lastSyncedAt = 0;
 
 	// Attaches the lifecycle listeners that keep the device converging with the
 	// server even when nothing is being edited locally. Called from syncNow and
@@ -45,22 +74,54 @@ class SyncEngine {
 		});
 		// Low-frequency poll so changes made elsewhere surface within a minute
 		// even while the app sits open and foregrounded. Sync is cheap (LWW
-		// envelopes) and syncRunning de-duplicates any overlapping run.
+		// envelopes) and overlapping runs collapse onto the one in flight.
 		this.pollTimer = setInterval(() => {
 			if (this.appActive) void this.syncNow();
 		}, POLL_INTERVAL_MS);
 	}
 
-	// A local write just happened; it is "pending" until the next successful
-	// sync acknowledges it. Drives the pending-count UI on the offline banner.
-	// A device-local account has no server to acknowledge anything, so its
-	// writes are never counted as pending.
-	async noteLocalChange(): Promise<void> {
+	// A local write just happened. It is "pending" — surfaced by the offline
+	// banner until a push confirms it — and its paths join the dirty set, which
+	// is what the next push actually sends. A device-local account has no server
+	// to acknowledge anything, so its writes are never tracked.
+	async noteLocalChange(paths: readonly string[]): Promise<void> {
 		const account = await getOfflineAccount();
 		if (account?.kind === "local") return;
-		this.pending += 1;
+		await this.loadDirty();
+		for (const path of paths) this.dirty.add(path);
+		// Derived from the set rather than incremented, so re-saving the same
+		// record (the common case while editing) does not inflate the count the
+		// offline banner shows.
+		this.pending = this.dirty.size;
 		useSyncStore().pendingCount = this.pending;
+		await this.saveDirty();
 		this.scheduleFlush();
+	}
+
+	// Reads the persisted dirty set once. A local write can land before the
+	// offline account has been restored, so this is re-checked on every write
+	// rather than only at startup.
+	private async loadDirty(): Promise<void> {
+		if (this.dirtyLoaded) return;
+		this.dirtyLoaded = true;
+		try {
+			const stored = await getPref<string[]>(DIRTY_PATHS_KEY, []);
+			if (Array.isArray(stored)) {
+				for (const path of stored) this.dirty.add(path);
+			}
+		} catch {
+			// Unreadable preferences just mean an empty set; the local store
+			// still holds the data, it just converges on the next full pull.
+		}
+	}
+
+	private async saveDirty(): Promise<void> {
+		try {
+			await setPref(DIRTY_PATHS_KEY, [...this.dirty]);
+		} catch {
+			// Losing the mirror costs a redundant push, never data: the local
+			// store is the durable copy and a later pull re-converges it.
+		}
 	}
 
 	scheduleFlush(): void {
@@ -75,9 +136,59 @@ class SyncEngine {
 	async restore(): Promise<void> {
 		const lastSyncAt = await getPref<number | null>(LAST_SYNC_KEY, null);
 		useSyncStore().lastSyncAt = lastSyncAt;
+		this.lastSyncedAt = lastSyncAt ?? 0;
+		await this.loadDirty();
+		// A write confirmed before the app was killed has no push left to make,
+		// so it should not keep showing as pending.
+		this.pending = this.dirty.size;
+		useSyncStore().pendingCount = this.pending;
+		// A server account whose session is gone (signed out, or expired while
+		// the app was closed) has nothing to sync with until the password is
+		// re-entered. Settle that here so the status is honest from the first
+		// frame, rather than after the first poll or local write. Only asked
+		// while the link is known good: refreshing an expired token reaches the
+		// network, and bootstrap awaits this, so a dead backend would otherwise
+		// hold the app on its splash until the request timed out. Offline reads
+		// as "Offline" instead, which needs no session check to be correct.
+		const account = await getOfflineAccount();
+		const connectivity = useConnectivityStore();
+		if (
+			account?.kind === "server" &&
+			connectivity.isOnline &&
+			!(await doesSessionExist())
+		) {
+			useSyncStore().awaitingAuth = true;
+		}
 	}
 
-	async syncNow(): Promise<void> {
+	// Concurrent callers share a single run. A page that issues several reads at
+	// once (the journal list fans out three) must still converge with the server
+	// before any of them touches the local store, and must not pay for parallel
+	// pulls over the same paths.
+	syncNow(): Promise<void> {
+		if (this.inFlight) return this.inFlight;
+		this.inFlight = this.runSync().finally(() => {
+			this.inFlight = null;
+		});
+		return this.inFlight;
+	}
+
+	// Convergence for a read: full when there is unconfirmed local state to push
+	// or the last sync is stale, skipped when a sync just completed. Skipping
+	// still awaits a run in progress so a read never overtakes one.
+	async syncIfStale(): Promise<void> {
+		if (this.dirty.size > 0) {
+			await this.syncNow();
+			return;
+		}
+		if (Date.now() - this.lastSyncedAt < MIN_CONVERGE_INTERVAL_MS) {
+			await (this.inFlight ?? Promise.resolve());
+			return;
+		}
+		await this.syncNow();
+	}
+
+	private async runSync(): Promise<void> {
 		this.wire();
 		const syncStore = useSyncStore();
 		if (!isNative()) return;
@@ -91,17 +202,31 @@ class SyncEngine {
 		// would stall this read on the full request timeout. Awaiting the probe
 		// (a no-op once settled) turns that into one quick bounded wait.
 		await connectivity.ready;
-		if (!connectivity.isOnline || this.syncRunning) return;
+		if (!connectivity.isOnline) return;
+		// A server account unlocked with the device lock has no session, and a
+		// sync request without one is rejected rather than queued. Checked up
+		// front because the alternative is worse than a wasted request: the
+		// poll timer retried forever, reporting a failure no retry could fix,
+		// and the rejection could trip the session-expired hook and eject the
+		// user from the journal they had just unlocked. Writes made here stay
+		// queued, and the header status asks for the password that resumes this.
+		if (!(await doesSessionExist())) {
+			syncStore.awaitingAuth = true;
+			// Anything left over from before the session went away is stale now
+			// and would keep reading as a failure the user cannot act on.
+			syncStore.lastError = null;
+			return;
+		}
+		syncStore.awaitingAuth = false;
 		let local;
 		let userId;
 		try {
-			local = getLocalApi();
+			local = await ensureLocalApi();
 			userId = getLocalUserId();
 		} catch {
 			// No local user (e.g. signed out); nothing to sync.
 			return;
 		}
-		this.syncRunning = true;
 		syncStore.syncing = true;
 		try {
 			// 1. Pull: apply whatever the server has that this device lacks or
@@ -114,54 +239,77 @@ class SyncEngine {
 			});
 			if (pulled.items.length > 0) {
 				await local.sync.push({ items: pulled.items });
-			}
-
-			// 2. Push: send every local envelope to the server. The server
-			//    applies only what is newer (config-first), so re-sending the
-			//    full set can neither resurrect stale data nor overwrite a
-			//    newer remote edit. Reporting current state per path doubles as
-			//    the confirmation needed to retire tombstones below.
-			const merged = await local.sync.manifest();
-			const pushItems: {
-				path: string;
-				updatedAt: number;
-				deleted?: boolean;
-				data?: unknown;
-			}[] = [];
-			for (const path of Object.keys(merged)) {
-				const envelope = await deviceStore.get(userId, path);
-				if (!envelope) continue; // vanished mid-scan; nothing to push
-				pushItems.push({
-					path,
-					updatedAt: merged[path].updatedAt,
-					deleted: merged[path].deleted,
-					data: envelope.data,
-				});
-			}
-			const pushed =
-				pushItems.length > 0
-					? await getTrpc().sync.push.mutate({ items: pushItems })
-					: { results: [] };
-
-			// 3. Tombstone cleanup: once the server confirms a path is deleted,
-			//    the local file can go too (the server retains the tombstone,
-			//    so other devices still learn about the delete). Double-check
-			//    the local envelope is really a tombstone first so a server
-			//    look-and-local-live revision tie can never delete live data.
-			for (const result of pushed.results) {
-				if (result.currentDeleted !== true) continue;
-				const localEnvelope = await deviceStore.get(userId, result.path);
-				if (localEnvelope?.deleted === true) {
-					await deviceStore.deletePhysical(userId, result.path);
+				// A pulled tombstone is only retired once the server confirms
+				// the delete, and that confirmation arrives on a push. Queue it
+				// so the next push acknowledges it and the file can be dropped.
+				for (const item of pulled.items) {
+					if (item.deleted === true) this.dirty.add(item.path);
 				}
 			}
 
+			// 2. Push: send the local writes the server has not confirmed. The
+			//    server keeps whichever revision is higher, so an envelope it
+			//    already holds can never win and re-sending it is pure
+			//    bandwidth — the dirty set is what makes this proportional to
+			//    the edits rather than to the whole journal. Reporting current
+			//    state per path doubles as the confirmation needed to retire
+			//    tombstones below.
+			for (const batch of chunk([...this.dirty], MAX_PUSH_BATCH)) {
+				const pushItems: {
+					path: string;
+					updatedAt: number;
+					deleted?: boolean;
+					data?: unknown;
+				}[] = [];
+				for (const path of batch) {
+					const envelope = await deviceStore.get(userId, path);
+					// Physically retired or vanished between the write and now:
+					// there is nothing left to push, so stop tracking the path.
+					if (!envelope) {
+						this.dirty.delete(path);
+						continue;
+					}
+					pushItems.push({
+						path,
+						updatedAt: envelope.updatedAt,
+						deleted: envelope.deleted,
+						data: envelope.data,
+					});
+				}
+				if (pushItems.length === 0) continue;
+				const pushed = await getTrpc().sync.push.mutate({ items: pushItems });
+
+				// 3. Tombstone cleanup: once the server confirms a path is
+				//    deleted, the local file can go too (the server retains the
+				//    tombstone, so other devices still learn about the delete).
+				//    Double-check the local envelope is really a tombstone first
+				//    so a server look-and-local-live revision tie can never
+				//    delete live data.
+				for (const result of pushed.results) {
+					// Every result means the server has now seen this path at its
+					// current revision, whether it applied it or rejected it as
+					// stale, so in both cases it leaves the dirty set. A path
+					// written while this run was in flight was not in the
+					// snapshot and is therefore still queued.
+					this.dirty.delete(result.path);
+					if (result.currentDeleted !== true) continue;
+					const localEnvelope = await deviceStore.get(userId, result.path);
+					if (localEnvelope?.deleted === true) {
+						await deviceStore.deletePhysical(userId, result.path);
+					}
+				}
+			}
+			await this.saveDirty();
+
 			const lastSyncAt = Date.now();
+			this.lastSyncedAt = lastSyncAt;
 			await setPref(LAST_SYNC_KEY, lastSyncAt);
 			syncStore.lastSyncAt = lastSyncAt;
 			syncStore.lastError = null;
-			this.pending = 0;
-			syncStore.pendingCount = 0;
+			// Only writes the server confirmed leave the counter; anything still
+			// queued stays visible as pending.
+			this.pending = this.dirty.size;
+			syncStore.pendingCount = this.pending;
 		} catch (error) {
 			if (isNetworkFailure(error)) {
 				connectivity.markOffline();
@@ -171,7 +319,6 @@ class SyncEngine {
 			}
 		} finally {
 			syncStore.syncing = false;
-			this.syncRunning = false;
 		}
 	}
 }

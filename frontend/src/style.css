@@ -1,4 +1,8 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+/* No webfont: the app uses the platform UI font stack (Tailwind's default
+   --font-sans, re-exposed as --font-heading below). Loading Inter from a
+   third-party CDN put a render-blocking DNS + TLS + fetch in front of first
+   paint on every cold load, and an external egress from the Capacitor
+   webview, for a typeface the system already provides a close match for. */
 
 @import "tailwindcss";
 @import "tw-animate-css";

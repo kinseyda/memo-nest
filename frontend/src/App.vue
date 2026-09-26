@@ -5,7 +5,7 @@ import { errorMessage } from "./lib/errors";
 import { getMe } from "./lib/repository";
 import { syncEngine } from "./lib/sync";
 import { setLocalUser } from "./lib/localApi";
-import { saveOfflineAccount } from "./lib/offlineAuth";
+import { saveOfflineAccount, type OfflineAccount } from "./lib/offlineAuth";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useSessionStore } from "./stores/session";
 import type { MePayload } from "@shared/router";
@@ -15,6 +15,18 @@ import { Toaster } from "@/components/ui/sonner";
 import "vue-sonner/style.css";
 
 type AuthState = "initializing" | "ready";
+
+// The profile view of a cached offline record: the same fields /me returns,
+// minus anything that needs a round-trip to fill in.
+function meFromRecord(account: OfflineAccount): MePayload {
+	return {
+		id: account.userId,
+		username: account.username,
+		email: null,
+		fullName: account.displayName,
+		claims: { sub: account.userId },
+	};
+}
 
 export default defineComponent({
 	name: "App",
@@ -42,21 +54,25 @@ export default defineComponent({
 		},
 	},
 	watch: {
-		// After signing in (or back), fetch the profile for the layout header.
-		// Reads below converge with the server via the repository layer.
+		// Crossing from a public route into the app is the auth boundary, so this
+		// is where the profile is (re)fetched for the layout header. It is
+		// deliberately unconditional: the profile can describe a different user
+		// than the one now signed in — after linking a device-local journal to a
+		// server account the previous owner is still cached — and skipping the
+		// fetch on the strength of a stale profile left the app greeting the
+		// former account, and the unlock screen with no name for the new one.
+		// Navigation between two non-public routes never fires this.
 		"$route.meta.public"(isPublic: boolean | undefined) {
 			if (!isPublic) {
-				if (!this.me) {
-					this.loadMe();
-				}
+				this.loadMe();
 			}
 		},
 	},
 	mounted() {
 		onSessionExpired(() => {
 			this.me = null;
-			// Keep the offline account so an offline relaunch can still be
-			// unlocked; only an explicit sign-out wipes it.
+			// Keep the offline account: the envelopes are still on disk, so a
+			// relaunch should be able to unlock them with the device lock.
 			this.sessionStore.lockOffline();
 			this.$router.push({ name: "signIn" });
 		});
@@ -81,25 +97,28 @@ export default defineComponent({
 		async loadMe() {
 			this.meError = null;
 			this.me = null;
+			const account = this.sessionStore.offlineAccount;
 			// A device-local account has no server profile to fetch; the cached
 			// record is the whole identity and must not be persisted over as a
 			// fake server account (getMe would not reach a server anyway).
-			const account = this.sessionStore.offlineAccount;
 			if (account?.kind === "local") {
-				this.me = {
-					id: account.userId,
-					username: account.username,
-					email: null,
-					fullName: account.displayName,
-					claims: { sub: account.userId },
-				};
+				this.me = meFromRecord(account);
 				return;
+			}
+			// A server account's cached record already carries every field the
+			// profile is used for, so start from it: a launch with no working
+			// link then shows the right account and a journal served from the
+			// device store, instead of an error banner over a usable screen.
+			if (account) {
+				this.me = meFromRecord(account);
 			}
 			try {
 				this.me = await getMe();
 			} catch (error) {
-				// OfflineCacheMissError (and any surprise auth failure) still
-				// surfaces so the user knows the profile is unavailable.
+				// Only a device with nothing cached is genuinely without a
+				// profile; with a record the launch is usable offline, which is
+				// the whole point of having cached one.
+				if (account) return;
 				console.error("Failed to load auth data:", error);
 				this.meError = errorMessage(error);
 				return;
@@ -108,9 +127,11 @@ export default defineComponent({
 			// guard can treat this device as signed-in. A failure to persist is
 			// not a profile-load failure — this session still works online.
 			this.sessionStore.noteSignedIn();
-			setLocalUser(this.me.claims);
+			await setLocalUser(this.me.claims);
 			try {
-				await saveOfflineAccount(this.me);
+				this.sessionStore.rememberOfflineAccount(
+					await saveOfflineAccount(this.me),
+				);
 			} catch (error) {
 				console.error("Could not persist offline account:", error);
 			}
@@ -141,7 +162,14 @@ export default defineComponent({
 				</div>
 
 				<AppLayout>
-					<RouterView />
+					<!-- The slot's Component is undefined until the route's chunk
+					     has loaded and the guard has ruled on the navigation, so
+					     this shows progress instead of an empty content area on a
+					     cold start. -->
+					<RouterView v-slot="{ Component }">
+						<component :is="Component" v-if="Component" />
+						<p v-else class="text-muted-foreground">Loading…</p>
+					</RouterView>
 				</AppLayout>
 			</div>
 		</div>

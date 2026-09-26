@@ -1,16 +1,19 @@
 import { getTrpc, type TrpcClient } from "./trpc";
-import { getLocalClient, isNative } from "./localApi";
+import { getLocalClient } from "./localApi";
+import { isNative } from "./platform";
 import { syncEngine } from "./sync";
 import { forgetLastJournal } from "./lastJournal";
 import { getOfflineAccount } from "./offlineAuth";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { isNetworkFailure } from "./errors";
 import type { MePayload } from "@shared/router";
+import { dayRecordPathFor } from "@shared/paths";
 import type {
 	DayRecord,
 	DayRecordListItem,
 	FormEntry,
 	JournalConfiguration,
+	JournalListItem,
 } from "@shared/types";
 
 // Two deployments, one interface:
@@ -28,24 +31,30 @@ function client(): TrpcClient {
 	return getTrpc();
 }
 
-// Native writes land in the local store immediately; flag them as pending so
-// the offline banner can report changes that still need a sync (the store
-// itself is the durable change log, so nothing is queued or replayed).
-async function nativeWrite<T>(operation: () => Promise<T>): Promise<T> {
+// Native writes land in the local store immediately; report which paths they
+// touched so the sync engine can push exactly those (it never re-sends an
+// envelope the server already holds, since last-write-wins would reject it
+// anyway). `touched` is derived from the mutation's result — every mutation
+// returns its path bar storeFormEntry, which reports the record it merged into.
+async function nativeWrite<T>(
+	operation: () => Promise<T>,
+	touched: (result: T) => readonly string[],
+): Promise<T> {
 	if (!isNative()) return operation();
 	const value = await operation();
-	void syncEngine.noteLocalChange();
+	await syncEngine.noteLocalChange(touched(value));
 	return value;
 }
 
 // Converge the local store with the server before any read so edits made
-// elsewhere appear; a no-op on the web thin client, which has no store.
+// elsewhere appear. The engine skips the round-trip when it synced moments ago,
+// which is the common case when moving between pages.
 async function withSync<T>(readFn: () => Promise<T>): Promise<T> {
-	await syncEngine.syncNow();
+	await syncEngine.syncIfStale();
 	return readFn();
 }
 
-export function listJournals(): Promise<JournalConfiguration[]> {
+export function listJournals(): Promise<JournalListItem[]> {
 	return withSync(() => client().listJournals.query());
 }
 
@@ -61,8 +70,12 @@ export function listDayRecords(input: {
 	return withSync(() => client().listDayRecords.query(input));
 }
 
+// journalId is optional: it only narrows the server's search to one journal
+// instead of every day record the user owns. Callers that know which journal
+// they are browsing should pass it.
 export function getDayRecordById(input: {
 	dayRecordId: string;
+	journalId?: string;
 }): Promise<{ record: DayRecord; journal: JournalConfiguration }> {
 	return withSync(() => client().getDayRecordById.query(input));
 }
@@ -78,14 +91,20 @@ export function storeJournalConfig(input: {
 	journalId: string;
 	config: JournalConfiguration;
 }): Promise<{ path: string }> {
-	return nativeWrite(() => client().storeJournalConfig.mutate(input));
+	return nativeWrite(
+		() => client().storeJournalConfig.mutate(input),
+		(result) => [result.path],
+	);
 }
 
 export function storeDayRecord(input: {
 	journalId: string;
 	dayRecord: DayRecord;
 }): Promise<{ path: string }> {
-	return nativeWrite(() => client().storeDayRecord.mutate(input));
+	return nativeWrite(
+		() => client().storeDayRecord.mutate(input),
+		(result) => [result.path],
+	);
 }
 
 export function storeFormEntry(input: {
@@ -94,26 +113,35 @@ export function storeFormEntry(input: {
 	entryType: "daily" | "quick";
 	formEntry: FormEntry;
 }): Promise<DayRecord> {
-	return nativeWrite(() => client().storeFormEntry.mutate(input));
+	return nativeWrite(
+		() => client().storeFormEntry.mutate(input),
+		() => [dayRecordPathFor(input.journalId, input.date)],
+	);
 }
 
 export function deleteDayRecord(input: {
 	dayRecordId: string;
 }): Promise<{ path: string }> {
-	return nativeWrite(() => client().deleteDayRecord.mutate(input));
+	return nativeWrite(
+		() => client().deleteDayRecord.mutate(input),
+		(result) => [result.path],
+	);
 }
 
 export function deleteJournal(input: {
 	journalId: string;
 }): Promise<{ path: string }> {
-	return nativeWrite(() => client().deleteJournal.mutate(input));
+	return nativeWrite(
+		() => client().deleteJournal.mutate(input),
+		(result) => [result.path],
+	);
 }
 
 // Deletes the journal on the backing store and returns the surviving list, so
 // callers never have to re-sync and filter locally afterwards.
 export async function removeJournal(
-	journal: JournalConfiguration,
-): Promise<JournalConfiguration[]> {
+	journal: JournalListItem,
+): Promise<JournalListItem[]> {
 	await deleteJournal({ journalId: journal.id });
 	// The journals list resumes into the last opened journal; drop the pointer
 	// here so deleting that journal leaves the list on the grid.

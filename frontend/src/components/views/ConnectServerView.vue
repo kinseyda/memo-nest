@@ -79,12 +79,16 @@ export default defineComponent({
 				// persist it (toasting any validation error) and reload instead
 				// of attempting an auth call against the old server.
 				if (!(await ensureServerUrl(this.serverUrl))) return;
+				// The account this screen ends up attached to, kept for the
+				// offline record enterApp writes once the link succeeds.
+				let authenticated: string;
 				if (this.mode === "signIn") {
 					const result = await signInUser(this.identifier, this.password);
 					if (result.status !== "OK") {
 						toast.error(signInErrorText(result));
 						return;
 					}
+					authenticated = this.identifier.trim();
 				} else {
 					const username = this.username.trim();
 					if (!USERNAME_PATTERN.test(username)) {
@@ -111,6 +115,7 @@ export default defineComponent({
 						toast.error(signUpErrorText(result));
 						return;
 					}
+					authenticated = username;
 				}
 				// The sign-in/sign-up just authenticated against the server; now
 				// adopt the local journal into that account's sync scope.
@@ -128,9 +133,8 @@ export default defineComponent({
 				toast.success("Linked to your server account.");
 				this.sessionStore.noteSignedIn();
 				// Unlock the device journal store before the router leaves the
-				// public shell, then land on the entries list. App.vue later
-				// enriches the profile and persists the offline-account record.
-				await enterApp(this.$router);
+				// public shell, then land on the entries list.
+				await enterApp(this.$router, authenticated);
 			} catch (error) {
 				const message = errorMessage(error);
 				// On native, a transport failure usually means the server field

@@ -10,6 +10,7 @@ import type {
 	DayRecord,
 	DayRecordListItem,
 	JournalConfiguration,
+	JournalListItem,
 } from "./types.js";
 import {
 	applyFormEntry,
@@ -17,6 +18,7 @@ import {
 	recordSummary,
 } from "./dayRecordOps.js";
 import type { FileStore } from "./fileStore.js";
+import { STORE_CONCURRENCY, mapWithConcurrency } from "./concurrency.js";
 import {
 	configFileName,
 	configPathFor,
@@ -27,6 +29,7 @@ import {
 	dayRecordByIdInputSchema,
 	dayRecordListItemSchema,
 	dayRecordSchema,
+	getDayRecordByIdInputSchema,
 	getDayRecordByIdOutputSchema,
 	getDayRecordInputSchema,
 	greetingOutputSchema,
@@ -34,6 +37,7 @@ import {
 	journalExistsByNameInputSchema,
 	journalExistsInputSchema,
 	journalExistsOutputSchema,
+	journalListItemSchema,
 	mePayloadSchema,
 	pathOutputSchema,
 	storeDayRecordInputSchema,
@@ -76,36 +80,35 @@ export function createAppRouter({ storage }: RouterDeps) {
 		name: string,
 		excludeJournalId?: string,
 	): Promise<boolean> {
-		const manifest = await storage.scan(userId);
-		for (const path of Object.keys(manifest)) {
+		const envelopes = await storage.scanJournalConfigs(userId);
+		for (const [path, envelope] of Object.entries(envelopes)) {
 			if (!path.endsWith(`/${configFileName}`)) continue;
 			const journalId = path.slice(0, -configFileName.length - 1);
 			if (journalId === excludeJournalId) continue;
-			if (manifest[path].deleted === true) continue;
-			const envelope = await storage.get(userId, path);
-			if (!envelope || envelope.deleted === true) continue;
+			if (envelope.deleted === true) continue;
 			const parsed = journalConfigSchema.safeParse(envelope.data);
 			if (parsed.success && parsed.data.name === name) return true;
 		}
 		return false;
 	}
 
-	// Scans every day record across all journals for the record id, mirroring
-	// the server-side "the id is the key" lookup regardless of which journal
-	// holds it.
+	// Scans day records for the record id, mirroring the "the id is the key"
+	// lookup. A caller that knows which journal it is browsing passes journalId
+	// and only that journal's files are read; otherwise every journal is scanned.
+	// The scan yields the payloads, so a match costs no second read.
 	async function findDayRecordById(
 		userId: string,
 		dayRecordId: string,
+		journalId?: string,
 	): Promise<
 		{ path: string; record: DayRecord; journalId: string } | undefined
 	> {
-		const manifest = await storage.scan(userId);
-		for (const path of Object.keys(manifest)) {
+		const envelopes = await storage.scanEnvelopes(userId);
+		for (const [path, envelope] of Object.entries(envelopes)) {
 			const match = journalPathPattern.exec(path);
 			if (!match || match[2] === configFileName) continue;
-			if (manifest[path].deleted === true) continue;
-			const envelope = await storage.get(userId, path);
-			if (!envelope || envelope.deleted === true) continue;
+			if (journalId !== undefined && match[1] !== journalId) continue;
+			if (envelope.deleted === true) continue;
 			const parsed = dayRecordSchema.safeParse(envelope.data);
 			if (parsed.success && parsed.data.id === dayRecordId) {
 				return { path, record: parsed.data, journalId: match[1] };
@@ -188,17 +191,22 @@ export function createAppRouter({ storage }: RouterDeps) {
 			}),
 
 		listJournals: protectedProcedure
-			.output(z.array(journalConfigSchema))
-			.query(async ({ ctx }): Promise<JournalConfiguration[]> => {
-				const manifest = await storage.scan(ctx.user.sub);
-				const journals: JournalConfiguration[] = [];
-				for (const path of Object.keys(manifest)) {
+			.output(z.array(journalListItemSchema))
+			.query(async ({ ctx }): Promise<JournalListItem[]> => {
+				// Configs only: listing journals is the first read of a session and
+				// must not depend on how many day records the account holds.
+				const envelopes = await storage.scanJournalConfigs(ctx.user.sub);
+				const journals: JournalListItem[] = [];
+				for (const [path, envelope] of Object.entries(envelopes)) {
 					if (!path.endsWith(`/${configFileName}`)) continue;
-					if (manifest[path].deleted === true) continue;
-					const envelope = await storage.get(ctx.user.sub, path);
-					if (!envelope || envelope.deleted === true) continue;
+					if (envelope.deleted === true) continue;
 					const parsed = journalConfigSchema.safeParse(envelope.data);
-					if (parsed.success) journals.push(parsed.data);
+					// Project down to id and name: the journals screen renders a
+					// card per journal and nothing more, so shipping the form
+					// configuration for each one would be pure payload.
+					if (parsed.success) {
+						journals.push({ id: parsed.data.id, name: parsed.data.name });
+					}
 				}
 				return journals.sort((a, b) => a.name.localeCompare(b.name));
 			}),
@@ -215,12 +223,17 @@ export function createAppRouter({ storage }: RouterDeps) {
 				}
 				// A journal delete is a delete of every file it holds: the config plus
 				// all day records. Tombstones (not removals) so other devices converge.
+				// Each tombstone is a read-then-write to bump the revision, so they
+				// are issued concurrently — a year of entries is otherwise hundreds
+				// of serialized store round trips.
 				const prefix = `${input.journalId}/`;
 				const manifest = await storage.scan(ctx.user.sub);
-				for (const path of Object.keys(manifest)) {
-					if (!path.startsWith(prefix)) continue;
-					await storage.tombstone(ctx.user.sub, path);
-				}
+				const paths = Object.keys(manifest).filter((path) =>
+					path.startsWith(prefix),
+				);
+				await mapWithConcurrency(paths, STORE_CONCURRENCY, (path) =>
+					storage.tombstone(ctx.user.sub, path),
+				);
 				return { path: configPathFor(input.journalId) };
 			}),
 
@@ -281,10 +294,10 @@ export function createAppRouter({ storage }: RouterDeps) {
 			.input(journalExistsInputSchema)
 			.output(z.array(dayRecordListItemSchema))
 			.query(async ({ ctx, input }): Promise<DayRecordListItem[]> => {
-				const manifest = await storage.scan(ctx.user.sub);
+				const envelopes = await storage.scanEnvelopes(ctx.user.sub);
 				const prefix = `${input.journalId}/`;
 				const results: DayRecordListItem[] = [];
-				for (const path of Object.keys(manifest)) {
+				for (const [path, envelope] of Object.entries(envelopes)) {
 					if (
 						!path.startsWith(prefix) ||
 						!path.endsWith(".json") ||
@@ -292,9 +305,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 					) {
 						continue;
 					}
-					if (manifest[path].deleted === true) continue;
-					const envelope = await storage.get(ctx.user.sub, path);
-					if (!envelope || envelope.deleted === true) continue;
+					if (envelope.deleted === true) continue;
 					const parsed = dayRecordSchema.safeParse(envelope.data);
 					if (parsed.success) {
 						results.push({
@@ -309,16 +320,19 @@ export function createAppRouter({ storage }: RouterDeps) {
 			}),
 
 		getDayRecordById: protectedProcedure
-			.input(dayRecordByIdInputSchema)
+			.input(getDayRecordByIdInputSchema)
 			.output(getDayRecordByIdOutputSchema)
 			.query(
 				async ({
 					ctx,
 					input,
 				}): Promise<{ record: DayRecord; journal: JournalConfiguration }> => {
+					// Scoped to input.journalId when the caller knows it, so browsing
+					// a journal does not read every other journal's day records.
 					const found = await findDayRecordById(
 						ctx.user.sub,
 						input.dayRecordId,
+						input.journalId,
 					);
 					if (!found) {
 						throw new TRPCError({
@@ -337,14 +351,11 @@ export function createAppRouter({ storage }: RouterDeps) {
 				},
 			),
 
-deleteDayRecord: protectedProcedure
+		deleteDayRecord: protectedProcedure
 			.input(dayRecordByIdInputSchema)
 			.output(pathOutputSchema)
 			.mutation(async ({ ctx, input }) => {
-				const found = await findDayRecordById(
-					ctx.user.sub,
-					input.dayRecordId,
-				);
+				const found = await findDayRecordById(ctx.user.sub, input.dayRecordId);
 				if (!found) {
 					throw new TRPCError({
 						code: "NOT_FOUND",

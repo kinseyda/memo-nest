@@ -8,7 +8,9 @@ export type ThemeColors = { background: string; primary: string };
 export interface ThemeInfo {
 	id: string;
 	dark: boolean;
-	colors: ThemeColors;
+	// Null until a screen renders palette swatches and asks for them; see
+	// sampleThemeColors.
+	colors: ThemeColors | null;
 }
 
 // Who a theme is and what it looks like lives entirely in src/style.css: the
@@ -53,11 +55,23 @@ function collectThemeRules(): DiscoveredRule[] {
 		try {
 			walkRules(sheet.cssRules, out);
 		} catch {
-			// Cross-origin sheet (e.g. the Google Fonts stylesheet) — its
-			// rules are not readable, but it holds no theme blocks anyway.
+			// Cross-origin sheet — its rules are not readable, and a sheet this
+			// app does not author holds no theme blocks anyway.
 		}
 	}
 	return out;
+}
+
+// Reads each theme's id and light/dark flag out of the stylesheet. This is a
+// pure parse of the rule text: it costs nothing on the critical path, and it is
+// all that applying a theme needs (see apply).
+function discoverThemes(): void {
+	if (themeInfos.value.length > 0) return;
+	themeInfos.value = collectThemeRules().map(({ id, dark }) => ({
+		id,
+		dark,
+		colors: null,
+	}));
 }
 
 // Samples each theme's real palette from the cascade. Temporarily applying a
@@ -65,23 +79,23 @@ function collectThemeRules(): DiscoveredRule[] {
 // and reading the resolved custom properties back gives exactly what the theme
 // would paint — including the light/midnight blocks, which intentionally set
 // only --theme-dark and fall back to the :root / .dark base palettes.
-function discoverThemes(): void {
-	if (themeInfos.value.length > 0) return;
+//
+// Each swap forces a synchronous style recalculation on the root element, so
+// this runs only once a screen actually renders palette swatches (see
+// ensureThemeColors) rather than on every boot.
+function sampleThemeColors(): void {
+	if (!themeInfos.value.some((theme) => theme.colors === null)) return;
 	const root = document.documentElement;
 	const previousTheme = root.dataset.theme;
 	const wasDark = root.classList.contains("dark");
-	for (const { id, dark } of collectThemeRules()) {
-		root.dataset.theme = id;
-		root.classList.toggle("dark", dark);
+	for (const theme of themeInfos.value) {
+		root.dataset.theme = theme.id;
+		root.classList.toggle("dark", theme.dark);
 		const styles = getComputedStyle(root);
-		themeInfos.value.push({
-			id,
-			dark,
-			colors: {
-				background: styles.getPropertyValue("--background").trim(),
-				primary: styles.getPropertyValue("--primary").trim(),
-			},
-		});
+		theme.colors = {
+			background: styles.getPropertyValue("--background").trim(),
+			primary: styles.getPropertyValue("--primary").trim(),
+		};
 	}
 	root.classList.toggle("dark", wasDark);
 	if (previousTheme) root.dataset.theme = previousTheme;
@@ -102,6 +116,14 @@ export const useThemeStore = defineStore("theme", () => {
 	// The settings picker renders this list; discoverThemes() (run in init,
 	// before mount) populates it.
 	const themeOptions = computed(() => themeInfos.value);
+
+	// Samples the palettes for themeOptions. Called by the settings screen as it
+	// mounts, so the per-theme style recalculations are paid only by the one
+	// screen that draws swatches.
+	function ensureThemeColors(): void {
+		if (themeInfos.value.length === 0) discoverThemes();
+		sampleThemeColors();
+	}
 
 	// Reads the persisted choice once (synchronously) so the correct theme is
 	// applied on the first render instead of flashing the default.
@@ -183,5 +205,6 @@ export const useThemeStore = defineStore("theme", () => {
 		select,
 		apply,
 		init,
+		ensureThemeColors,
 	};
 });

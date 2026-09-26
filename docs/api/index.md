@@ -63,25 +63,25 @@ OpenAPI spec.
 
 ### Journals
 
-| Procedure             | Kind     | Notes                                                                                                             |
-| --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `storeJournalConfig`  | mutation | Create/update a journal config. Returns `{ path }`. Throws `CONFLICT` if another journal already uses the `name`. |
-| `getJournalConfig`    | query    | One config; `NOT_FOUND` if missing or tombstoned.                                                                 |
-| `listJournals`        | query    | All live configs, sorted by name.                                                                                 |
-| `journalExists`       | query    | Whether journal `id` exists and is not tombstoned.                                                                |
-| `journalExistsByName` | query    | Whether a journal with `name` exists.                                                                             |
-| `deleteJournal`       | mutation | Tombstones every file of the journal (config + all day records) so other devices converge. Returns `{ path }`.    |
+| Procedure             | Kind     | Notes                                                                                                                      |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `storeJournalConfig`  | mutation | Create/update a journal config. Returns `{ path }`. Throws `CONFLICT` if another journal already uses the `name`.          |
+| `getJournalConfig`    | query    | One config; `NOT_FOUND` if missing or tombstoned.                                                                          |
+| `listJournals`        | query    | All live journals as `{ id, name }`, sorted by name — the list screens need no more; use `getJournalConfig` for the forms. |
+| `journalExists`       | query    | Whether journal `id` exists and is not tombstoned.                                                                         |
+| `journalExistsByName` | query    | Whether a journal with `name` exists.                                                                                      |
+| `deleteJournal`       | mutation | Tombstones every file of the journal (config + all day records) so other devices converge. Returns `{ path }`.             |
 
 ### Day records
 
-| Procedure          | Kind     | Notes                                                                                                                                                                                         |
-| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storeDayRecord`   | mutation | Replace a whole day record. Returns `{ path }`.                                                                                                                                               |
-| `storeFormEntry`   | mutation | Merge one form entry into the day's record: sets `dailyFormEntry` (absent until first stored; replace-by-id thereafter) or appends a quick entry (idempotent by id). Returns the merged record.                                                                       |
-| `getDayRecord`     | query    | One record by journal + date (`YYYY-MM-DD`).                                                                                                                                                  |
-| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal — used to build the grid. `summary` is the first submitted field marked `summary` in the journal's form config, or null. |
-| `getDayRecordById` | query    | A record plus its journal config, found by the record's **id** regardless of which journal or date holds it.                                                                                  |
-| `deleteDayRecord`  | mutation | Tombstones the day's record. Returns the tombstoned path.                                                                                                                                     |
+| Procedure          | Kind     | Notes                                                                                                                                                                                           |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storeDayRecord`   | mutation | Replace a whole day record. Returns `{ path }`.                                                                                                                                                 |
+| `storeFormEntry`   | mutation | Merge one form entry into the day's record: sets `dailyFormEntry` (absent until first stored; replace-by-id thereafter) or appends a quick entry (idempotent by id). Returns the merged record. |
+| `getDayRecord`     | query    | One record by journal + date (`YYYY-MM-DD`).                                                                                                                                                    |
+| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal — used to build the grid. `summary` is the first submitted field marked `summary` in the journal's form config, or null.   |
+| `getDayRecordById` | query    | A record plus its journal config, found by the record's **id**. Pass `journalId` to search only that journal; omit it to search every journal.                                                  |
+| `deleteDayRecord`  | mutation | Tombstones the day's record. Returns the tombstoned path.                                                                                                                                       |
 
 Journals must exist before their day records can be written; a
 `storeDayRecord`/`storeFormEntry` for a missing journal fails with `NOT_FOUND`.

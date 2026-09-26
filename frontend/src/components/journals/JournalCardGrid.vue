@@ -16,7 +16,7 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import type { JournalConfiguration } from "@shared/types";
+import type { JournalListItem } from "@shared/types";
 
 export default defineComponent({
 	name: "JournalCardGrid",
@@ -38,7 +38,7 @@ export default defineComponent({
 	},
 	props: {
 		journals: {
-			type: Array as () => JournalConfiguration[],
+			type: Array as () => JournalListItem[],
 			required: true,
 		},
 		loading: { type: Boolean, default: false },
@@ -58,16 +58,16 @@ export default defineComponent({
 	},
 	emits: ["select", "delete", "configure-daily", "configure-quick"],
 	methods: {
-		selectJournal(journal: JournalConfiguration) {
+		selectJournal(journal: JournalListItem) {
 			this.$emit("select", journal);
 		},
-		deleteJournal(journal: JournalConfiguration) {
+		deleteJournal(journal: JournalListItem) {
 			this.$emit("delete", journal);
 		},
-		configureDaily(journal: JournalConfiguration) {
+		configureDaily(journal: JournalListItem) {
 			this.$emit("configure-daily", journal);
 		},
-		configureQuick(journal: JournalConfiguration) {
+		configureQuick(journal: JournalListItem) {
 			this.$emit("configure-quick", journal);
 		},
 	},

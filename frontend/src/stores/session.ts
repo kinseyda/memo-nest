@@ -36,13 +36,13 @@ export const useSessionStore = defineStore("session", () => {
 		const account = await getOfflineAccount();
 		offlineAccount.value = account ?? null;
 		if (account) {
-			setLocalUser({
+			await setLocalUser({
 				sub: account.userId,
 				username: account.username ?? undefined,
 				name: account.displayName ?? undefined,
 			});
 		} else {
-			setLocalUser(null);
+			await setLocalUser(null);
 		}
 		state.value = account ? "offlineLocked" : "anonymous";
 	}
@@ -61,6 +61,13 @@ export const useSessionStore = defineStore("session", () => {
 		else state.value = "anonymous";
 	}
 
+	// Swaps in a record that was just written to storage, so the in-memory
+	// identity never lags the persisted one. A profile fetch landing after a
+	// sign-in uses this to replace the name-only record the sign-in wrote.
+	function rememberOfflineAccount(account: OfflineAccount): void {
+		offlineAccount.value = account;
+	}
+
 	async function unlockOffline(): Promise<UnlockResult> {
 		if (state.value === "offlineUnlocked") return { ok: true };
 		const result = await promptDeviceAuth();
@@ -70,11 +77,14 @@ export const useSessionStore = defineStore("session", () => {
 
 	// Called right after a local account is created. The device authentication
 	// happened in the login screen before creation; afterwards the state is
-	// simply granted for this session (a later re-entry prompts again).
-	function activateLocalAccount(account: OfflineAccount): void {
+	// simply granted for this session (a later re-entry prompts again). Awaited
+	// so the device store is attached before the caller navigates to a view
+	// that reads it.
+	async function activateLocalAccount(account: OfflineAccount): Promise<void> {
 		offlineAccount.value = account;
-		setLocalUser({
+		await setLocalUser({
 			sub: account.userId,
+			username: account.username ?? undefined,
 			name: account.displayName ?? undefined,
 		});
 		state.value = "offlineUnlocked";
@@ -106,11 +116,13 @@ export const useSessionStore = defineStore("session", () => {
 		preferServerSignIn.value = false;
 	}
 
-	// Explicit sign-out (and nothing else) wipes the offline account, which is
-	// intentionally kept on mere session expiry so offline access survives.
-	function clearAccount(): void {
+	// Drops the offline account outright, leaving no way back into the device's
+	// journal: the debug reset, which wipes the data too. Signing out and a
+	// session dying both go through lockOffline instead, because the envelopes
+	// are still on disk and the device lock is enough to reach them.
+	async function clearAccount(): Promise<void> {
 		offlineAccount.value = null;
-		setLocalUser(null);
+		await setLocalUser(null);
 		state.value = "anonymous";
 	}
 
@@ -125,6 +137,7 @@ export const useSessionStore = defineStore("session", () => {
 		restore,
 		noteSignedIn,
 		lockOffline,
+		rememberOfflineAccount,
 		unlockOffline,
 		activateLocalAccount,
 		attachServer,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FieldType } from "./types.js";
+import { FieldType, JournalListItem } from "./types.js";
 import { journalFileNamePattern, journalIdPattern } from "./paths.js";
 import type { ScanEntry } from "./fileStore.js";
 
@@ -109,6 +109,9 @@ export const dayRecordSchema = z.object({
 	quickFormEntries: z.array(formEntrySchema),
 });
 
+// Day record ids are unique across the account, so a lookup that does not know
+// which journal holds the record can still find it by scanning. Kept separate
+// from getDayRecordByIdInputSchema, which can scope the search.
 export const dayRecordByIdInputSchema = z.object({
 	dayRecordId: z.string(),
 });
@@ -190,11 +193,29 @@ export const journalExistsOutputSchema = z.object({
 	exists: z.boolean(),
 });
 
+// What the journals list needs to render a row. Deliberately not
+// journalConfigSchema: both journals screens only ever read the id and the name,
+// and a full config carries every form group and field definition with it. The
+// ZodType annotation ties this runtime schema to that one interface so they
+// cannot drift apart.
+export const journalListItemSchema: z.ZodType<JournalListItem> = z.object({
+	id: z.string(),
+	name: z.string(),
+});
+
 export const dayRecordListItemSchema = z.object({
 	fileName: z.string(),
 	id: z.string(),
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 	summary: z.string().nullable(),
+});
+
+// The journal a record id belongs to. Day record ids are unique across the
+// account, but the caller always knows which journal it is browsing, so naming
+// it lets the lookup skip every other journal's files.
+export const getDayRecordByIdInputSchema = z.object({
+	dayRecordId: z.string(),
+	journalId: journalIdSchema.optional(),
 });
 
 export const getDayRecordByIdOutputSchema = z.object({

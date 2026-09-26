@@ -2,7 +2,7 @@
 import { defineComponent } from "vue";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { isNative } from "@/lib/localApi";
+import { isNative } from "@/lib/platform";
 
 // Native-only server selector for the auth screens. The web build is always
 // served by the instance it talks to, so there is nothing to configure there;

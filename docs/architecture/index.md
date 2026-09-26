@@ -110,8 +110,20 @@ interface FileStore {
 	deletePhysical(userId, path): Promise<void>; // remove file after sync confirms
 	applyRemote(userId, path, incoming): Promise<ApplyRemoteResult>; // LWW
 	scan(userId): Promise<Record<string, ScanEntry>>; // derived manifest
+	scanEnvelopes(userId): Promise<Record<string, StoredEnvelope>>; // manifest with payloads
+	scanJournalConfigs(userId): Promise<Record<string, StoredEnvelope>>; // configs only
 }
 ```
+
+The three scans differ only in how much they read, and they are ordered by
+cost. `scan` needs every path (tombstoning a journal touches all of them);
+`scanEnvelopes` adds the payloads for callers that need record contents;
+`scanJournalConfigs` reads only `<journalId>/config.json`, because the filename
+is fixed by `configPathFor` and the journal ids are the directory names. Listing
+journals — the first read of a session — uses the narrowest one, so it costs one
+read per journal instead of one per stored file. Reads within a scan run with
+bounded concurrency (`shared/concurrency.ts`), which matters most on device
+where each one is a Capacitor bridge round trip.
 
 Every stored entity is wrapped in an **envelope**:
 
@@ -144,30 +156,40 @@ device:
    forever.
 2. **Apply locally.** Each pulled envelope is written through the device store
    (LWW on the device side too).
-3. **Push.** Send the device's **full set** of envelopes. The server applies
-   journal configs before their day records, so a journal created offline
-   exists by the time its records arrive. Live payloads are validated against
-   their entity schema before being written; a malformed one fails the whole
-   push loudly. A record whose journal has not reached the server yet is
-   skipped per-item (`journalMissing`) rather than failing — a later pull or
-   the config in the same batch converges it.
+3. **Push.** Send the local writes the server has not confirmed. Each write adds
+   its path to a device-side **dirty set** (persisted, because an in-memory set
+   would strand a write made just before the app was killed), and a path leaves
+   it as soon as the server returns a result for it — applied or rejected as
+   stale. The server applies journal configs before their day records, so a
+   journal created offline exists by the time its records arrive. Live payloads
+   are validated against their entity schema before being written; a malformed
+   one fails the whole push loudly. A record whose journal has not reached the
+   server yet is skipped per-item (`journalMissing`) rather than failing — a
+   later pull or the config in the same batch converges it. A tombstone pulled
+   from another device is queued in the dirty set too, so the same run gets the
+   acknowledgement that retires it.
 4. **Retire tombstones.** After the server confirms a path is deleted
    (`currentDeleted: true`), the device physically removes the file, double-
    checking the local envelope really is a tombstone first. The server keeps
    the tombstone so other devices still learn about the delete.
 
-Because pushing the full set is safe (the server rejects anything stale by
-LWW), there is no ordering, causality, or per-item protocol state — the store
-itself is the durable change log, so there is no separate outbox file either.
+Because the server rejects anything stale by LWW, re-sending an envelope it
+already holds can never win — so the dirty set, not a full push, is what keeps
+the payload proportional to the edits. There is still no ordering, causality, or
+per-item protocol state: the store itself is the durable change log, so there is
+no separate outbox file either.
 
 ### What triggers a sync (native only)
 
 App start into an authenticated screen, sign-in / offline unlock, any local
 edit (debounced 500 ms), the network coming back, the app returning to the
-foreground, navigating the journals/entries screens, a 60-second foreground
-poll, and tapping the status pill (which always shows the last sync time).
-Transport failures mark the app offline and leave local changes pending;
-anything else surfaces as a message in the status pill.
+foreground, reading through the repository, a 60-second foreground poll, and
+tapping the status pill (which always shows the last sync time). Reads converge
+too, but a read arriving within 15 s of a successful sync skips the round trip —
+the poll, the foreground hook and the post-write flush already cover that
+window, so re-pulling for every navigation would only add latency. Transport
+failures mark the app offline and leave local changes pending; anything else
+surfaces as a message in the status pill.
 
 ## Auth
 

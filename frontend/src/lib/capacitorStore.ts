@@ -9,7 +9,8 @@ import type {
 	FileStore,
 	StoredEnvelope,
 } from "@shared/fileStore";
-import { journalPathPattern } from "@shared/paths";
+import { configFileName, journalPathPattern } from "@shared/paths";
+import { STORE_CONCURRENCY, mapWithConcurrency } from "@shared/concurrency";
 
 // On-device mirror of backend/src/fsStore.ts. Envelopes live in the app's
 // Documents directory under memonest/<userId>/<journalId>/…, in the same
@@ -92,6 +93,96 @@ async function writeEnvelope(
 	});
 }
 
+// Directory names (or file names) under one path. A directory that vanished
+// mid-scan reads as empty rather than failing the whole operation.
+async function readDirNames(
+	path: string,
+	kind: "directory" | "file",
+	suffix?: string,
+): Promise<string[]> {
+	try {
+		const result = await Filesystem.readdir({
+			path,
+			directory: Directory.Documents,
+		});
+		return result.files
+			.filter(
+				(f) =>
+					f.type === kind && (suffix === undefined || f.name.endsWith(suffix)),
+			)
+			.map((f) => f.name);
+	} catch (error) {
+		if (isMissing(error)) return [];
+		throw error;
+	}
+}
+
+// The user's journal directory names. Their ids are the directory names, so
+// this pair of listings is the only enumeration every read path needs. It
+// reaches through the user directory rather than listing memonest/ alone,
+// because the layout is memonest/<userId>/<journalId>/<file>.json.
+async function listJournalIds(userId: string): Promise<string[]> {
+	const userPath = `${BASE_DIR}/${userId}`;
+	if ((await readDirNames(BASE_DIR, "directory", userId)).length === 0) {
+		return [];
+	}
+	return readDirNames(userPath, "directory");
+}
+
+// Reads the given logical paths concurrently, dropping the ones that are
+// unreadable: a malformed envelope or one that vanished mid-scan is simply not
+// part of the result. Concurrency matters more here than on the server, since
+// every one of these is a round trip across the Capacitor bridge.
+async function readEnvelopes(
+	userId: string,
+	paths: readonly string[],
+): Promise<Record<string, StoredEnvelope>> {
+	const found = await mapWithConcurrency(
+		paths,
+		STORE_CONCURRENCY,
+		async (path): Promise<[string, StoredEnvelope] | undefined> => {
+			try {
+				const envelope = await readEnvelope(userId, path);
+				return envelope ? [path, envelope] : undefined;
+			} catch {
+				return undefined;
+			}
+		},
+	);
+	const envelopes: Record<string, StoredEnvelope> = {};
+	for (const entry of found) {
+		if (entry) envelopes[entry[0]] = entry[1];
+	}
+	return envelopes;
+}
+
+// Every envelope the user has, keyed by path. `scan` and `scanJournalConfigs`
+// are narrower views, but all three read each file at most once, so a caller
+// never pays for two full passes over the store.
+async function readAllEnvelopes(
+	userId: string,
+): Promise<Record<string, StoredEnvelope>> {
+	const journalIds = await listJournalIds(userId);
+	const fileNames = await mapWithConcurrency(
+		journalIds,
+		STORE_CONCURRENCY,
+		async (journalId) => ({
+			journalId,
+			files: await readDirNames(
+				`${BASE_DIR}/${userId}/${journalId}`,
+				"file",
+				".json",
+			),
+		}),
+	);
+	return readEnvelopes(
+		userId,
+		fileNames.flatMap(({ journalId, files }) =>
+			files.map((file) => `${journalId}/${file}`),
+		),
+	);
+}
+
 // Single-user device store: every path is scoped by the userId the router runs
 // under (the offline account's sub), which is exactly the scope the server and
 // the sync protocol use.
@@ -141,67 +232,30 @@ export const deviceStore: FileStore = {
 	},
 
 	async scan(userId) {
+		const envelopes = await readAllEnvelopes(userId);
 		const manifest: Record<string, { updatedAt: number; deleted?: boolean }> =
 			{};
-		// Layout: memonest/<userId>/<journalId>/<file>.json, mirroring the server
-		// data dir, so manifest keys keep the {journalId}/config.json shape too.
-		let userDirs: FileInfo[];
-		try {
-			const result = await Filesystem.readdir({
-				path: BASE_DIR,
-				directory: Directory.Documents,
-			});
-			userDirs = result.files.filter(
-				(f) => f.type === "directory" && f.name === userId,
-			);
-		} catch (error) {
-			if (isMissing(error)) return manifest;
-			throw error;
-		}
-		for (const userDir of userDirs) {
-			const userPath = `${BASE_DIR}/${userDir.name}`;
-			let journalDirs: FileInfo[];
-			try {
-				const result = await Filesystem.readdir({
-					path: userPath,
-					directory: Directory.Documents,
-				});
-				journalDirs = result.files.filter((f) => f.type === "directory");
-			} catch {
-				// A user dir that vanished mid-scan is simply not in the manifest.
-				continue;
-			}
-			for (const journalDir of journalDirs) {
-				const journalPath = `${userPath}/${journalDir.name}`;
-				let journalFiles: FileInfo[];
-				try {
-					const result = await Filesystem.readdir({
-						path: journalPath,
-						directory: Directory.Documents,
-					});
-					journalFiles = result.files.filter(
-						(f) => f.type === "file" && f.name.endsWith(".json"),
-					);
-				} catch {
-					// A journal dir that vanished mid-scan is simply not in the manifest.
-					continue;
-				}
-				for (const file of journalFiles) {
-					const path = `${journalDir.name}/${file.name}`;
-					try {
-						const envelope = await readEnvelope(userId, path);
-						if (!envelope) continue;
-						manifest[path] =
-							envelope.deleted === true
-								? { updatedAt: envelope.updatedAt, deleted: true }
-								: { updatedAt: envelope.updatedAt };
-					} catch {
-						// A malformed envelope is not part of the syncable manifest.
-						continue;
-					}
-				}
-			}
+		for (const [path, envelope] of Object.entries(envelopes)) {
+			manifest[path] =
+				envelope.deleted === true
+					? { updatedAt: envelope.updatedAt, deleted: true }
+					: { updatedAt: envelope.updatedAt };
 		}
 		return manifest;
+	},
+
+	async scanEnvelopes(userId) {
+		return readAllEnvelopes(userId);
+	},
+
+	async scanJournalConfigs(userId) {
+		// The config filename is fixed, so the journal ids from the directory
+		// listings are enough to build the paths — no per-journal listing, and no
+		// day record is ever opened.
+		const journalIds = await listJournalIds(userId);
+		return readEnvelopes(
+			userId,
+			journalIds.map((journalId) => `${journalId}/${configFileName}`),
+		);
 	},
 };

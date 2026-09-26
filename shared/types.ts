@@ -11,6 +11,13 @@ export interface JournalConfiguration extends Entity {
 	quickFormConfiguration: FormConfiguration;
 }
 
+// The list-row shape returned by `listJournals`: just what a journal card needs.
+// The full JournalConfiguration (with every form group and field) is fetched on
+// demand by `getJournalConfig`, so the list never pays for it.
+export interface JournalListItem extends Entity {
+	name: string;
+}
+
 export interface DayRecord extends Entity {
 	date: string; // YYYY-MM-DD
 	// The single daily form submission for this day; absent until the first
