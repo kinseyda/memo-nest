@@ -52,14 +52,15 @@ export default defineComponent({
 		backToJournal() {
 			// The route needs the journalId to land back on the entries list; if
 			// the journal never loaded, fall back to the journals grid so the
-			// route can't be left dangling.
+			// route can't be left dangling. all=1 keeps that fallback on the grid
+			// instead of resuming into the remembered journal.
 			this.$router.push(
 				this.journal
 					? {
 							name: "journalEntries",
 							params: { journalId: this.journal.id },
 						}
-					: { name: "entries" },
+					: { name: "entries", query: { all: "1" } },
 			);
 		},
 		async deleteEntry() {

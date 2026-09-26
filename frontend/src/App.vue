@@ -81,6 +81,20 @@ export default defineComponent({
 		async loadMe() {
 			this.meError = null;
 			this.me = null;
+			// A device-local account has no server profile to fetch; the cached
+			// record is the whole identity and must not be persisted over as a
+			// fake server account (getMe would not reach a server anyway).
+			const account = this.sessionStore.offlineAccount;
+			if (account?.kind === "local") {
+				this.me = {
+					id: account.userId,
+					username: account.username,
+					email: null,
+					fullName: account.displayName,
+					claims: { sub: account.userId },
+				};
+				return;
+			}
 			try {
 				this.me = await getMe();
 			} catch (error) {
@@ -126,9 +140,9 @@ export default defineComponent({
 					Could not load auth data from the API: {{ meError }}
 				</div>
 
-<AppLayout>
-				<RouterView />
-			</AppLayout>
+				<AppLayout>
+					<RouterView />
+				</AppLayout>
 			</div>
 		</div>
 

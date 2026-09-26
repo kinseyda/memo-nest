@@ -189,3 +189,11 @@ export function nodeFsStore(baseDir: string): FileStore {
 }
 
 export const serverFsStore = nodeFsStore(dataDir());
+
+// Removes every file a user owns, outright (no tombstones): used when the
+// account itself is deleted, so nothing converges anywhere afterwards.
+export async function deleteUserDataDir(userId: string): Promise<void> {
+	await withFsRetry(() =>
+		rm(join(dataDir(), userId), { recursive: true, force: true }),
+	);
+}

@@ -1,9 +1,11 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { getRecoveryCodes, signOutUser } from "@/lib/auth";
+import { deleteServerAccount, getRecoveryCodes, signOutUser } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
+import { resetDeviceDataStore } from "@/lib/capacitorStore";
+import { isNative } from "@/lib/localApi";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +49,7 @@ export default defineComponent({
 			email: null as string | null,
 			codes: null as string[] | null,
 			generating: false,
+			resetting: false,
 			themeStore: useThemeStore(),
 			sessionStore: useSessionStore(),
 			debugStore: useDebugModeStore(),
@@ -60,6 +63,23 @@ export default defineComponent({
 		} catch {
 			// The header shows who is signed in; settings stay usable without it.
 		}
+	},
+	computed: {
+		// A device-local account has no server identity and no credentials to
+		// sign out of; server-only features are hidden for it.
+		isLocalAccount(): boolean {
+			return this.sessionStore.isLocalAccount;
+		},
+		accountName(): string {
+			return (
+				this.username ?? this.sessionStore.offlineAccount?.displayName ?? "—"
+			);
+		},
+		resetDescription(): string {
+			return this.isLocalAccount
+				? "Wipes the journal data stored on this device. This cannot be undone."
+				: "Wipes the journal data stored on this device and permanently deletes the linked server account, including its journal data, recovery codes, and sessions. This cannot be undone.";
+		},
 	},
 	methods: {
 		async generate() {
@@ -87,6 +107,20 @@ export default defineComponent({
 				this.$router.push({ name: "signIn" });
 			}
 		},
+		// A local account's sign-out locks the device back out of it rather than
+		// deleting anything: the journal only exists on this device, so its
+		// record and data stay, and re-entry re-authenticates with the device.
+		async signOutLocal() {
+			this.sessionStore.lockOffline();
+			await this.$router.push({ name: "signIn" });
+			toast.success("Signed out. Unlock this device to get back in.");
+		},
+		connectToServer() {
+			// The router guard bounces public routes off an offline-unlocked
+			// device; request the connect screen explicitly so it renders.
+			this.sessionStore.requestServerSignIn();
+			this.$router.push({ name: "connectServer" });
+		},
 		// Enabling is a one-way gate; the alert dialog confirms the opt-in.
 		enableDebugMode() {
 			this.debugStore.set(true);
@@ -96,6 +130,36 @@ export default defineComponent({
 		disableDebugMode() {
 			this.debugStore.set(false);
 			toast.success("Debug mode disabled.");
+		},
+		// Debug-only factory reset: wipe this device's journal data directory
+		// and, when signed into a server account, delete that account (and its
+		// server-side data) entirely. Ends on the sign-in screen.
+		async resetData() {
+			this.resetting = true;
+			try {
+				if (isNative()) {
+					await resetDeviceDataStore();
+				}
+				if (!this.sessionStore.isLocalAccount) {
+					await deleteServerAccount();
+				}
+			} catch (error) {
+				toast.error(`Reset failed: ${errorMessage(error)}`);
+				return;
+			} finally {
+				this.resetting = false;
+			}
+			// The tokens are orphaned whether or not a server account existed;
+			// ignore sign-out failures (the account may already be gone).
+			try {
+				await signOutUser();
+			} catch {
+				// Dropping local state below is what actually matters.
+			}
+			await clearOfflineAccount();
+			this.sessionStore.clearAccount();
+			await this.$router.push({ name: "signIn" });
+			toast.success("Data reset. The app is back to a fresh state.");
 		},
 	},
 });
@@ -109,8 +173,11 @@ export default defineComponent({
 		/>
 
 		<div class="flex flex-col gap-4">
-			<SettingsRow label="Username">{{ username ?? "—" }}</SettingsRow>
+			<SettingsRow label="Name">{{ accountName }}</SettingsRow>
 			<SettingsRow label="Email">{{ email ?? "—" }}</SettingsRow>
+			<SettingsRow label="Account type">
+				{{ isLocalAccount ? "Local (this device only)" : "Server account" }}
+			</SettingsRow>
 			<SettingsRow label="Language">English</SettingsRow>
 
 			<SettingsSection
@@ -155,6 +222,7 @@ export default defineComponent({
 			</SettingsSection>
 
 			<SettingsSection
+				v-if="!isLocalAccount"
 				title="Recovery codes"
 				description="One-time codes that can reset your password if you ever forget it. Generating a new set invalidates the previous one. They are shown only once — store them somewhere safe."
 			>
@@ -196,7 +264,7 @@ export default defineComponent({
 							<AlertDialogHeader>
 								<AlertDialogTitle>Enable debug mode?</AlertDialogTitle>
 								<AlertDialogDescription>
-									Debug mode adds buttons for testing that may affect your data. 
+									Debug mode adds buttons for testing that may affect your data.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
 							<AlertDialogFooter>
@@ -210,20 +278,65 @@ export default defineComponent({
 				</template>
 
 				<p class="text-xs text-muted-foreground">
-					{{
-						debugStore.enabled
-							? "Debug mode is on."
-							: "Debug mode is off."
-					}}
+					{{ debugStore.enabled ? "Debug mode is on." : "Debug mode is off." }}
 				</p>
 			</SettingsSection>
 
 			<SettingsSection
-				title="Sign out"
-				description="Sign out of MemoNest on this device."
+				v-if="debugStore.enabled"
+				title="Reset app data"
+				:description="resetDescription"
 			>
 				<template #actions>
-					<Button variant="destructive" @click="signOut">Sign out</Button>
+					<AlertDialog>
+						<AlertDialogTrigger as-child>
+							<Button variant="destructive" :disabled="resetting">
+								{{ resetting ? "Resetting…" : "Reset data and account" }}
+							</Button>
+						</AlertDialogTrigger>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>Reset all data?</AlertDialogTitle>
+								<AlertDialogDescription>
+									{{ resetDescription }}
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel>Cancel</AlertDialogCancel>
+								<AlertDialogAction @click="resetData">
+									Reset everything
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
+				</template>
+			</SettingsSection>
+
+			<SettingsSection
+				v-if="isLocalAccount"
+				title="Link to a server account"
+				description="Your journal currently exists only on this device. Linking it to a MemoNest server account copies your entries into that account and keeps them in sync from then on. Signing in (or creating an account) on the next screen performs the link."
+			>
+				<template #actions>
+					<Button @click="connectToServer">Connect to a server</Button>
+				</template>
+			</SettingsSection>
+
+			<SettingsSection
+				title="Sign out"
+				:description="
+					isLocalAccount
+						? 'Locks this device out of your local journal. You unlock again with your screen lock.'
+						: 'Sign out of MemoNest on this device.'
+				"
+			>
+				<template #actions>
+					<Button
+						variant="destructive"
+						@click="isLocalAccount ? signOutLocal() : signOut()"
+					>
+						Sign out
+					</Button>
 				</template>
 			</SettingsSection>
 		</div>

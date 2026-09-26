@@ -1,10 +1,10 @@
 import express from "express";
 import cors from "cors";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { getUser } from "supertokens-node";
+import { deleteUser, getUser } from "supertokens-node";
 import { createAppRouter } from "../../shared/router.js";
 import { createContext } from "./trpc.js";
-import { serverFsStore } from "./fsStore.js";
+import { deleteUserDataDir, serverFsStore } from "./fsStore.js";
 import {
 	authErrorHandler,
 	authMiddleware,
@@ -125,6 +125,36 @@ export function createApp(): express.Express {
 			createContext,
 		}),
 	);
+
+	// Permanently deletes the signed-in user: the SuperTokens account (sessions,
+	// credentials, metadata, recovery codes) and every journal file they own.
+	// Exposed for the debug-mode "reset" in the app; the account is not gone
+	// from devices that hold a stale offline record until they sign out.
+	app.post("/account/delete", async (req, res) => {
+		let session:
+			import("supertokens-node/recipe/session").SessionContainer | undefined;
+		try {
+			session = await Session.getSession(req, res, { sessionRequired: true });
+		} catch {
+			res.status(401).json({ error: "Authentication required" });
+			return;
+		}
+		const userId = session!.getUserId();
+		try {
+			await deleteUser(userId);
+		} catch (error) {
+			console.error("[auth] Could not delete user:", error);
+			res.status(500).json({ error: "Could not delete the account." });
+			return;
+		}
+		try {
+			await deleteUserDataDir(userId);
+		} catch (error) {
+			// The account is already gone; orphaned files are a disk hygiene issue.
+			console.warn("[auth] Could not remove data dir:", error);
+		}
+		res.json({ ok: true });
+	});
 
 	app.get("/health", (_req, res) => {
 		res.json({ status: "ok" });

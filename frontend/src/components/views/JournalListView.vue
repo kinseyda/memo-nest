@@ -4,6 +4,7 @@ import { z } from "zod";
 import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
+import { getLastJournalId } from "@/lib/lastJournal";
 import { createDefaultJournal } from "@shared/defaults";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,13 +33,38 @@ export default defineComponent({
 				this.journals.length === 1 ? "journal" : "journals"
 			} created`;
 		},
+		// ?all=1 is an explicit request for the grid, which is how the in-journal
+		// "Back to journals" actions reach it: without the marker the resume below
+		// would bounce them straight back into the journal they just left.
+		showAllJournals(): boolean {
+			return this.$route.query.all === "1";
+		},
 	},
 	mounted() {
-		// The repository read converges with the server first (a no-op on the
-		// web thin client), so the grid reflects edits made elsewhere.
-		void this.loadJournals();
+		void this.openJournals();
 	},
 	methods: {
+		// This list is where a cold start, a sign-in and the journal nav item all
+		// land, so hand the user back to the journal they were last in. The
+		// journals load first because a remembered journal that no longer exists
+		// has to fall back to the grid instead of opening an unloadable view.
+		async openJournals() {
+			// The repository read converges with the server first (a no-op on the
+			// web thin client), so the grid reflects edits made elsewhere.
+			await this.loadJournals();
+			if (this.showAllJournals) return;
+			const lastJournalId = await getLastJournalId();
+			if (!lastJournalId) return;
+			if (!this.journals.some((journal) => journal.id === lastJournalId)) {
+				return;
+			}
+			// Replace, so backing out of the resumed journal skips the grid the
+			// user never meant to stop on.
+			this.$router.replace({
+				name: "journalEntries",
+				params: { journalId: lastJournalId },
+			});
+		},
 		async loadJournals() {
 			this.loadingJournals = true;
 			try {

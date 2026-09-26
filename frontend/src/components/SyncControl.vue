@@ -1,6 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { useConnectivityStore } from "@/stores/connectivity";
+import { useSessionStore } from "@/stores/session";
 import { useSyncStore } from "@/stores/sync";
 import { syncEngine } from "@/lib/sync";
 
@@ -9,11 +10,16 @@ export default defineComponent({
 	data() {
 		return {
 			connectivity: useConnectivityStore(),
+			sessionStore: useSessionStore(),
 			syncStore: useSyncStore(),
 		};
 	},
 	computed: {
 		show(): boolean {
+			// A device-local account never syncs, so the status would only ever
+			// mislead ("Synced" from another account's history, "Offline" for a
+			// mode, not a connection).
+			if (this.sessionStore.isLocalAccount) return false;
 			return (
 				this.syncStore.syncing ||
 				this.syncStore.pendingCount > 0 ||

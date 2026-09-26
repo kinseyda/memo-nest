@@ -63,13 +63,35 @@ export async function doesSessionExist(): Promise<boolean> {
 	return Session.doesSessionExist();
 }
 
+// An unreachable backend (wrong host, firewall dropping packets) can leave the
+// recipe fetches below open for the platform's full TCP connect timeout without
+// settling or failing, so bound them the way trpc.ts and the session probe do.
+// Without this a sign-in against a dead server would spin forever with no error
+// toast.
+const AUTH_NETWORK_TIMEOUT_MS = 10_000;
+
+function timeBound<T>(promise: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		promise,
+		new Promise<never>((_, reject) => {
+			timer = setTimeout(
+				() => reject(new Error("The server did not respond in time.")),
+				AUTH_NETWORK_TIMEOUT_MS,
+			);
+		}),
+	]).finally(() => clearTimeout(timer));
+}
+
 export async function signInUser(identifier: string, password: string) {
-	return EmailPassword.signIn({
-		formFields: [
-			{ id: "email", value: identifier },
-			{ id: "password", value: password },
-		],
-	});
+	return timeBound(
+		EmailPassword.signIn({
+			formFields: [
+				{ id: "email", value: identifier },
+				{ id: "password", value: password },
+			],
+		}),
+	);
 }
 
 export async function signUpUser(input: {
@@ -77,34 +99,59 @@ export async function signUpUser(input: {
 	email?: string;
 	password: string;
 }) {
-	return EmailPassword.signUp({
-		formFields: [
-			// The backend stores the username in the recipe's "email" field and keeps
-			// the optional real email in "actualEmail" (our own registry).
-			{ id: "email", value: input.username },
-			{ id: "actualEmail", value: input.email ?? "" },
-			{ id: "password", value: input.password },
-		],
-	});
+	return timeBound(
+		EmailPassword.signUp({
+			formFields: [
+				// The backend stores the username in the recipe's "email" field and keeps
+				// the optional real email in "actualEmail" (our own registry).
+				{ id: "email", value: input.username },
+				{ id: "actualEmail", value: input.email ?? "" },
+				{ id: "password", value: input.password },
+			],
+		}),
+	);
 }
 
 export async function sendResetPasswordEmail(identifier: string) {
-	return EmailPassword.sendPasswordResetEmail({
-		formFields: [{ id: "email", value: identifier }],
-	});
+	return timeBound(
+		EmailPassword.sendPasswordResetEmail({
+			formFields: [{ id: "email", value: identifier }],
+		}),
+	);
 }
 
 export async function submitNewPassword(newPassword: string) {
-	return EmailPassword.submitNewPassword({
-		formFields: [{ id: "password", value: newPassword }],
-	});
+	return timeBound(
+		EmailPassword.submitNewPassword({
+			formFields: [{ id: "password", value: newPassword }],
+		}),
+	);
 }
 
 // The recovery endpoints live outside /auth, so the web-js fetch interceptor
-// does not attach the access token; it is sent explicitly.
+// does not attach the access token; it is sent explicitly. These raw fetches
+// get the same guard: abort the request on timeout instead of letting it hang.
+async function fetchWithTimeout(
+	input: Parameters<typeof fetch>[0],
+	init?: RequestInit,
+): Promise<Response> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), AUTH_NETWORK_TIMEOUT_MS);
+	try {
+		return await fetch(input, { ...init, signal: controller.signal });
+	} catch (error) {
+		if (controller.signal.aborted) {
+			throw new Error("The server did not respond in time.");
+		}
+		throw error;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 async function authorizedPost(path: string, body: unknown): Promise<Response> {
 	const accessToken = await Session.getAccessToken();
-	return fetch(`${getBackendUrl()}${path}`, {
+	return fetchWithTimeout(`${getBackendUrl()}${path}`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -131,17 +178,36 @@ export async function getRecoveryCodes(): Promise<string[]> {
 export type RedeemRecoveryCodeResult =
 	{ ok: true } | { ok: false; error: string };
 
+// Permanently deletes the signed-in user's account on the server (credentials,
+// metadata, and their journal data). Used by the debug-mode reset; afterwards
+// the session tokens are orphaned, so the caller clears local state too.
+export async function deleteServerAccount(): Promise<void> {
+	const res = await fetchWithTimeout(`${getBackendUrl()}/account/delete`, {
+		method: "POST",
+		headers: { Authorization: `Bearer ${await Session.getAccessToken()}` },
+	});
+	if (!res.ok) {
+		const detail = (await res.json().catch(() => null)) as {
+			error?: string;
+		} | null;
+		throw new Error(detail?.error ?? "Could not delete the account.");
+	}
+}
+
 export async function redeemRecoveryCode(input: {
 	username: string;
 	code: string;
 	newPassword: string;
 }): Promise<RedeemRecoveryCodeResult> {
 	try {
-		const res = await fetch(`${getBackendUrl()}/recovery/change-password`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(input),
-		});
+		const res = await fetchWithTimeout(
+			`${getBackendUrl()}/recovery/change-password`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(input),
+			},
+		);
 		if (res.ok) {
 			return { ok: true };
 		}

@@ -2,6 +2,7 @@ import { App } from "@capacitor/app";
 import { getTrpc } from "./trpc";
 import { deviceStore } from "./capacitorStore";
 import { getLocalApi, getLocalUserId, isNative } from "./localApi";
+import { getOfflineAccount } from "./offlineAuth";
 import { getPref, setPref } from "./preferences";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSyncStore } from "@/stores/sync";
@@ -52,7 +53,11 @@ class SyncEngine {
 
 	// A local write just happened; it is "pending" until the next successful
 	// sync acknowledges it. Drives the pending-count UI on the offline banner.
-	noteLocalChange(): void {
+	// A device-local account has no server to acknowledge anything, so its
+	// writes are never counted as pending.
+	async noteLocalChange(): Promise<void> {
+		const account = await getOfflineAccount();
+		if (account?.kind === "local") return;
 		this.pending += 1;
 		useSyncStore().pendingCount = this.pending;
 		this.scheduleFlush();
@@ -76,6 +81,10 @@ class SyncEngine {
 		this.wire();
 		const syncStore = useSyncStore();
 		if (!isNative()) return;
+		// A device-local account has no server to converge with until it is
+		// attached to one; syncing would only trip over the missing session.
+		const account = await getOfflineAccount();
+		if (account?.kind === "local") return;
 		const connectivity = useConnectivityStore();
 		// Classify the link first: a boot on a blackholed backend reports
 		// "online" until the reachability probe settles, and a pull against it

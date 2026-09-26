@@ -195,6 +195,18 @@ Design decisions that shape account management:
   metadata (user id + display strings) and gate offline access with the
   device's own biometrics / PIN / passcode. A session expiring never wipes
   that cache; only an explicit sign-out does.
+- **Device-local accounts.** MemoNest is usable with no server at all: on
+  offline first use (or by choice) native builds offer a local account — a
+  fresh user id generated on the device, the journal store rooted under it,
+  access gated by the device lock, and no server ever contacted. Such an
+  account appears in Account settings as "Local (this device only)", session
+  probing and sync are skipped until it is linked, and re-entry is the device
+  unlock. From Account settings the user can connect a server: the next
+  sign-in or sign-up **adopts** the local account by copying its envelopes
+  under the server user id (revisions preserved) and retargeting the sync
+  scope, after which normal sync converges the data with the server. Recovery
+  is inherently limited: a local account has no server-side copy, so a lost
+  device loses its journal.
 
 ## Security model
 

@@ -1,6 +1,7 @@
 import { getTrpc, type TrpcClient } from "./trpc";
 import { getLocalClient, isNative } from "./localApi";
 import { syncEngine } from "./sync";
+import { forgetLastJournal } from "./lastJournal";
 import { getOfflineAccount } from "./offlineAuth";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { isNetworkFailure } from "./errors";
@@ -33,7 +34,7 @@ function client(): TrpcClient {
 async function nativeWrite<T>(operation: () => Promise<T>): Promise<T> {
 	if (!isNative()) return operation();
 	const value = await operation();
-	syncEngine.noteLocalChange();
+	void syncEngine.noteLocalChange();
 	return value;
 }
 
@@ -114,6 +115,9 @@ export async function removeJournal(
 	journal: JournalConfiguration,
 ): Promise<JournalConfiguration[]> {
 	await deleteJournal({ journalId: journal.id });
+	// The journals list resumes into the last opened journal; drop the pointer
+	// here so deleting that journal leaves the list on the grid.
+	await forgetLastJournal(journal.id);
 	return listJournals();
 }
 
@@ -122,6 +126,18 @@ export async function removeJournal(
 // back to the non-secret account info cached on this device.
 export async function getMe(): Promise<MePayload> {
 	const connectivity = useConnectivityStore();
+	const account = await getOfflineAccount();
+	// A device-local account has no server profile; its cached record is the
+	// whole identity, online or not.
+	if (account?.kind === "local") {
+		return {
+			id: account.userId,
+			username: account.username,
+			email: null,
+			fullName: account.displayName,
+			claims: { sub: account.userId },
+		};
+	}
 	// Classify the link before deciding: on a backend already known to be
 	// unreachable, serve the cached profile immediately instead of waiting out
 	// a request timeout. The reachability probe and any later successful

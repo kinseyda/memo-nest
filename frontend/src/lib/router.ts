@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
 import { unlockLocalStore } from "./localApi";
+import { rememberLastJournal } from "./lastJournal";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 import JournalListView from "../components/views/JournalListView.vue";
@@ -12,6 +13,7 @@ import FormConfigView from "../components/views/FormConfigView.vue";
 import AccountSettingsView from "../components/views/AccountSettingsView.vue";
 import LoginView from "../components/views/LoginView.vue";
 import SignUpView from "../components/views/SignUpView.vue";
+import ConnectServerView from "../components/views/ConnectServerView.vue";
 import ForgotPasswordView from "../components/views/ForgotPasswordView.vue";
 import ResetPasswordView from "../components/views/ResetPasswordView.vue";
 
@@ -55,6 +57,12 @@ export const router = createRouter({
 			meta: { public: true },
 		},
 		{
+			path: "/connect-server",
+			name: "connectServer",
+			component: ConnectServerView,
+			meta: { public: true },
+		},
+		{
 			path: "/forgot-password",
 			name: "forgotPassword",
 			component: ForgotPasswordView,
@@ -67,6 +75,16 @@ export const router = createRouter({
 			meta: { public: true },
 		},
 	],
+});
+
+// Any route carrying a journal id puts that journal on screen, so it doubles as
+// the record of which journal the user is working in; the journals list resumes
+// into it.
+router.afterEach((to) => {
+	const journalId = to.params.journalId;
+	if (typeof journalId === "string" && journalId !== "") {
+		void rememberLastJournal(journalId);
+	}
 });
 
 // Emailed reset links arrive as /reset-password?token=… in the real query
@@ -120,13 +138,21 @@ router.beforeEach(async (to) => {
 	await connectivity.ready;
 
 	let hasSession = false;
-	if (connectivity.isOnline) {
+	// A device-local account can never hold a SuperTokens session, so probing
+	// it only burns a network round-trip before falling back to the unlock.
+	if (connectivity.isOnline && !sessionStore.isLocalAccount) {
 		hasSession = await checkSessionOnline();
 	}
 
 	// An offline unlock counts as signed-in for routing, so a device that was
 	// unlocked offline is never kicked back to the login screen on navigation.
-	const authorized = hasSession || sessionStore.isOfflineUnlocked;
+	// A store-level "signedIn" likewise authorizes directly: the probe can be
+	// skipped when the link is classed offline, and a just-completed attach
+	// turns the account into a server one (kind "server") before the session
+	// probe has run — bouncing that user back to /sign-in would strand them
+	// right after they linked their journal.
+	const authorized =
+		hasSession || sessionStore.isSignedIn || sessionStore.isOfflineUnlocked;
 
 	// A cold start with a live session but no cached offline account (fresh
 	// install, or the offline account was cleared) leaves the local caller
@@ -137,6 +163,12 @@ router.beforeEach(async (to) => {
 
 	const isPublic = to.meta.public === true;
 	if (isPublic) {
+		// Account settings → Connect to a server asks for the connect screen
+		// explicitly; let it through even though an offline-unlocked device
+		// would otherwise be sent straight back to the journal.
+		if (sessionStore.preferServerSignIn) {
+			return true;
+		}
 		if (authorized && to.name !== "resetPassword") {
 			return { name: "entries" };
 		}

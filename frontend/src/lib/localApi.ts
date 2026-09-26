@@ -4,6 +4,7 @@ import type { Router } from "vue-router";
 import { createAppRouter, type AppRouter } from "@shared/router";
 import type { AuthenticatedUser } from "@shared/trpc";
 import type { TrpcClient } from "./trpc";
+import { useConnectivityStore } from "@/stores/connectivity";
 import { deviceStore } from "./capacitorStore";
 
 // True when running inside the Capacitor shell (Android/iOS). The plain web
@@ -96,10 +97,38 @@ export function getLocalUserId(): string {
 	return activeUserId;
 }
 
+/**
+ * Migrates a device-local account's journal store into the server account a
+ * sign-in just authenticated against: every envelope is copied under the server
+ * user id with its revision preserved (so last-write-wins behaves identically),
+ * then the local copies are removed and the active caller is retargeted. Sync
+ * takes over from there; safe to call once, at attach time only.
+ */
+export async function adoptLocalData(
+	serverUser: AuthenticatedUser,
+): Promise<void> {
+	if (activeUserId === null) return;
+	const manifest = await deviceStore.scan(activeUserId);
+	for (const path of Object.keys(manifest)) {
+		const envelope = await deviceStore.get(activeUserId, path);
+		if (!envelope) continue;
+		await deviceStore.applyRemote(serverUser.sub, path, envelope);
+	}
+	for (const path of Object.keys(manifest)) {
+		await deviceStore.deletePhysical(activeUserId, path);
+	}
+	setLocalUser(serverUser);
+}
+
 // Shared post-auth step for the sign-in and sign-up screens: unlock the
 // on-device journal store before the router leaves the public shell (or the
-// first view hits a locked store), then land on the entries list.
+// first view hits a locked store), then land on the entries list. The auth
+// calls just reached the server, so if the link was classed offline it is
+// online again — otherwise the router guard would skip the session probe and
+// drop the user back on the login screen.
 export async function enterApp(router: Router): Promise<void> {
+	const connectivity = useConnectivityStore();
+	connectivity.markOnline();
 	await unlockLocalStore();
 	await router.push({ name: "entries" });
 }

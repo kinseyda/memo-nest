@@ -9,9 +9,14 @@ import ServerAddressField from "@/components/auth/ServerAddressField.vue";
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import { enterApp, isNative } from "@/lib/localApi";
 import { errorMessage, isNetworkFailure } from "@/lib/errors";
+import {
+	createLocalAccount,
+	promptDeviceAuth,
+	type UnlockFailureKind,
+} from "@/lib/offlineAuth";
+import { attachLocalAccountToSession } from "@/lib/attach";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
-import type { UnlockFailureKind } from "@/lib/offlineAuth";
 import { FingerprintIcon } from "@lucide/vue";
 import AuthShell from "@/components/auth/AuthShell.vue";
 import AuthSwitchLink from "@/components/auth/AuthSwitchLink.vue";
@@ -36,21 +41,59 @@ export default defineComponent({
 			serverUrl: getBackendUrl(),
 			submitting: false,
 			unlocking: false,
+			// Local-account creation (offline first use).
+			localName: "",
+			startingOffline: false,
+			// Native offers an explicit online/offline choice for how to get in;
+			// web ignores the mode and keeps its own automatic panels.
+			mode: "online" as "online" | "offline",
 			connectivity: useConnectivityStore(),
 			sessionStore: useSessionStore(),
 		};
+	},
+	created() {
+		// Default the native toggle to where the device already is: offline (or
+		// a local account that can only be re-entered via the device lock) lands
+		// on the on-device path, an online fresh device lands on the server form.
+		if (isNative()) {
+			this.mode =
+				this.offline || this.sessionStore.isLocalAccount ? "offline" : "online";
+		}
 	},
 	computed: {
 		offline(): boolean {
 			return !this.connectivity.isOnline;
 		},
-		// Reached here only when there is no live SuperTokens session. Offline
-		// with a previously signed-in device, offer the device unlock instead.
-		showOfflineUnlock(): boolean {
-			return this.offline && this.sessionStore.hasOfflineAccount;
+		// The online/offline choice is a native concept; the web client always
+		// talks to the instance that served it, so it keeps the automatic panels.
+		showToggle(): boolean {
+			return isNative();
 		},
-		showOfflineFirstUse(): boolean {
-			return this.offline && !this.sessionStore.hasOfflineAccount;
+		// With the toggle, the panels follow the picked mode instead of the
+		// connectivity probe: offline shows whatever sign-in works on-device.
+		showUnlock(): boolean {
+			if (this.showToggle) {
+				return this.mode === "offline" && this.sessionStore.hasOfflineAccount;
+			}
+			return (
+				this.sessionStore.hasOfflineAccount &&
+				(this.offline || this.sessionStore.isLocalAccount)
+			);
+		},
+		// Offline first use on native (the only builds with an on-device store)
+		// when the offline mode is chosen without an account yet.
+		showLocalStart(): boolean {
+			if (this.showToggle) {
+				return this.mode === "offline" && !this.sessionStore.hasOfflineAccount;
+			}
+			return false;
+		},
+		// The thin web client has no device store, so first use still needs a
+		// connection (and a later sign-in).
+		showWebOfflineFirstUse(): boolean {
+			return (
+				this.offline && !this.sessionStore.hasOfflineAccount && !isNative()
+			);
 		},
 		unlockName(): string {
 			const account = this.sessionStore.offlineAccount;
@@ -62,7 +105,18 @@ export default defineComponent({
 			);
 		},
 	},
+	mounted() {
+		// Coming from Account settings → Connect to a server, drop straight
+		// onto the server form (the online mode) instead of the unlock panel.
+		// If the backend is unreachable the sign-in itself reports that.
+		if (this.sessionStore.preferServerSignIn) {
+			this.mode = "online";
+		}
+	},
 	methods: {
+		setMode(mode: "online" | "offline") {
+			this.mode = mode;
+		},
 		async submit() {
 			this.submitting = true;
 			try {
@@ -72,6 +126,15 @@ export default defineComponent({
 				if (!(await ensureServerUrl(this.serverUrl))) return;
 				const result = await signInUser(this.identifier, this.password);
 				if (result.status === "OK") {
+					this.sessionStore.consumeServerSignIn();
+					// A device-local account, if present, is adopted by this
+					// sign-in: its on-device journal store migrates under the
+					// server account and sync takes over from there.
+					const linked = await attachLocalAccountToSession();
+					if (linked) {
+						toast.success("Linked to your server account.");
+					}
+					this.sessionStore.noteSignedIn();
 					// Unlock the device journal store before the router leaves the
 					// public shell, or the first view (JournalCardGrid) hits a locked
 					// local store. App.vue later enriches the local user with the
@@ -91,6 +154,28 @@ export default defineComponent({
 				toast.error(`Could not sign in: ${message}${hint}`);
 			} finally {
 				this.submitting = false;
+			}
+		},
+		async startOffline() {
+			this.startingOffline = true;
+			try {
+				// Creating the account is not itself a grant of access: the first
+				// entry requires the same device authentication as every re-entry,
+				// so a local account never opens without the owner present.
+				const auth = await promptDeviceAuth();
+				if (!auth.ok) {
+					toast.error(this.unlockFailureMessage(auth.kind));
+					return;
+				}
+				const account = await createLocalAccount({
+					displayName: this.localName,
+				});
+				this.sessionStore.activateLocalAccount(account);
+				await this.$router.push({ name: "entries" });
+			} catch (error) {
+				toast.error(`Could not start offline: ${errorMessage(error)}`);
+			} finally {
+				this.startingOffline = false;
 			}
 		},
 		async unlock() {
@@ -133,8 +218,49 @@ export default defineComponent({
 
 <template>
 	<AuthShell subtitle="Sign in to your journal">
-		<!-- Offline with a previously signed-in device: unlock, don't sign in. -->
-		<div v-if="showOfflineUnlock" class="panel space-y-4">
+		<!-- Native: an explicit online/offline choice. Online shows the server
+		     form (with its server address), offline shows the on-device path. -->
+		<div v-if="showToggle" class="mb-4 space-y-2">
+			<div
+				class="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/30 p-1"
+			>
+				<button
+					type="button"
+					:class="
+						mode === 'online'
+							? 'rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground'
+							: 'rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground'
+					"
+					:aria-pressed="mode === 'online'"
+					@click="setMode('online')"
+				>
+					Online
+				</button>
+				<button
+					type="button"
+					:class="
+						mode === 'offline'
+							? 'rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground'
+							: 'rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground'
+					"
+					:aria-pressed="mode === 'offline'"
+					@click="setMode('offline')"
+				>
+					Offline
+				</button>
+			</div>
+			<p class="text-center text-xs text-muted-foreground">
+				{{
+					mode === "online"
+						? "Sign in with a server account"
+						: "Use the journal stored on this device"
+				}}
+			</p>
+		</div>
+
+		<!-- No live session: offer the device unlock (offline, or any local
+		     account whose only re-entry is the device lock). -->
+		<div v-if="showUnlock" class="panel space-y-4">
 			<div class="text-center">
 				<FingerprintIcon class="mx-auto mb-3 h-10 w-10 text-primary" />
 				<p class="text-sm text-foreground">
@@ -142,7 +268,11 @@ export default defineComponent({
 					>.
 				</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					You're offline. Unlock this device to keep using your journal.
+					{{
+						offline
+							? "You're offline. Unlock this device to keep using your journal."
+							: "Unlock this device to keep using your journal."
+					}}
 				</p>
 			</div>
 			<Button
@@ -155,8 +285,41 @@ export default defineComponent({
 			</Button>
 		</div>
 
-		<!-- Offline with nothing cached: sign-in needs the network. -->
-		<div v-else-if="showOfflineFirstUse" class="panel space-y-4 text-center">
+		<!-- Offline first use on native: start a fully local account. -->
+		<div v-else-if="showLocalStart" class="panel space-y-4">
+			<div class="text-center">
+				<p class="text-sm text-foreground">
+					Start journaling without a server.
+				</p>
+				<p class="mt-1 text-xs text-muted-foreground">
+					Your journal lives on this device, protected by your screen lock. You
+					can connect to a server later from Account settings to sync it.
+				</p>
+			</div>
+			<FormFieldGroup label="Your name (optional)" for="local-name">
+				<template #default="{ inputId }">
+					<Input
+						:id="inputId"
+						v-model="localName"
+						type="text"
+						placeholder="e.g. Me"
+						:disabled="startingOffline"
+					/>
+				</template>
+			</FormFieldGroup>
+			<Button
+				type="button"
+				variant="default"
+				class="w-full"
+				:disabled="startingOffline"
+				@click="startOffline"
+			>
+				{{ startingOffline ? "Starting…" : "Start offline" }}
+			</Button>
+		</div>
+
+		<!-- Offline first use on web: the thin client still needs the network. -->
+		<div v-else-if="showWebOfflineFirstUse" class="panel space-y-4 text-center">
 			<p class="text-sm text-foreground">
 				You need an internet connection to sign in for the first time.
 			</p>
@@ -203,7 +366,7 @@ export default defineComponent({
 			</Button>
 		</form>
 
-		<template v-if="!showOfflineUnlock">
+		<template v-if="!showUnlock && !showLocalStart">
 			<AuthSwitchLink
 				before="No account?"
 				link-text="Create one"

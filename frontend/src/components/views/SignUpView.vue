@@ -9,6 +9,8 @@ import ServerAddressField from "@/components/auth/ServerAddressField.vue";
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import { enterApp, isNative } from "@/lib/localApi";
 import { errorMessage, isNetworkFailure } from "@/lib/errors";
+import { attachLocalAccountToSession } from "@/lib/attach";
+import { useSessionStore } from "@/stores/session";
 import AuthShell from "@/components/auth/AuthShell.vue";
 import AuthSwitchLink from "@/components/auth/AuthSwitchLink.vue";
 
@@ -35,6 +37,7 @@ export default defineComponent({
 			// the app at a different instance (web renders no field for it).
 			serverUrl: getBackendUrl(),
 			submitting: false,
+			sessionStore: useSessionStore(),
 		};
 	},
 	methods: {
@@ -67,6 +70,14 @@ export default defineComponent({
 					password: this.password,
 				});
 				if (result.status === "OK") {
+					this.sessionStore.consumeServerSignIn();
+					// A device-local account, if present, is adopted by this
+					// account so its on-device journal migrates into the new
+					// server account's sync scope.
+					const linked = await attachLocalAccountToSession();
+					if (linked) {
+						toast.success("Linked to your server account.");
+					}
 					// Unlock the device journal store before the router leaves the
 					// public shell, or the first view hits a locked local store.
 					// App.vue later enriches the local user with the profile and

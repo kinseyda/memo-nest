@@ -3,19 +3,30 @@ import { computed, ref } from "vue";
 import {
 	getOfflineAccount,
 	promptDeviceAuth,
+	saveOfflineAccount,
 	type OfflineAccount,
 	type UnlockResult,
 } from "@/lib/offlineAuth";
 import { setLocalUser } from "@/lib/localApi";
+import type { AuthenticatedUser } from "@shared/trpc";
 
 export const useSessionStore = defineStore("session", () => {
 	const state = ref<
 		"anonymous" | "signedIn" | "offlineLocked" | "offlineUnlocked"
 	>("anonymous");
 	const offlineAccount = ref<OfflineAccount | null>(null);
+	// One-shot override that lets the auth screens render even while the device
+	// is offline-unlocked, which the router guard would otherwise bounce back
+	// to the journal. Set by Account settings → Connect to a server; consumed
+	// once a sign-in or sign-up succeeds.
+	const preferServerSignIn = ref(false);
 
 	const isOfflineUnlocked = computed(() => state.value === "offlineUnlocked");
+	const isSignedIn = computed(() => state.value === "signedIn");
 	const hasOfflineAccount = computed(() => offlineAccount.value !== null);
+	// A device-local account has no server credentials, so it can never hold a
+	// live session; screens use this to skip session probing and server calls.
+	const isLocalAccount = computed(() => offlineAccount.value?.kind === "local");
 
 	// Called once from main.ts before the router performs its first navigation,
 	// so the route guard can decide where a cold start lands. The local caller
@@ -57,6 +68,44 @@ export const useSessionStore = defineStore("session", () => {
 		return result;
 	}
 
+	// Called right after a local account is created. The device authentication
+	// happened in the login screen before creation; afterwards the state is
+	// simply granted for this session (a later re-entry prompts again).
+	function activateLocalAccount(account: OfflineAccount): void {
+		offlineAccount.value = account;
+		setLocalUser({
+			sub: account.userId,
+			name: account.displayName ?? undefined,
+		});
+		state.value = "offlineUnlocked";
+	}
+
+	// Replaces a device-local account with the server account it was attached
+	// to (the sync target a successful sign-in just selected). App.loadMe
+	// enriches the stored profile once the authenticated /me round-trips.
+	async function attachServer(claims: AuthenticatedUser): Promise<void> {
+		// Persist the server account's identity AND adopt it in memory: until
+		// this ref is swapped, computations like isLocalAccount judge the old
+		// device-local record and re-show the connect/sync affordances of a
+		// local account even though the pref already reads "server".
+		offlineAccount.value = await saveOfflineAccount({
+			id: claims.sub,
+			username: claims.username ?? null,
+			email: null,
+			fullName: claims.name ?? null,
+			claims,
+		});
+		state.value = "signedIn";
+	}
+
+	function requestServerSignIn(): void {
+		preferServerSignIn.value = true;
+	}
+
+	function consumeServerSignIn(): void {
+		preferServerSignIn.value = false;
+	}
+
 	// Explicit sign-out (and nothing else) wipes the offline account, which is
 	// intentionally kept on mere session expiry so offline access survives.
 	function clearAccount(): void {
@@ -69,11 +118,18 @@ export const useSessionStore = defineStore("session", () => {
 		state,
 		offlineAccount,
 		isOfflineUnlocked,
+		isSignedIn,
 		hasOfflineAccount,
+		isLocalAccount,
+		preferServerSignIn,
 		restore,
 		noteSignedIn,
 		lockOffline,
 		unlockOffline,
+		activateLocalAccount,
+		attachServer,
+		requestServerSignIn,
+		consumeServerSignIn,
 		clearAccount,
 	};
 });

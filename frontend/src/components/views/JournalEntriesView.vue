@@ -122,7 +122,9 @@ export default defineComponent({
 			await setPref(DISPLAY_MODE_PREF_KEY, value);
 		},
 		backToJournal() {
-			this.$router.push({ name: "entries" });
+			// all=1 opts out of the journals list's resume so this lands on the
+			// grid instead of the journal being left behind.
+			this.$router.push({ name: "entries", query: { all: "1" } });
 		},
 		openForm(entryType: "daily" | "quick") {
 			this.$router.push({

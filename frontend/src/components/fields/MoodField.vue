@@ -16,17 +16,24 @@ export default defineComponent({
 	},
 	data() {
 		return {
-			// True while the pointer button is held, so mouseenter on any
-			// segment updates the value (drag-to-rate).
+			// True while a pointer is held down, so movement over any segment
+			// updates the value (drag-to-rate).
 			dragging: false,
+			// True once a drag leaves the segment it started on, so the click
+			// event synthesized after a drag does not restore the start value.
+			dragged: false,
+			// The segment the press began on, used to detect a drag leaving it.
+			pressedLevel: 0,
 		};
 	},
 	mounted() {
 		// Release may happen outside the bar, so end the drag on window.
-		window.addEventListener("mouseup", this.stopDrag);
+		window.addEventListener("pointerup", this.stopDrag);
+		window.addEventListener("pointercancel", this.stopDrag);
 	},
 	beforeUnmount() {
-		window.removeEventListener("mouseup", this.stopDrag);
+		window.removeEventListener("pointerup", this.stopDrag);
+		window.removeEventListener("pointercancel", this.stopDrag);
 	},
 	computed: {
 		// Normalize the stored (string) value into the rating scale's range.
@@ -46,11 +53,32 @@ export default defineComponent({
 		},
 		startDrag(level: number) {
 			this.dragging = true;
+			this.dragged = false;
+			this.pressedLevel = level;
 			this.select(level);
 		},
 		// While dragging, sliding over a segment selects it without a click.
-		dragTo(level: number) {
-			if (this.dragging) this.select(level);
+		// Touch pointers capture to the segment the press started on, so enter
+		// events never fire mid-drag; hit-test the coordinates instead, which
+		// covers mouse and touch the same way.
+		dragTo(event: PointerEvent) {
+			if (!this.dragging) return;
+			const segment = document
+				.elementFromPoint(event.clientX, event.clientY)
+				?.closest("[data-mood-level]");
+			const level = Number(segment?.getAttribute("data-mood-level"));
+			if (!level) return;
+			if (level !== this.pressedLevel) this.dragged = true;
+			this.select(level);
+		},
+		// Keyboard activation and plain taps arrive as a click; ignore the one
+		// that follows a drag so it does not undo the dragged value.
+		onClick(level: number) {
+			if (this.dragged) {
+				this.dragged = false;
+				return;
+			}
+			this.select(level);
 		},
 		stopDrag() {
 			this.dragging = false;
@@ -80,11 +108,17 @@ export default defineComponent({
 	<p v-if="readonly" class="w-52 text-sm text-foreground">
 		{{ current }} / {{ field.max }}
 	</p>
-	<div v-else :id="id" class="flex w-full select-none rounded-lg">
+	<div
+		v-else
+		:id="id"
+		class="flex w-full touch-none select-none rounded-lg"
+		@pointermove="dragTo"
+	>
 		<button
 			v-for="level in levels"
 			:key="level"
 			type="button"
+			:data-mood-level="level"
 			class="flex h-9 flex-1 items-center justify-center text-sm font-medium text-black/80 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 			:class="{
 				'rounded-l-lg': level === 1,
@@ -95,9 +129,8 @@ export default defineComponent({
 			:style="buttonStyle(level)"
 			:aria-label="`Rate mood ${level} of ${field.max}`"
 			:aria-pressed="current === level"
-			@mousedown="startDrag(level)"
-			@mouseenter="dragTo(level)"
-			@click="select(level)"
+			@pointerdown="startDrag(level)"
+			@click="onClick(level)"
 		>
 			<FaceSlightlyFrowning v-if="level === 1" class="size-6" />
 			<FaceSlightlySmiling v-else-if="level === field.max" class="size-6" />

@@ -30,6 +30,21 @@ function isMissing(error: unknown): boolean {
 	return /does not exist/i.test(error.message);
 }
 
+// Wipes the whole on-device data directory (every user's journal envelopes),
+// used by the debug-mode reset. The device store has no in-memory cache, so
+// the next read simply sees an empty manifest.
+export async function resetDeviceDataStore(): Promise<void> {
+	try {
+		await Filesystem.rmdir({
+			path: BASE_DIR,
+			directory: Directory.Documents,
+			recursive: true,
+		});
+	} catch (error) {
+		if (!isMissing(error)) throw error;
+	}
+}
+
 async function readEnvelope<T>(
 	userId: string,
 	path: string,
