@@ -209,10 +209,10 @@ Design decisions that shape account management:
 - **Email is optional** and used only for password recovery (`EmailPassword`
   reset links) — it is never a sign-in identifier.
 - **Recovery codes** are a second, always-available reset path for accounts
-  without an email. Ten single-use codes are generated from Account settings,
-  each a random 12-hex string shown once; only salted SHA-256 hashes are
-  stored, compared with constant-time equality. Unknown usernames and wrong
-  codes produce the same response so the endpoints cannot enumerate accounts.
+  without an email. Ten single-use codes are generated from Settings, each a
+  random 12-hex string shown once; only salted SHA-256 hashes are stored,
+  compared with constant-time equality. Unknown usernames and wrong codes
+  produce the same response so the endpoints cannot enumerate accounts.
 - **Offline unlock is not auth.** Native builds cache only non-secret account
   metadata (user id + display strings) and gate offline access with the
   device's own biometrics / PIN / passcode. A session expiring never wipes
@@ -221,14 +221,13 @@ Design decisions that shape account management:
   offline first use (or by choice) native builds offer a local account — a
   fresh user id generated on the device, the journal store rooted under it,
   access gated by the device lock, and no server ever contacted. Such an
-  account appears in Account settings as "Local (this device only)", session
-  probing and sync are skipped until it is linked, and re-entry is the device
-  unlock. From Account settings the user can connect a server: the next
-  sign-in or sign-up **adopts** the local account by copying its envelopes
-  under the server user id (revisions preserved) and retargeting the sync
-  scope, after which normal sync converges the data with the server. Recovery
-  is inherently limited: a local account has no server-side copy, so a lost
-  device loses its journal.
+  account appears in Settings as "Local (this device only)", session probing
+  and sync are skipped until it is linked, and re-entry is the device unlock.
+  From Settings the user can connect a server: the next sign-in or sign-up
+  **adopts** the local account by copying its envelopes under the server user
+  id (revisions preserved) and retargeting the sync scope, after which normal
+  sync converges the data with the server. Recovery is inherently limited: a
+  local account has no server-side copy, so a lost device loses its journal.
 
 ## Security model
 

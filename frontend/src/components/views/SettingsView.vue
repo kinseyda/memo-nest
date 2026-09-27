@@ -27,7 +27,7 @@ import SettingsRow from "@/components/settings/SettingsRow.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 
 export default defineComponent({
-	name: "AccountSettingsView",
+	name: "SettingsView",
 	components: {
 		Button,
 		AlertDialog,
@@ -167,10 +167,7 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<PageHeader
-			title="Account settings"
-			lead="Account details and preferences"
-		/>
+		<PageHeader title="Settings" lead="Account details and preferences" />
 
 		<div class="flex flex-col gap-4">
 			<SettingsRow label="Name">{{ accountName }}</SettingsRow>

@@ -123,7 +123,7 @@ export default defineComponent({
 		},
 	},
 	async mounted() {
-		// Coming from Account settings → Connect to a server, drop straight
+		// Coming from Settings → Connect to a server, drop straight
 		// onto the server form (the online mode) instead of the unlock panel.
 		// If the backend is unreachable the sign-in itself reports that.
 		if (this.sessionStore.preferServerSignIn) {

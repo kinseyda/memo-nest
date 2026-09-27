@@ -131,7 +131,7 @@ export async function submitNewPassword(newPassword: string) {
 // The recovery endpoints live outside /auth, so the web-js fetch interceptor
 // does not attach the access token; it is sent explicitly. These raw fetches
 // get the same guard: abort the request on timeout instead of letting it hang.
-async function fetchWithTimeout(
+export async function fetchWithTimeout(
 	input: Parameters<typeof fetch>[0],
 	init?: RequestInit,
 ): Promise<Response> {

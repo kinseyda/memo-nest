@@ -8,7 +8,7 @@ import type {
 } from "@shared/types";
 
 // Debug-only seeding: fills a journal with seven days of plausible entries so
-// the UI (list, detail, reports) has something to render during development.
+// the UI (list, detail, data) has something to render during development.
 // Dates that already have an entry are left untouched so re-seeding never
 // duplicates or clobbers real work.
 

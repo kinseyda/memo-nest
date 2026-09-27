@@ -43,10 +43,10 @@ curl -X POST http://localhost:3000/trpc/listJournals \
 ```
 
 The tRPC middleware also exposes SuperTokens' own auth routes at `/auth/*`
-(signin, signup, refresh, reset) and two custom recovery endpoints that live
-outside the router: `POST /recovery/codes` and `POST
-/recovery/change-password`. A service endpoint `GET /health` returns
-`{ "status": "ok" }`.
+(signin, signup, refresh, reset), two custom recovery endpoints that live
+outside the router (`POST /recovery/codes` and `POST
+/recovery/change-password`), and the data export (`GET /export`, see [Export](#export)).
+A service endpoint `GET /health` returns `{ "status": "ok" }`.
 
 ## Procedures
 
@@ -100,6 +100,33 @@ The sync procedures are the raw protocol the mobile device engine uses (see
 [Architecture](/architecture/#sync-protocol)). Push items carry any live
 envelope: `{ path, updatedAt, deleted?, data? }`; top-level `items` are capped
 at 1000 per call.
+
+## Export
+
+`GET /export?format=json-direct` hands back the caller's entire data set as a
+ZIP attachment. It sits outside the tRPC router because the response is a binary
+body rather than a tRPC envelope, and so it is absent from the OpenAPI spec. It
+authenticates like any other protected route, so a client sends
+`Authorization: Bearer <accessToken>` itself.
+
+- `format` (query, required): `json-direct` is the only format. It yields the
+  records exactly as the app stores them, in the app's own JSON.
+- **200:** `application/zip` with
+  `Content-Disposition: attachment; filename="memo-nest-export-<YYYY-MM-DD>.zip"`
+  (UTC date) and a `Content-Length`.
+- **400:** missing or unknown `format`; **401:** no valid session.
+
+The archive holds one `memo-nest/` folder with the caller's journals in the
+server's own storage layout — `memo-nest/<journalId>/config.json` plus
+`memo-nest/<journalId>/<date>.json` per day record — so it can be dropped onto a
+server's data directory verbatim. Sync envelopes are unwrapped to their
+payloads, leaving plain JSON, and tombstoned files are left out. Entries are
+deflated when that is smaller than the file.
+
+```bash
+curl -o export.zip "http://localhost:3000/export?format=json-direct" \
+  -H "Authorization: Bearer <accessToken>"
+```
 
 ## Error semantics
 

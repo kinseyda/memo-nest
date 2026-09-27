@@ -94,7 +94,7 @@ frontend calls the backend directly at `VITE_BACKEND_URL`
 - An **email address** is optional at sign-up and is used only for password
   recovery.
 - Accounts without an email can recover a forgotten password with
-  **recovery codes**: one-time codes generated from **Account settings**,
+  **recovery codes**: one-time codes generated from **Settings**,
   shown exactly once, stored server-side only as salted hashes. They work for
   every account.
 

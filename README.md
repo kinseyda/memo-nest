@@ -10,8 +10,8 @@ journaling / mood tracking apps are restrictive of formats, provide limited
 export options, or are closed-source. MemoNest is designed to be flexible, open,
 extensible, and private. MemoNest will give you your data back in a usable
 format, and your data is accessible at all times in a standard format (JSON) on
-your device. MemoNest provides simple reports, but the expected use case is to
-export your data and analyze it with your own tools.
+your device. MemoNest provides simple data views, but the expected use case is
+to export your data and analyze it with your own tools.
 
 MemoNest employs a fully structured journaling format. What this means is that
 the user can define their own schema for journal entries, and so the form you

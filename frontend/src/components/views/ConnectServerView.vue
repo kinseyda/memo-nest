@@ -63,7 +63,7 @@ export default defineComponent({
 		}
 	},
 	unmounted() {
-		// Release the one-shot guard override (requested by Account settings so
+		// Release the one-shot guard override (requested by Settings so
 		// this public screen could render while offline-unlocked); further
 		// public-route navigation falls under the normal guard again.
 		this.sessionStore.consumeServerSignIn();

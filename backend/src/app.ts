@@ -3,7 +3,9 @@ import cors from "cors";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { deleteUser, getUser } from "supertokens-node";
 import { createAppRouter } from "../../shared/router.js";
+import { exportArchiveName, exportFormatSchema } from "../../shared/export.js";
 import { createContext } from "./trpc.js";
+import { buildExportArchive } from "./export.js";
 import { deleteUserDataDir, serverFsStore } from "./fsStore.js";
 import {
 	authErrorHandler,
@@ -125,6 +127,44 @@ export function createApp(): express.Express {
 			createContext,
 		}),
 	);
+
+	// Hands the signed-in user their whole data set as a zip attachment. Lives
+	// outside the tRPC router because the response is a file rather than a JSON
+	// envelope, which is what a browser needs in order to save it.
+	app.get("/export", async (req, res) => {
+		let session:
+			import("supertokens-node/recipe/session").SessionContainer | undefined;
+		try {
+			session = await Session.getSession(req, res, { sessionRequired: true });
+		} catch {
+			res.status(401).json({ error: "Authentication required" });
+			return;
+		}
+		const format = exportFormatSchema.safeParse(req.query.format);
+		if (!format.success) {
+			res.status(400).json({ error: "Unsupported export format." });
+			return;
+		}
+		let archive: Buffer;
+		try {
+			archive = await buildExportArchive(
+				serverFsStore,
+				session!.getUserId(),
+				format.data,
+			);
+		} catch (error) {
+			console.error("[export] Could not build the archive:", error);
+			res.status(500).json({ error: "Could not build the export." });
+			return;
+		}
+		res.setHeader("Content-Type", "application/zip");
+		res.setHeader(
+			"Content-Disposition",
+			`attachment; filename="${exportArchiveName()}"`,
+		);
+		res.setHeader("Content-Length", String(archive.byteLength));
+		res.end(archive);
+	});
 
 	// Permanently deletes the signed-in user: the SuperTokens account (sessions,
 	// credentials, metadata, recovery codes) and every journal file they own.

@@ -11,7 +11,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
 	{ title: "Journal", routeName: "entries", icon: NotebookPen },
-	{ title: "Stats", routeName: "reports", icon: ChartColumn },
+	{ title: "Data", routeName: "data", icon: ChartColumn },
 	{ title: "Configure", routeName: "config", icon: Form },
-	{ title: "Settings", routeName: "account", icon: Settings },
+	{ title: "Settings", routeName: "settings", icon: Settings },
 ];

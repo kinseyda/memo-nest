@@ -17,7 +17,7 @@ export const useSessionStore = defineStore("session", () => {
 	const offlineAccount = ref<OfflineAccount | null>(null);
 	// One-shot override that lets the auth screens render even while the device
 	// is offline-unlocked, which the router guard would otherwise bounce back
-	// to the journal. Set by Account settings → Connect to a server; consumed
+	// to the journal. Set by Settings → Connect to a server; consumed
 	// once a sign-in or sign-up succeeds.
 	const preferServerSignIn = ref(false);
 

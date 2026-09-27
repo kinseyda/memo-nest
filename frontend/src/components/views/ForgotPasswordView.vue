@@ -165,7 +165,7 @@ export default defineComponent({
 				<FormFieldGroup
 					label="Recovery code"
 					for="recovery-code"
-					hint="Set up recovery codes from Account settings while signed in."
+					hint="Set up recovery codes from Settings while signed in."
 				>
 					<template #default="{ inputId }">
 						<Input

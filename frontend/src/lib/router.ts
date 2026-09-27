@@ -38,9 +38,9 @@ export const router = createRouter({
 			props: true,
 		},
 		{
-			path: "/reports",
-			name: "reports",
-			component: () => import("../components/views/ReportsView.vue"),
+			path: "/data",
+			name: "data",
+			component: () => import("../components/views/DataView.vue"),
 		},
 		{
 			path: "/config",
@@ -48,9 +48,9 @@ export const router = createRouter({
 			component: () => import("../components/views/FormConfigView.vue"),
 		},
 		{
-			path: "/account",
-			name: "account",
-			component: () => import("../components/views/AccountSettingsView.vue"),
+			path: "/settings",
+			name: "settings",
+			component: () => import("../components/views/SettingsView.vue"),
 		},
 		{
 			path: "/sign-in",
@@ -174,7 +174,7 @@ router.beforeEach(async (to) => {
 
 	const isPublic = to.meta.public === true;
 	if (isPublic) {
-		// Account settings → Connect to a server asks for the connect screen
+		// Settings → Connect to a server asks for the connect screen
 		// explicitly; let it through even though an offline-unlocked device
 		// would otherwise be sent straight back to the journal.
 		if (sessionStore.preferServerSignIn) {
