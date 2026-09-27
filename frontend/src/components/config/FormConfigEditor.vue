@@ -13,7 +13,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { moodScale } from "@/lib/formConfig";
+import { hasOptions, moodScale } from "@/lib/formConfig";
 import { FieldType } from "@shared/types";
 import type {
 	FieldGroup,
@@ -60,7 +60,9 @@ export default defineComponent({
 				{ value: FieldType.Boolean, label: "Boolean" },
 				{ value: FieldType.Multiselect, label: "Multiselect" },
 				{ value: FieldType.Mood, label: "Mood" },
+				{ value: FieldType.PillBox, label: "Pill box" },
 			],
+			hasOptions,
 		};
 	},
 	methods: {
@@ -203,7 +205,7 @@ export default defineComponent({
 								Summary
 							</label>
 						</div>
-						<div v-if="field.type === FieldType.Multiselect">
+						<div v-if="hasOptions(field)">
 							<Label :for="`field-options-${field.id}`" class="mb-2 block">
 								Options
 							</Label>

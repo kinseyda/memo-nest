@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
+import { hasOptions } from "@/lib/formConfig";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import FormField from "../fields/FormField.vue";
@@ -28,7 +29,8 @@ export default defineComponent({
 		return {
 			journal: null as JournalConfiguration | null,
 			// Live form state keyed by field id: text binds as text, numbers
-			// bind natively, booleans as booleans, multiselects as option lists.
+			// bind natively, booleans as booleans, multiselects and pill boxes
+			// as option lists.
 			fieldValues: {} as Record<string, FieldModelValue>,
 			loading: false,
 			submitting: false,
@@ -113,7 +115,7 @@ export default defineComponent({
 			if (field.type === FieldType.Boolean) {
 				return raw === true || raw === "true";
 			}
-			if (field.type === FieldType.Multiselect) {
+			if (hasOptions(field)) {
 				return Array.isArray(raw) ? raw : [];
 			}
 			return String(raw ?? "");

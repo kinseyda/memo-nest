@@ -51,6 +51,7 @@ export enum FieldType {
 	Boolean = "boolean",
 	Multiselect = "multiselect",
 	Mood = "mood",
+	PillBox = "pillbox",
 }
 
 interface BaseFieldConfiguration extends Entity {
@@ -84,12 +85,20 @@ export interface MoodFieldConfiguration extends BaseFieldConfiguration {
 	max: number;
 }
 
+// Like a multiselect, but every option is visible at once as a toggleable pill
+// instead of hiding behind a dropdown.
+export interface PillBoxFieldConfiguration extends BaseFieldConfiguration {
+	type: FieldType.PillBox;
+	options: string[];
+}
+
 export type FormFieldConfiguration =
 	| TextFieldConfiguration
 	| NumberFieldConfiguration
 	| BooleanFieldConfiguration
 	| MultiselectFieldConfiguration
-	| MoodFieldConfiguration;
+	| MoodFieldConfiguration
+	| PillBoxFieldConfiguration;
 
 export interface FormEntry extends Entity {
 	formId: string;
@@ -103,6 +112,6 @@ export interface FormEntry extends Entity {
 export interface FieldSubmission extends Entity {
 	fieldConfig: FormFieldConfiguration;
 	// Per-type stored value: text/number/mood as text, booleans natively, and
-	// multiselect answers as their selected option list.
+	// multiselect/pill box answers as their selected option list.
 	value: string | boolean | string[];
 }

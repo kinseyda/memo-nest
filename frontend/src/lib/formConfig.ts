@@ -2,6 +2,8 @@ import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
+	type MultiselectFieldConfiguration,
+	type PillBoxFieldConfiguration,
 } from "@shared/types";
 
 // Field options are edited as a comma/newline separated string (optionTexts,
@@ -11,6 +13,16 @@ export function parseOptions(text: string): string[] {
 		.split(/[\n,]/)
 		.map((item) => item.trim())
 		.filter(Boolean);
+}
+
+// The types that answer with a selection out of a configured option list, and
+// so need that list edited and rendered in the configurator.
+export function hasOptions(
+	field: FormFieldConfiguration,
+): field is MultiselectFieldConfiguration | PillBoxFieldConfiguration {
+	return (
+		field.type === FieldType.Multiselect || field.type === FieldType.PillBox
+	);
 }
 
 // Mood fields default to a 1–5 slider; the editor lets users change max.
@@ -44,9 +56,10 @@ function serializeField(
 		case FieldType.Boolean:
 			return { ...base, type: FieldType.Boolean };
 		case FieldType.Multiselect:
+		case FieldType.PillBox:
 			return {
 				...base,
-				type: FieldType.Multiselect,
+				type: field.type,
 				options: parseOptions(optionsText),
 			};
 		case FieldType.Mood:
@@ -78,7 +91,7 @@ export function hydrateOptions(
 ): void {
 	for (const group of form.groups) {
 		for (const field of group.fields) {
-			if (field.type === FieldType.Multiselect) {
+			if (hasOptions(field)) {
 				optionTexts[field.id] = field.options.join(", ");
 			}
 		}

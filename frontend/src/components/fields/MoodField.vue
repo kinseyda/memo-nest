@@ -52,6 +52,10 @@ export default defineComponent({
 			this.$emit("update:modelValue", level);
 		},
 		startDrag(level: number) {
+			// Read-only bars render the same gradient, so the press that would
+			// start a drag has to be refused rather than trusted to the
+			// disabled buttons alone.
+			if (this.readonly) return;
 			this.dragging = true;
 			this.dragged = false;
 			this.pressedLevel = level;
@@ -105,13 +109,10 @@ export default defineComponent({
 </script>
 
 <template>
-	<p v-if="readonly" class="w-52 text-sm text-foreground">
-		{{ current }} / {{ field.max }}
-	</p>
 	<div
-		v-else
 		:id="id"
-		class="flex w-full touch-none select-none rounded-lg"
+		class="flex w-full select-none rounded-lg"
+		:class="{ 'touch-none': !readonly }"
 		@pointermove="dragTo"
 	>
 		<button
@@ -119,16 +120,27 @@ export default defineComponent({
 			:key="level"
 			type="button"
 			:data-mood-level="level"
-			class="flex h-9 flex-1 items-center justify-center text-sm font-medium text-black/80 transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+			:disabled="readonly"
+			class="flex h-9 flex-1 items-center justify-center text-sm font-medium text-black/80 transition-all disabled:pointer-events-none"
 			:class="{
 				'rounded-l-lg': level === 1,
 				'rounded-r-lg': level === field.max,
 				'relative z-10 scale-125 rounded-md shadow-lg shadow-black/25':
 					current === level,
+				// Without a hover or focus affordance a read-only bar looks
+				// editable, so the levels that are not the current rating are
+				// desaturated and faded to read as unavailable.
+				'grayscale opacity-40': readonly && current !== level,
+				'hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring':
+					!readonly,
 			}"
 			:style="buttonStyle(level)"
-			:aria-label="`Rate mood ${level} of ${field.max}`"
-			:aria-pressed="current === level"
+			:aria-label="
+				readonly
+					? `Mood ${level} of ${field.max}${current === level ? ', current' : ''}`
+					: `Rate mood ${level} of ${field.max}`
+			"
+			:aria-pressed="readonly ? undefined : current === level"
 			@pointerdown="startDrag(level)"
 			@click="onClick(level)"
 		>

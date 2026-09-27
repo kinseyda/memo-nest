@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAppRouter } from "../../shared/router.js";
 import { nodeFsStore } from "../src/fsStore.js";
-import { FieldType, type FieldSubmission } from "../../shared/types.js";
+import {
+	FieldType,
+	type FieldSubmission,
+	type PillBoxFieldConfiguration,
+} from "../../shared/types.js";
 
 let tempDir: string | undefined;
 
@@ -255,6 +259,60 @@ describe("appRouter via caller", () => {
 			dailyFormEntry: formEntry,
 			quickFormEntries: [],
 		});
+	});
+
+	it("round-trips a pill box field and its selected options", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const pillBoxField = {
+			id: "tags",
+			name: "Tags",
+			label: "Tags",
+			summary: true,
+			type: FieldType.PillBox,
+			options: ["Deep work", "Admin", "Exercise"],
+		} satisfies PillBoxFieldConfiguration;
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: {
+				...journalConfigFixture("Travel Diary"),
+				dailyFormConfiguration: {
+					id: "daily-form-config",
+					groups: [{ id: "group-1", name: "Today", fields: [pillBoxField] }],
+				},
+			},
+		});
+
+		const stored = await caller.getJournalConfig({ journalId });
+		expect(stored.dailyFormConfiguration.groups[0].fields).toEqual([
+			pillBoxField,
+		]);
+
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			entryType: "daily",
+			formEntry: {
+				id: "daily-1",
+				formId: "daily-form-config",
+				submissions: [
+					{
+						id: "v1",
+						fieldConfig: pillBoxField,
+						value: ["Admin", "Exercise"],
+					},
+				],
+			},
+		});
+
+		const record = await caller.getDayRecord({ journalId, date: "2026-09-01" });
+		expect(record.dailyFormEntry?.submissions[0].value).toEqual([
+			"Admin",
+			"Exercise",
+		]);
+		const [listItem] = await caller.listDayRecords({ journalId });
+		expect(listItem.summary).toBe("Admin, Exercise");
 	});
 
 	it("storeFormEntry overwrites the daily form entry when one exists", async () => {

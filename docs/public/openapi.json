@@ -434,6 +434,43 @@
                                               "max"
                                             ],
                                             "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "label": {
+                                                "type": "string"
+                                              },
+                                              "summary": {
+                                                "default": false,
+                                                "type": "boolean"
+                                              },
+                                              "type": {
+                                                "type": "string",
+                                                "const": "pillbox"
+                                              },
+                                              "options": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name",
+                                              "label",
+                                              "summary",
+                                              "type",
+                                              "options"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         ]
                                       },
@@ -651,6 +688,43 @@
                                                 "summary",
                                                 "type",
                                                 "max"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "pillbox"
+                                                },
+                                                "options": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type",
+                                                "options"
                                               ],
                                               "additionalProperties": false
                                             }
@@ -975,6 +1049,43 @@
                                                   "max"
                                                 ],
                                                 "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "summary": {
+                                                    "default": false,
+                                                    "type": "boolean"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "const": "pillbox"
+                                                  },
+                                                  "options": {
+                                                    "type": "array",
+                                                    "items": {
+                                                      "type": "string"
+                                                    }
+                                                  }
+                                                },
+                                                "required": [
+                                                  "id",
+                                                  "name",
+                                                  "label",
+                                                  "summary",
+                                                  "type",
+                                                  "options"
+                                                ],
+                                                "additionalProperties": false
                                               }
                                             ]
                                           },
@@ -1192,6 +1303,43 @@
                                                     "summary",
                                                     "type",
                                                     "max"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "summary": {
+                                                      "default": false,
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string",
+                                                      "const": "pillbox"
+                                                    },
+                                                    "options": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "label",
+                                                    "summary",
+                                                    "type",
+                                                    "options"
                                                   ],
                                                   "additionalProperties": false
                                                 }
@@ -1432,6 +1580,43 @@
                                                     "max"
                                                   ],
                                                   "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "summary": {
+                                                      "default": false,
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string",
+                                                      "const": "pillbox"
+                                                    },
+                                                    "options": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "label",
+                                                    "summary",
+                                                    "type",
+                                                    "options"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               ]
                                             }
@@ -1633,6 +1818,43 @@
                                                     "summary",
                                                     "type",
                                                     "max"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "summary": {
+                                                      "default": false,
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string",
+                                                      "const": "pillbox"
+                                                    },
+                                                    "options": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string"
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "label",
+                                                    "summary",
+                                                    "type",
+                                                    "options"
                                                   ],
                                                   "additionalProperties": false
                                                 }
@@ -1944,6 +2166,43 @@
                                                 "max"
                                               ],
                                               "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "pillbox"
+                                                },
+                                                "options": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type",
+                                                "options"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           ]
                                         }
@@ -2145,6 +2404,43 @@
                                                 "summary",
                                                 "type",
                                                 "max"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "pillbox"
+                                                },
+                                                "options": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type",
+                                                "options"
                                               ],
                                               "additionalProperties": false
                                             }
@@ -2989,6 +3285,41 @@
                                         "type",
                                         "max"
                                       ]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "summary": {
+                                          "default": false,
+                                          "type": "boolean"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "const": "pillbox"
+                                        },
+                                        "options": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "name",
+                                        "label",
+                                        "type",
+                                        "options"
+                                      ]
                                     }
                                   ]
                                 },
@@ -3195,6 +3526,41 @@
                                           "label",
                                           "type",
                                           "max"
+                                        ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "summary": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "pillbox"
+                                          },
+                                          "options": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "label",
+                                          "type",
+                                          "options"
                                         ]
                                       }
                                     ]
@@ -3506,6 +3872,41 @@
                                     "type",
                                     "max"
                                   ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "summary": {
+                                      "default": false,
+                                      "type": "boolean"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "const": "pillbox"
+                                    },
+                                    "options": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "label",
+                                    "type",
+                                    "options"
+                                  ]
                                 }
                               ]
                             },
@@ -3761,6 +4162,43 @@
                                               "max"
                                             ],
                                             "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "label": {
+                                                "type": "string"
+                                              },
+                                              "summary": {
+                                                "default": false,
+                                                "type": "boolean"
+                                              },
+                                              "type": {
+                                                "type": "string",
+                                                "const": "pillbox"
+                                              },
+                                              "options": {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name",
+                                              "label",
+                                              "summary",
+                                              "type",
+                                              "options"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         ]
                                       },
@@ -3978,6 +4416,43 @@
                                                 "summary",
                                                 "type",
                                                 "max"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "pillbox"
+                                                },
+                                                "options": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type",
+                                                "options"
                                               ],
                                               "additionalProperties": false
                                             }
@@ -4268,6 +4743,41 @@
                                           "type",
                                           "max"
                                         ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "summary": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "pillbox"
+                                          },
+                                          "options": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "label",
+                                          "type",
+                                          "options"
+                                        ]
                                       }
                                     ]
                                   }
@@ -4458,6 +4968,41 @@
                                           "label",
                                           "type",
                                           "max"
+                                        ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "summary": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "pillbox"
+                                          },
+                                          "options": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "label",
+                                          "type",
+                                          "options"
                                         ]
                                       }
                                     ]

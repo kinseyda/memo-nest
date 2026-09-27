@@ -66,10 +66,13 @@ JournalConfiguration
 └─ quickFormConfiguration   FormConfiguration (same shape)
 
 FormFieldConfiguration (discriminated by type)
-├─ text        { id, name, label }
-├─ number      { id, name, label }
-├─ boolean     { id, name, label }
-└─ multiselect { id, name, label, options: string[] }
+├─ text         { id, name, label }
+├─ number       { id, name, label }
+├─ boolean      { id, name, label }
+├─ mood         { id, name, label, max: number }
+├─ multiselect  { id, name, label, options: string[] }   (a dropdown)
+└─ pillbox      { id, name, label, options: string[] }   (one toggleable
+                                                           pill per option)
 
 DayRecord                   (one JSON file per day)
 ├─ date                    "YYYY-MM-DD"

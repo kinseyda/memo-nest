@@ -64,12 +64,22 @@ const moodFieldSchema = z.object({
 	max: z.number().int().positive(),
 });
 
+const pillBoxFieldSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.PillBox),
+	options: z.array(z.string()),
+});
+
 const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 	textFieldSchema,
 	numberFieldSchema,
 	booleanFieldSchema,
 	multiselectFieldSchema,
 	moodFieldSchema,
+	pillBoxFieldSchema,
 ]);
 
 const fieldGroupSchema = z.object({

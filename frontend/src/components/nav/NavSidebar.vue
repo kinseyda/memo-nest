@@ -3,7 +3,7 @@ import { defineComponent } from "vue";
 import { RouterLink } from "vue-router";
 import AppLogo from "@/components/AppLogo.vue";
 import SyncControl from "@/components/SyncControl.vue";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { NAV_ITEMS, isNavItemActive, type NavItem } from "@/lib/navigation";
 import {
 	Sidebar,
 	SidebarContent,
@@ -40,8 +40,8 @@ export default defineComponent({
 		};
 	},
 	methods: {
-		isActive(routeName: string): boolean {
-			return this.$route.name === routeName;
+		isActive(item: NavItem): boolean {
+			return isNavItemActive(item, this.$route.name);
 		},
 	},
 });
@@ -88,7 +88,7 @@ export default defineComponent({
 					<SidebarMenuItem v-for="item in menu" :key="item.routeName">
 						<SidebarMenuButton
 							as-child
-							:is-active="isActive(item.routeName)"
+							:is-active="isActive(item)"
 							:tooltip="item.title"
 							:size="'lg'"
 							class="px-4 py-2 group-data-[collapsible=icon]:px-4! group-data-[collapsible=icon]:py-0! group-data-[collapsible=icon]:gap-0"

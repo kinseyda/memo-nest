@@ -21,7 +21,7 @@ function pick(values: readonly string[]): string {
 }
 
 // Unbiased per-option coin flips; always keeps at least one option so a
-// multiselect field never renders empty.
+// multi-select field never renders empty.
 function randomSubset(options: string[]): string[] {
 	const subset = options.filter(() => Math.random() < 0.5);
 	return subset.length > 0 ? subset : [pick(options)];
@@ -47,6 +47,7 @@ function randomFieldValue(field: FormFieldConfiguration): string | boolean | str
 		case FieldType.Boolean:
 			return Math.random() < 0.5;
 		case FieldType.Multiselect:
+		case FieldType.PillBox:
 			return randomSubset(field.options);
 		case FieldType.Mood:
 			return String(randomIntInclusive(1, Math.max(2, field.max)));

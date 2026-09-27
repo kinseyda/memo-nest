@@ -7,6 +7,7 @@ import NumberField from "./NumberField.vue";
 import BooleanField from "./BooleanField.vue";
 import MultiselectField from "./MultiselectField.vue";
 import MoodField from "./MoodField.vue";
+import PillBoxField from "./PillBoxField.vue";
 import type { FieldModelValue } from "./types";
 
 // Renders the per-type field component that matches a field's configuration.
@@ -20,6 +21,7 @@ export default defineComponent({
 		BooleanField,
 		MultiselectField,
 		MoodField,
+		PillBoxField,
 	},
 	props: {
 		id: { type: String, default: undefined },
@@ -82,6 +84,14 @@ export default defineComponent({
 	/>
 	<MoodField
 		v-else-if="field.type === FieldType.Mood"
+		:id="id"
+		:field="field"
+		:model-value="modelValue"
+		:readonly="readonly"
+		@update:model-value="$emit('update:modelValue', $event)"
+	/>
+	<PillBoxField
+		v-else-if="field.type === FieldType.PillBox"
 		:id="id"
 		:field="field"
 		:model-value="modelValue"
