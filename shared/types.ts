@@ -52,6 +52,7 @@ export enum FieldType {
 	Multiselect = "multiselect",
 	Mood = "mood",
 	PillBox = "pillbox",
+	Markdown = "markdown",
 }
 
 interface BaseFieldConfiguration extends Entity {
@@ -92,13 +93,21 @@ export interface PillBoxFieldConfiguration extends BaseFieldConfiguration {
 	options: string[];
 }
 
+// Long-form free text written as Markdown source. The source is what gets
+// stored; rendering happens on the client, so a field is just text with a
+// different presentation.
+export interface MarkdownFieldConfiguration extends BaseFieldConfiguration {
+	type: FieldType.Markdown;
+}
+
 export type FormFieldConfiguration =
 	| TextFieldConfiguration
 	| NumberFieldConfiguration
 	| BooleanFieldConfiguration
 	| MultiselectFieldConfiguration
 	| MoodFieldConfiguration
-	| PillBoxFieldConfiguration;
+	| PillBoxFieldConfiguration
+	| MarkdownFieldConfiguration;
 
 export interface FormEntry extends Entity {
 	formId: string;
@@ -111,7 +120,7 @@ export interface FormEntry extends Entity {
 // the journal configuration changes later, and it works fully offline.
 export interface FieldSubmission extends Entity {
 	fieldConfig: FormFieldConfiguration;
-	// Per-type stored value: text/number/mood as text, booleans natively, and
-	// multiselect/pill box answers as their selected option list.
+	// Per-type stored value: text/number/mood/markdown as text, booleans
+	// natively, and multiselect/pill box answers as their selected option list.
 	value: string | boolean | string[];
 }

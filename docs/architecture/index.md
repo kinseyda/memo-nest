@@ -71,8 +71,10 @@ FormFieldConfiguration (discriminated by type)
 ├─ boolean      { id, name, label }
 ├─ mood         { id, name, label, max: number }
 ├─ multiselect  { id, name, label, options: string[] }   (a dropdown)
-└─ pillbox      { id, name, label, options: string[] }   (one toggleable
-                                                           pill per option)
+├─ pillbox      { id, name, label, options: string[] }   (one toggleable
+│                                                           pill per option)
+└─ markdown     { id, name, label }                      (long-form text stored
+                                                           as Markdown source)
 
 DayRecord                   (one JSON file per day)
 ├─ date                    "YYYY-MM-DD"

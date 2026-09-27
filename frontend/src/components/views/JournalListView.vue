@@ -1,23 +1,46 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
+import { PlusIcon } from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { getLastJournalId } from "@/lib/lastJournal";
 import { createDefaultJournal } from "@shared/defaults";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import type { JournalListItem } from "@shared/types";
 
 export default defineComponent({
 	name: "JournalListView",
-	components: { Button, Input, Label, JournalCardGrid, PageHeader },
+	components: {
+		Button,
+		PlusIcon,
+		Input,
+		Dialog,
+		DialogContent,
+		DialogDescription,
+		DialogFooter,
+		DialogHeader,
+		DialogTitle,
+		FormFieldGroup,
+		JournalCardGrid,
+		PageHeader,
+	},
 	data() {
 		return {
 			journalName: "",
+			addOpen: false,
 			creating: false,
 			deletingId: null as string | null,
 			loadingJournals: false,
@@ -104,7 +127,10 @@ export default defineComponent({
 				};
 				await repository.storeJournalConfig({ journalId, config });
 				toast.success(`Journal "${name}" created.`);
+				// Only close once the journal exists, so a failed create leaves
+				// the dialog open with the typed name for a retry.
 				this.journalName = "";
+				this.addOpen = false;
 				await this.loadJournals();
 			} catch (error) {
 				const message = errorMessage(error);
@@ -137,25 +163,13 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<PageHeader title="Journals" :lead="journalCountLead" />
+		<div class="flex flex-wrap items-start gap-3">
+			<PageHeader title="Journals" :lead="journalCountLead" />
 
-		<form @submit.prevent="createJournal" class="panel">
-			<Label for="journal-name" class="mb-2 block"> New journal </Label>
-			<div class="flex gap-3">
-				<Input
-					id="journal-name"
-					v-model="journalName"
-					type="text"
-					placeholder="Journal name"
-					autocomplete="off"
-					:disabled="creating"
-					class="flex-1"
-				/>
-				<Button type="submit" :disabled="creating">
-					{{ creating ? "Creating…" : "Create journal" }}
-				</Button>
-			</div>
-		</form>
+			<Button class="ml-auto" @click="addOpen = true">
+				<PlusIcon />Add journal
+			</Button>
+		</div>
 
 		<JournalCardGrid
 			:journals="journals"
@@ -164,5 +178,45 @@ export default defineComponent({
 			@select="openJournal"
 			@delete="deleteJournal"
 		/>
+
+		<Dialog :open="addOpen" @update:open="addOpen = $event">
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>Add journal</DialogTitle>
+					<DialogDescription>
+						Give the journal a name to keep its entries apart.
+					</DialogDescription>
+				</DialogHeader>
+
+				<form class="space-y-4" @submit.prevent="createJournal">
+					<FormFieldGroup label="Journal name" for="journal-name">
+						<template #default="{ inputId }">
+							<Input
+								:id="inputId"
+								v-model="journalName"
+								type="text"
+								placeholder="Journal name"
+								autocomplete="off"
+								:disabled="creating"
+							/>
+						</template>
+					</FormFieldGroup>
+
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							:disabled="creating"
+							@click="addOpen = false"
+						>
+							Cancel
+						</Button>
+						<Button type="submit" :disabled="creating">
+							{{ creating ? "Creating…" : "Create journal" }}
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
 	</section>
 </template>

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { defineComponent } from "vue";
+import { defineAsyncComponent, defineComponent } from "vue";
 import { FieldType } from "@shared/types";
 import type { FormFieldConfiguration } from "@shared/types";
 import TextField from "./TextField.vue";
@@ -9,6 +9,11 @@ import MultiselectField from "./MultiselectField.vue";
 import MoodField from "./MoodField.vue";
 import PillBoxField from "./PillBoxField.vue";
 import type { FieldModelValue } from "./types";
+
+// Loaded on demand: the markdown renderer and sanitizer are a sizeable chunk
+// that only journals with a markdown field need, and FormField is on screen for
+// every form and entry view.
+const MarkdownField = defineAsyncComponent(() => import("./MarkdownField.vue"));
 
 // Renders the per-type field component that matches a field's configuration.
 // Each type owns its control in both editable and read-only renderings, so new
@@ -22,6 +27,7 @@ export default defineComponent({
 		MultiselectField,
 		MoodField,
 		PillBoxField,
+		MarkdownField,
 	},
 	props: {
 		id: { type: String, default: undefined },
@@ -92,6 +98,14 @@ export default defineComponent({
 	/>
 	<PillBoxField
 		v-else-if="field.type === FieldType.PillBox"
+		:id="id"
+		:field="field"
+		:model-value="modelValue"
+		:readonly="readonly"
+		@update:model-value="$emit('update:modelValue', $event)"
+	/>
+	<MarkdownField
+		v-else-if="field.type === FieldType.Markdown"
 		:id="id"
 		:field="field"
 		:model-value="modelValue"

@@ -200,7 +200,7 @@ export default defineComponent({
 			<div
 				v-for="group in formConfiguration.groups"
 				:key="group.id"
-				class="panel flex flex-col gap-3"
+				class="panel flex flex-col gap-8"
 			>
 				<p class="eyebrow">
 					{{ group.name }}

@@ -36,11 +36,19 @@ export default defineComponent({
 		window.removeEventListener("pointercancel", this.stopDrag);
 	},
 	computed: {
-		// Normalize the stored (string) value into the rating scale's range.
-		current(): number {
-			const value = Number(this.modelValue);
-			if (!Number.isFinite(value)) return 1;
-			return Math.min(Math.max(1, value), this.field.max);
+		// The selected rating, or null when the field is unanswered. A blank
+		// value must not fall back to the bottom of the scale: Number() reads an
+		// empty string as 0, so an untouched field would otherwise render as if
+		// the lowest mood had been picked.
+		current(): number | null {
+			const value = this.modelValue;
+			// Only numbers and numeric strings carry a rating; booleans, null and
+			// lists mean the field was never answered or was hand-edited.
+			if (typeof value !== "number" && typeof value !== "string") return null;
+			if (typeof value === "string" && value.trim() === "") return null;
+			const numeric = Number(value);
+			if (!Number.isFinite(numeric)) return null;
+			return Math.min(Math.max(1, numeric), this.field.max);
 		},
 		// One button per rating step, worst (1) to best (max).
 		levels(): number[] {
@@ -115,37 +123,43 @@ export default defineComponent({
 		:class="{ 'touch-none': !readonly }"
 		@pointermove="dragTo"
 	>
-		<button
-			v-for="level in levels"
-			:key="level"
-			type="button"
-			:data-mood-level="level"
-			:disabled="readonly"
-			class="flex h-9 flex-1 items-center justify-center text-sm font-medium text-black/80 transition-all disabled:pointer-events-none"
-			:class="{
-				'rounded-l-lg': level === 1,
-				'rounded-r-lg': level === field.max,
-				'relative z-10 scale-125 rounded-md shadow-lg shadow-black/25':
-					current === level,
-				// Without a hover or focus affordance a read-only bar looks
-				// editable, so the levels that are not the current rating are
-				// desaturated and faded to read as unavailable.
-				'grayscale opacity-40': readonly && current !== level,
-				'hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring':
-					!readonly,
-			}"
-			:style="buttonStyle(level)"
-			:aria-label="
-				readonly
-					? `Mood ${level} of ${field.max}${current === level ? ', current' : ''}`
-					: `Rate mood ${level} of ${field.max}`
-			"
-			:aria-pressed="readonly ? undefined : current === level"
-			@pointerdown="startDrag(level)"
-			@click="onClick(level)"
-		>
-			<FaceSlightlyFrowning v-if="level === 1" class="size-6" />
-			<FaceSlightlySmiling v-else-if="level === field.max" class="size-6" />
-		</button>
+		<!-- An unanswered field shows no bar at all: the buttons exist to be
+		     pressed, so a faded full bar would read as disabled rather than
+		     empty. -->
+		<p v-if="readonly && current === null" class="text-sm text-foreground">—</p>
+		<template v-else>
+			<button
+				v-for="level in levels"
+				:key="level"
+				type="button"
+				:data-mood-level="level"
+				:disabled="readonly"
+				class="flex h-9 flex-1 items-center justify-center text-sm font-medium text-black/80 transition-all disabled:pointer-events-none"
+				:class="{
+					'rounded-l-lg': level === 1,
+					'rounded-r-lg': level === field.max,
+					'relative z-10 scale-125 rounded-md shadow-lg shadow-black/25':
+						current === level,
+					// Without a hover or focus affordance a read-only bar looks
+					// editable, so the levels that are not the current rating are
+					// desaturated and faded to read as unavailable.
+					'grayscale opacity-40': readonly && current !== level,
+					'hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring':
+						!readonly,
+				}"
+				:style="buttonStyle(level)"
+				:aria-label="
+					readonly
+						? `Mood ${level} of ${field.max}${current === level ? ', current' : ''}`
+						: `Rate mood ${level} of ${field.max}`
+				"
+				:aria-pressed="readonly ? undefined : current === level"
+				@pointerdown="startDrag(level)"
+				@click="onClick(level)"
+			>
+				<FaceSlightlyFrowning v-if="level === 1" class="size-6" />
+				<FaceSlightlySmiling v-else-if="level === field.max" class="size-6" />
+			</button>
+		</template>
 	</div>
 </template>

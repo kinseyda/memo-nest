@@ -3,6 +3,16 @@ import { defineComponent } from "vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { Button } from "@/components/ui/button";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ChevronLeft, ChevronRight } from "@lucide/vue";
 import EntryFieldRow from "../journals/EntryFieldRow.vue";
 import LoadingState from "@/components/LoadingState.vue";
@@ -18,6 +28,14 @@ export default defineComponent({
 	name: "JournalEntryDetailView",
 	components: {
 		Button,
+		AlertDialog,
+		AlertDialogAction,
+		AlertDialogCancel,
+		AlertDialogContent,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogHeader,
+		AlertDialogTitle,
 		ChevronLeft,
 		ChevronRight,
 		EntryFieldRow,
@@ -38,6 +56,11 @@ export default defineComponent({
 			entries: [] as DayRecordListItem[],
 			loading: false,
 			error: null as string | null,
+			// Deletion is irreversible, so the button only arms the dialog and the
+			// dialog's action performs the delete. Tracked separately from
+			// loading, which would unmount the dialog mid-request.
+			deleteOpen: false,
+			deleting: false,
 		};
 	},
 	computed: {
@@ -73,6 +96,7 @@ export default defineComponent({
 			this.record = null;
 			this.journal = null;
 			this.entries = [];
+			this.deleteOpen = false;
 			this.error = null;
 			try {
 				// journalId scopes the lookup to the journal being browsed, so
@@ -116,9 +140,17 @@ export default defineComponent({
 					: { name: "entries", query: { all: "1" } },
 			);
 		},
+		askDelete() {
+			this.deleteOpen = true;
+		},
+		closeDelete() {
+			this.deleteOpen = false;
+		},
 		async deleteEntry() {
-			if (!this.record) return;
-			this.loading = true;
+			// A second click while the request is in flight would re-issue the
+			// delete against a record that is already gone.
+			if (!this.record || this.deleting) return;
+			this.deleting = true;
 			this.error = null;
 			try {
 				await repository.deleteDayRecord({
@@ -127,8 +159,10 @@ export default defineComponent({
 				this.backToJournal();
 			} catch (error) {
 				this.error = errorMessage(error);
+				// Drop the dialog so the error state behind it is readable.
+				this.deleteOpen = false;
 			} finally {
-				this.loading = false;
+				this.deleting = false;
 			}
 		},
 	},
@@ -169,7 +203,7 @@ export default defineComponent({
 			<div class="row-between">
 				<h2 class="heading">{{ journal.name }}</h2>
 				<div class="flex items-center gap-2">
-					<Button variant="destructive" @click="deleteEntry"> Delete </Button>
+					<Button variant="destructive" @click="askDelete"> Delete </Button>
 					<Button variant="outline" @click="backToJournal">
 						Back to journal
 					</Button>
@@ -181,7 +215,7 @@ export default defineComponent({
 			<div class="flex flex-col gap-3">
 				<h3 class="heading">Daily Form</h3>
 				<EmptyState v-if="!record.dailyFormEntry" text="No daily entry yet." />
-				<div v-else class="panel flex flex-col gap-2">
+				<div v-else class="panel flex flex-col gap-8">
 					<EntryFieldRow
 						v-for="submission in record.dailyFormEntry.submissions"
 						:key="submission.id"
@@ -198,7 +232,7 @@ export default defineComponent({
 					<div
 						v-for="entry in record.quickFormEntries"
 						:key="entry.id"
-						class="panel flex flex-col gap-2"
+						class="panel flex flex-col gap-8"
 					>
 						<EntryFieldRow
 							v-for="submission in entry.submissions"
@@ -209,5 +243,25 @@ export default defineComponent({
 				</div>
 			</div>
 		</div>
+
+		<AlertDialog :open="deleteOpen" @update:open="closeDelete">
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle
+						>Delete the entry for {{ record?.date }}?</AlertDialogTitle
+					>
+					<AlertDialogDescription>
+						This will permanently delete the day record and its form
+						submissions.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Cancel</AlertDialogCancel>
+					<AlertDialogAction :disabled="deleting" @click="deleteEntry">
+						{{ deleting ? "Deleting…" : "Delete" }}
+					</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
 	</section>
 </template>

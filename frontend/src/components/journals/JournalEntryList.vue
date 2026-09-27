@@ -1,13 +1,48 @@
 <script lang="ts">
 import { defineComponent } from "vue";
+import { MoreVerticalIcon, Trash2Icon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import SelectableCard from "@/components/journals/SelectableCard.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { DayRecordListItem, JournalConfiguration } from "@shared/types";
 
 export default defineComponent({
 	name: "JournalEntryList",
-	components: { Button, SelectableCard, EmptyState },
+	components: {
+		Button,
+		MoreVerticalIcon,
+		Trash2Icon,
+		SelectableCard,
+		EmptyState,
+		DropdownMenu,
+		DropdownMenuContent,
+		DropdownMenuItem,
+		DropdownMenuTrigger,
+		AlertDialog,
+		AlertDialogAction,
+		AlertDialogCancel,
+		AlertDialogContent,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogHeader,
+		AlertDialogTitle,
+	},
 	props: {
 		journal: {
 			type: Object as () => JournalConfiguration,
@@ -19,6 +54,20 @@ export default defineComponent({
 		},
 	},
 	emits: ["delete"],
+	data() {
+		// Deleting starts from a menu item, which is gone by the time the
+		// confirmation is answered, so the record being confirmed is held here
+		// and the dialog is opened from state rather than by a trigger button.
+		// Visibility is deliberately not derived from the target:
+		// AlertDialogAction closes the dialog before the click handler we pass
+		// it runs (the component's own handler is merged ahead of the fallthrough
+		// attr), so a shared flag would clear the target before the confirm
+		// handler could read it and the delete would silently do nothing.
+		return {
+			deleteTarget: null as DayRecordListItem | null,
+			deleteOpen: false,
+		};
+	},
 	methods: {
 		openEntry(entry: DayRecordListItem) {
 			// journalId is passed explicitly: the detail view uses it to scope the
@@ -28,7 +77,20 @@ export default defineComponent({
 				params: { journalId: this.journal.id, dayRecordId: entry.id },
 			});
 		},
-		handleDelete(entry: DayRecordListItem) {
+		askDelete(entry: DayRecordListItem) {
+			this.deleteTarget = entry;
+			this.deleteOpen = true;
+		},
+		closeDelete() {
+			this.deleteOpen = false;
+		},
+		confirmDelete() {
+			// Read the target before clearing it: this handler can run after the
+			// dialog has already closed itself.
+			const entry = this.deleteTarget;
+			this.deleteTarget = null;
+			this.deleteOpen = false;
+			if (!entry) return;
 			this.$emit("delete", entry);
 		},
 	},
@@ -51,20 +113,50 @@ export default defineComponent({
 		>
 			<span class="text-sm text-foreground">{{ entry.date }}</span>
 
-			<span
-				v-if="entry.summary"
-				class="min-w-0 flex-1 truncate text-sm text-muted-foreground"
-			>
+			<!-- Always rendered: the flex-1 here is what holds the actions menu
+			     against the right edge, so conditionally dropping the element
+			     would move the menu up against the date. An entry with no
+			     summary leaves an empty spacer instead. -->
+			<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
 				{{ entry.summary }}
 			</span>
 
-			<Button
-				variant="destructive"
-				@click.stop="handleDelete(entry)"
-				@keydown.stop
-			>
-				Delete
-			</Button>
+			<DropdownMenu>
+				<DropdownMenuTrigger as-child>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						:aria-label="`Entry actions for ${entry.date}`"
+						@click.stop
+						@keydown.stop
+					>
+						<MoreVerticalIcon />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" class="min-w-40">
+					<DropdownMenuItem variant="destructive" @click="askDelete(entry)">
+						<Trash2Icon />
+						Delete
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
 		</SelectableCard>
 	</ul>
+
+	<AlertDialog :open="deleteOpen" @update:open="closeDelete">
+		<AlertDialogContent>
+			<AlertDialogHeader>
+				<AlertDialogTitle
+					>Delete the entry for {{ deleteTarget?.date }}?</AlertDialogTitle
+				>
+				<AlertDialogDescription>
+					This will permanently delete the day record and its form submission.
+				</AlertDialogDescription>
+			</AlertDialogHeader>
+			<AlertDialogFooter>
+				<AlertDialogCancel>Cancel</AlertDialogCancel>
+				<AlertDialogAction @click="confirmDelete">Delete</AlertDialogAction>
+			</AlertDialogFooter>
+		</AlertDialogContent>
+	</AlertDialog>
 </template>

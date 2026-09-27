@@ -471,6 +471,36 @@
                                               "options"
                                             ],
                                             "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "label": {
+                                                "type": "string"
+                                              },
+                                              "summary": {
+                                                "default": false,
+                                                "type": "boolean"
+                                              },
+                                              "type": {
+                                                "type": "string",
+                                                "const": "markdown"
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name",
+                                              "label",
+                                              "summary",
+                                              "type"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         ]
                                       },
@@ -725,6 +755,36 @@
                                                 "summary",
                                                 "type",
                                                 "options"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "markdown"
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type"
                                               ],
                                               "additionalProperties": false
                                             }
@@ -1086,6 +1146,36 @@
                                                   "options"
                                                 ],
                                                 "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "id": {
+                                                    "type": "string"
+                                                  },
+                                                  "name": {
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "type": "string"
+                                                  },
+                                                  "summary": {
+                                                    "default": false,
+                                                    "type": "boolean"
+                                                  },
+                                                  "type": {
+                                                    "type": "string",
+                                                    "const": "markdown"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "id",
+                                                  "name",
+                                                  "label",
+                                                  "summary",
+                                                  "type"
+                                                ],
+                                                "additionalProperties": false
                                               }
                                             ]
                                           },
@@ -1340,6 +1430,36 @@
                                                     "summary",
                                                     "type",
                                                     "options"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "summary": {
+                                                      "default": false,
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string",
+                                                      "const": "markdown"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "label",
+                                                    "summary",
+                                                    "type"
                                                   ],
                                                   "additionalProperties": false
                                                 }
@@ -1617,6 +1737,36 @@
                                                     "options"
                                                   ],
                                                   "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "summary": {
+                                                      "default": false,
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string",
+                                                      "const": "markdown"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "label",
+                                                    "summary",
+                                                    "type"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               ]
                                             }
@@ -1855,6 +2005,36 @@
                                                     "summary",
                                                     "type",
                                                     "options"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "id": {
+                                                      "type": "string"
+                                                    },
+                                                    "name": {
+                                                      "type": "string"
+                                                    },
+                                                    "label": {
+                                                      "type": "string"
+                                                    },
+                                                    "summary": {
+                                                      "default": false,
+                                                      "type": "boolean"
+                                                    },
+                                                    "type": {
+                                                      "type": "string",
+                                                      "const": "markdown"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "id",
+                                                    "name",
+                                                    "label",
+                                                    "summary",
+                                                    "type"
                                                   ],
                                                   "additionalProperties": false
                                                 }
@@ -2203,6 +2383,36 @@
                                                 "options"
                                               ],
                                               "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "markdown"
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           ]
                                         }
@@ -2441,6 +2651,36 @@
                                                 "summary",
                                                 "type",
                                                 "options"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "markdown"
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type"
                                               ],
                                               "additionalProperties": false
                                             }
@@ -3320,6 +3560,34 @@
                                         "type",
                                         "options"
                                       ]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "summary": {
+                                          "default": false,
+                                          "type": "boolean"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "const": "markdown"
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "name",
+                                        "label",
+                                        "type"
+                                      ]
                                     }
                                   ]
                                 },
@@ -3561,6 +3829,34 @@
                                           "label",
                                           "type",
                                           "options"
+                                        ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "summary": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "markdown"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "label",
+                                          "type"
                                         ]
                                       }
                                     ]
@@ -3907,6 +4203,34 @@
                                     "type",
                                     "options"
                                   ]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "summary": {
+                                      "default": false,
+                                      "type": "boolean"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "const": "markdown"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "label",
+                                    "type"
+                                  ]
                                 }
                               ]
                             },
@@ -4199,6 +4523,36 @@
                                               "options"
                                             ],
                                             "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "id": {
+                                                "type": "string"
+                                              },
+                                              "name": {
+                                                "type": "string"
+                                              },
+                                              "label": {
+                                                "type": "string"
+                                              },
+                                              "summary": {
+                                                "default": false,
+                                                "type": "boolean"
+                                              },
+                                              "type": {
+                                                "type": "string",
+                                                "const": "markdown"
+                                              }
+                                            },
+                                            "required": [
+                                              "id",
+                                              "name",
+                                              "label",
+                                              "summary",
+                                              "type"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         ]
                                       },
@@ -4453,6 +4807,36 @@
                                                 "summary",
                                                 "type",
                                                 "options"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "id": {
+                                                  "type": "string"
+                                                },
+                                                "name": {
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "type": "string"
+                                                },
+                                                "summary": {
+                                                  "default": false,
+                                                  "type": "boolean"
+                                                },
+                                                "type": {
+                                                  "type": "string",
+                                                  "const": "markdown"
+                                                }
+                                              },
+                                              "required": [
+                                                "id",
+                                                "name",
+                                                "label",
+                                                "summary",
+                                                "type"
                                               ],
                                               "additionalProperties": false
                                             }
@@ -4778,6 +5162,34 @@
                                           "type",
                                           "options"
                                         ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "summary": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "markdown"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "label",
+                                          "type"
+                                        ]
                                       }
                                     ]
                                   }
@@ -5003,6 +5415,34 @@
                                           "label",
                                           "type",
                                           "options"
+                                        ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "summary": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          },
+                                          "type": {
+                                            "type": "string",
+                                            "const": "markdown"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "label",
+                                          "type"
                                         ]
                                       }
                                     ]

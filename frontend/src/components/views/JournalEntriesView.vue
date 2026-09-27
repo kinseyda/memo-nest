@@ -7,7 +7,7 @@ import { getPref, setPref } from "@/lib/preferences";
 import { seedJournalDays } from "@/lib/seedDebugData";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
-import { Bug, Sun, Zap } from "@lucide/vue";
+import { Bug, Library, Sun, Zap } from "@lucide/vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
@@ -38,6 +38,7 @@ export default defineComponent({
 		SelectItem,
 		SelectTrigger,
 		SelectValue,
+		Library,
 		Sun,
 		Zap,
 		Bug,
@@ -185,47 +186,38 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<header
-			v-if="journals.length > 0"
-			class="flex flex-wrap items-center gap-3"
-		>
-			<Select :model-value="journalId" @update:model-value="switchJournal">
-				<SelectTrigger class="min-w-44" aria-label="Journal">
-					<SelectValue placeholder="Select journal" />
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem
-						v-for="journal in journals"
-						:key="journal.id"
-						:value="journal.id"
-					>
-						{{ journal.name }}
-					</SelectItem>
-				</SelectContent>
-			</Select>
-
-			<Select
-				:model-value="displayModeId"
-				@update:model-value="changeDisplayMode"
+		<header v-if="journals.length > 0" class="flex flex-wrap items-start gap-3">
+			<Button
+				variant="outline"
+				size="icon"
+				aria-label="Back to journals"
+				@click="backToJournal"
 			>
-				<SelectTrigger class="min-w-40" aria-label="Display mode">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem
-						v-for="mode in displayModes"
-						:key="mode.id"
-						:value="mode.id"
-					>
-						{{ mode.label }}
-					</SelectItem>
-				</SelectContent>
-			</Select>
+				<Library />
+			</Button>
 
-			<div class="ml-auto flex items-center gap-3">
-				<span v-if="journal" class="muted">
+			<div class="flex flex-col items-start gap-1">
+				<Select :model-value="journalId" @update:model-value="switchJournal">
+					<SelectTrigger class="min-w-44" aria-label="Journal">
+						<SelectValue placeholder="Select journal" />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem
+							v-for="journal in journals"
+							:key="journal.id"
+							:value="journal.id"
+						>
+							{{ journal.name }}
+						</SelectItem>
+					</SelectContent>
+				</Select>
+
+				<span v-if="journal" class="text-xs text-muted-foreground">
 					{{ entries.length }} {{ entries.length === 1 ? "entry" : "entries" }}
 				</span>
+			</div>
+
+			<div class="ml-auto flex items-start gap-3">
 				<Button
 					v-if="debugStore.enabled && journal"
 					variant="outline"
@@ -235,9 +227,24 @@ export default defineComponent({
 					<Bug class="size-4" />
 					{{ seeding ? "Seeding…" : "Seed 7 days" }}
 				</Button>
-				<Button variant="outline" @click="backToJournal">
-					Back to journals
-				</Button>
+
+				<Select
+					:model-value="displayModeId"
+					@update:model-value="changeDisplayMode"
+				>
+					<SelectTrigger class="min-w-40" aria-label="Display mode">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem
+							v-for="mode in displayModes"
+							:key="mode.id"
+							:value="mode.id"
+						>
+							{{ mode.label }}
+						</SelectItem>
+					</SelectContent>
+				</Select>
 			</div>
 		</header>
 

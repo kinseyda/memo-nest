@@ -73,6 +73,14 @@ const pillBoxFieldSchema = z.object({
 	options: z.array(z.string()),
 });
 
+const markdownFieldSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Markdown),
+});
+
 const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 	textFieldSchema,
 	numberFieldSchema,
@@ -80,6 +88,7 @@ const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 	multiselectFieldSchema,
 	moodFieldSchema,
 	pillBoxFieldSchema,
+	markdownFieldSchema,
 ]);
 
 const fieldGroupSchema = z.object({

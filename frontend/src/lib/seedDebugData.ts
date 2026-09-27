@@ -51,6 +51,16 @@ function randomFieldValue(field: FormFieldConfiguration): string | boolean | str
 			return randomSubset(field.options);
 		case FieldType.Mood:
 			return String(randomIntInclusive(1, Math.max(2, field.max)));
+		case FieldType.Markdown:
+			// Markdown seed values lean on formatting that has no plain-text
+			// equivalent, so they get their own shapes rather than a sentence.
+			return [
+				"## Highlights\n\n- " + pick(SENTENCES) + "\n- " + pick(SENTENCES),
+				`**${pick(SENTENCES)}**\n\n> ${pick(SENTENCES)}`,
+				"### Notes\n\n" +
+					pick(SENTENCES) +
+					"\n\nSome `inline code` and a [link](https://example.com).",
+			][randomIntInclusive(0, 2)];
 		case FieldType.Number:
 			// Sleep-hours is the only number field in the default journal, so
 			// give it a believable range (with halves); everything else gets a

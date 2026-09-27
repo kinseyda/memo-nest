@@ -2,6 +2,7 @@ import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
+	type MarkdownFieldConfiguration,
 	type MultiselectFieldConfiguration,
 	type PillBoxFieldConfiguration,
 } from "@shared/types";
@@ -23,6 +24,14 @@ export function hasOptions(
 	return (
 		field.type === FieldType.Multiselect || field.type === FieldType.PillBox
 	);
+}
+
+// The types whose answer is a document rather than a compact value, so its
+// read-only row needs the full width instead of the fixed value column.
+export function isLongForm(
+	field: FormFieldConfiguration,
+): field is MarkdownFieldConfiguration {
+	return field.type === FieldType.Markdown;
 }
 
 // Mood fields default to a 1–5 slider; the editor lets users change max.
@@ -64,6 +73,8 @@ function serializeField(
 			};
 		case FieldType.Mood:
 			return { ...base, type: FieldType.Mood, max: moodMax(field) };
+		case FieldType.Markdown:
+			return { ...base, type: FieldType.Markdown };
 		default:
 			return { ...base, type: FieldType.Text };
 	}

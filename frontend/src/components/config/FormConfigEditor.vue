@@ -61,6 +61,7 @@ export default defineComponent({
 				{ value: FieldType.Multiselect, label: "Multiselect" },
 				{ value: FieldType.Mood, label: "Mood" },
 				{ value: FieldType.PillBox, label: "Pill box" },
+				{ value: FieldType.Markdown, label: "Markdown" },
 			],
 			hasOptions,
 		};
