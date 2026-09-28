@@ -52,6 +52,14 @@ async function bootstrap() {
 
 	app.use(router);
 	app.mount("#app");
+
+	// Repairs a reminder whose scheduled notification went missing (the
+	// permission or the channel was turned off in system settings, or the OS
+	// cleared app data). Imported here rather than at the top of the file so the
+	// wiring — and the plugin it reaches for — stays out of the module graph the
+	// app cannot start without, and started only once the app is already
+	// interactive. A no-op on web.
+	void import("./lib/reminders").then(({ wireReminders }) => wireReminders());
 }
 
 void bootstrap();

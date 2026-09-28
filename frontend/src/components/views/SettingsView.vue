@@ -5,6 +5,7 @@ import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { resetDeviceDataStore } from "@/lib/capacitorStore";
+import { clearReminder } from "@/lib/reminders";
 import { isNative } from "@/lib/platform";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { useSessionStore } from "@/stores/session";
 import { useThemeStore } from "@/stores/theme";
 import { useDebugModeStore } from "@/stores/debugMode";
 import PageHeader from "@/components/PageHeader.vue";
+import ReminderSection from "@/components/settings/ReminderSection.vue";
 import SettingsRow from "@/components/settings/SettingsRow.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
 
@@ -40,6 +42,7 @@ export default defineComponent({
 		AlertDialogTitle,
 		AlertDialogTrigger,
 		PageHeader,
+		ReminderSection,
 		SettingsRow,
 		SettingsSection,
 	},
@@ -139,6 +142,10 @@ export default defineComponent({
 			try {
 				if (isNative()) {
 					await resetDeviceDataStore();
+					// The reminder is a device preference, so it lives outside the
+					// journal data directory this call wipes. Left alone, a reset
+					// device would still be carrying a scheduled notification.
+					await clearReminder();
 				}
 				if (!this.sessionStore.isLocalAccount) {
 					await deleteServerAccount();
@@ -217,6 +224,8 @@ export default defineComponent({
 					</li>
 				</ul>
 			</SettingsSection>
+
+			<ReminderSection />
 
 			<SettingsSection
 				v-if="!isLocalAccount"

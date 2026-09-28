@@ -107,6 +107,12 @@ export function getResetToken(): string | null {
 // the platform's full TCP connect timeout against an unreachable backend.
 const SESSION_PROBE_TIMEOUT_MS = 2_500;
 
+// How long a protected route will wait for that probe before showing the
+// sign-in screen. A reachable backend answers well inside this, so a signed-in
+// user still lands straight on their journal; an unreachable one no longer
+// costs a frozen shell for the probe's full timeout.
+const SESSION_GRACE_MS = 400;
+
 async function checkSessionOnline(): Promise<boolean> {
 	const connectivity = useConnectivityStore();
 	let timedOut = false;
@@ -129,6 +135,51 @@ async function checkSessionOnline(): Promise<boolean> {
 	return result;
 }
 
+// Whether this device holds a live session. Concurrent callers share a single
+// round trip, but the result is deliberately not cached beyond that: signing in
+// or out has to be visible to the very next navigation, and a launch-long memo
+// would keep answering a cold start's "no session" to a user who has since
+// signed in.
+let inFlightProbe: Promise<boolean> | undefined;
+
+function probeSession(): Promise<boolean> {
+	if (inFlightProbe) return inFlightProbe;
+	const connectivity = useConnectivityStore();
+	// A device-local account can never hold a SuperTokens session, so probing
+	// it only burns a network round-trip before falling back to the unlock.
+	const probe =
+		connectivity.isOnline && !useSessionStore().isLocalAccount
+			? checkSessionOnline()
+			: Promise.resolve(false);
+	inFlightProbe = probe;
+	void probe.finally(() => {
+		if (inFlightProbe === probe) inFlightProbe = undefined;
+	});
+	return probe;
+}
+
+// Resolves with the probe's answer if it beats the grace period, and false once
+// the grace period passes, leaving the probe running for the caller to follow.
+async function settleWithinGrace(probe: Promise<boolean>): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			probe,
+			new Promise<boolean>((resolve) => {
+				timer = setTimeout(() => resolve(false), SESSION_GRACE_MS);
+			}),
+		]);
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
+}
+
+// The first navigation of a launch is the only one that can stall for seconds:
+// it is the only navigation that has to discover a session before it knows
+// whether the user is allowed past. Later ones re-probe and wait, which by then
+// is a round trip the user is waiting on by choice.
+let coldStartPending = true;
+
 router.beforeEach(async (to) => {
 	const resetToken = getResetToken();
 	if (resetToken && to.name !== "resetPassword") {
@@ -137,56 +188,68 @@ router.beforeEach(async (to) => {
 		return { name: "resetPassword" };
 	}
 
-	const connectivity = useConnectivityStore();
 	const sessionStore = useSessionStore();
-
-	// Classify the link and check the session together rather than in series.
-	// The two probes are independent and both bounded, so awaiting them one
-	// after the other made a cold start pay two round-trips back to back — and
-	// against a dead backend, up to PROBE_TIMEOUT_MS of link classification
-	// followed by up to SESSION_PROBE_TIMEOUT_MS more on the session. Run
-	// together they cost a single round-trip when the backend is reachable, and
-	// only the longer of the two timeouts when it is not.
-	// A device-local account can never hold a SuperTokens session, so probing
-	// it only burns a network round-trip before falling back to the unlock.
-	const sessionProbe =
-		connectivity.isOnline && !sessionStore.isLocalAccount
-			? checkSessionOnline()
-			: Promise.resolve(false);
-	const [, hasSession] = await Promise.all([connectivity.ready, sessionProbe]);
+	const isColdStart = coldStartPending;
+	coldStartPending = false;
 
 	// An offline unlock counts as signed-in for routing, so a device that was
 	// unlocked offline is never kicked back to the login screen on navigation.
-	// A store-level "signedIn" likewise authorizes directly: the probe can be
-	// skipped when the link is classed offline, and a just-completed attach
-	// turns the account into a server one (kind "server") before the session
-	// probe has run — bouncing that user back to /sign-in would strand them
+	// A store-level "signedIn" likewise authorizes directly — a just-completed
+	// attach turns the account into a server one (kind "server") before any
+	// probe has run, and bouncing that user back to /sign-in would strand them
 	// right after they linked their journal.
-	const authorized =
-		hasSession || sessionStore.isSignedIn || sessionStore.isOfflineUnlocked;
-
-	// A cold start with a live session but no cached offline account (fresh
-	// install, or the offline account was cleared) leaves the local caller
-	// detached; pin it to the session user before any view reads the store.
-	if (hasSession) {
-		await unlockLocalStore();
-	}
-
-	const isPublic = to.meta.public === true;
-	if (isPublic) {
+	if (sessionStore.isSignedIn || sessionStore.isOfflineUnlocked) {
 		// Settings → Connect to a server asks for the connect screen
-		// explicitly; let it through even though an offline-unlocked device
-		// would otherwise be sent straight back to the journal.
-		if (sessionStore.preferServerSignIn) {
-			return true;
-		}
-		if (authorized && to.name !== "resetPassword") {
+		// explicitly; let it through even though an authorized user would
+		// otherwise be sent straight back to the journal.
+		if (
+			to.meta.public === true &&
+			!sessionStore.preferServerSignIn &&
+			to.name !== "resetPassword"
+		) {
 			return { name: "entries" };
 		}
 		return true;
 	}
-	if (!authorized) {
+
+	// An unauthorized launch has nothing to protect: the local store is still
+	// closed, and a cached account can only be opened by the device unlock on
+	// the sign-in screen. So a public route needs no session check at all, and
+	// asking for one only froze the shell on a cold start.
+	if (to.meta.public === true) {
+		return true;
+	}
+
+	// A protected route is the only place the outcome decides what the user
+	// sees, and so the only place a launch can afford to wait.
+	if (isColdStart) {
+		// Give the probe a short grace period, so a reachable backend still lands
+		// straight on the journal, then continue to sign-in instead of holding the
+		// navigation for the probe's full timeout against an unreachable one.
+		if (await settleWithinGrace(probeSession())) {
+			await unlockLocalStore();
+			return true;
+		}
+		// The probe is still in flight. Once it lands, take the user to their
+		// journal — unless they authorized some other way in the meantime, or
+		// left the public screens, in which case their own navigation wins.
+		void probeSession().then(async (live) => {
+			if (!live) return;
+			if (sessionStore.isSignedIn || sessionStore.isOfflineUnlocked) return;
+			if (router.currentRoute.value.meta.public !== true) return;
+			await unlockLocalStore();
+			await router.replace({ name: "entries" });
+		});
 		return { name: "signIn" };
 	}
-	return true;
+
+	if (await probeSession()) {
+		// A live session with no cached offline account (fresh install, or the
+		// offline account was cleared) leaves the local caller detached; pin it
+		// to the session user before any view reads the store.
+		await unlockLocalStore();
+		return true;
+	}
+
+	return { name: "signIn" };
 });

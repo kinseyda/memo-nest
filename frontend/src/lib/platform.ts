@@ -12,3 +12,10 @@ import { Capacitor } from "@capacitor/core";
 export function isNative(): boolean {
 	return Capacitor.isNativePlatform();
 }
+
+// "android" | "ios" | "web". Prefer isNative() and let a plugin's own error
+// taxonomy abstract the OS away; reach for this only when a native API is
+// genuinely Android-only (e.g. notification channels, exact-alarm settings).
+export function getPlatform(): string {
+	return Capacitor.getPlatform();
+}

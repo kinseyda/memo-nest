@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -39,4 +40,22 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Daily journal reminder. POST_NOTIFICATIONS is a runtime permission from
+         API 33, so it is requested on first use rather than at install; the
+         manifest declaration is what makes that request possible. VIBRATE backs
+         the reminder channel's default pattern. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- @capacitor/local-notifications declares SCHEDULE_EXACT_ALARM in its own
+         manifest, which would otherwise merge into this app. The reminder is
+         scheduled as an inexact alarm (see frontend/src/lib/reminders.ts), so
+         the permission is never used: it cannot be granted silently, and
+         revoking it makes Android delete every exact-alarm notification this app
+         has scheduled. Stripping it keeps the shipped manifest honest about what
+         the app actually asks for. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        tools:node="remove" />
 </manifest>
