@@ -142,23 +142,14 @@ class SyncEngine {
 		// so it should not keep showing as pending.
 		this.pending = this.dirty.size;
 		useSyncStore().pendingCount = this.pending;
-		// A server account whose session is gone (signed out, or expired while
-		// the app was closed) has nothing to sync with until the password is
-		// re-entered. Settle that here so the status is honest from the first
-		// frame, rather than after the first poll or local write. Only asked
-		// while the link is known good: refreshing an expired token reaches the
-		// network, and bootstrap awaits this, so a dead backend would otherwise
-		// hold the app on its splash until the request timed out. Offline reads
-		// as "Offline" instead, which needs no session check to be correct.
-		const account = await getOfflineAccount();
-		const connectivity = useConnectivityStore();
-		if (
-			account?.kind === "server" &&
-			connectivity.isOnline &&
-			!(await doesSessionExist())
-		) {
-			useSyncStore().awaitingAuth = true;
-		}
+		// Whether a server account still holds a session is deliberately left
+		// undecided here. The reachability probe has not landed yet, so isOnline
+		// is still its optimistic default and doesSessionExist() would go out
+		// against a link nobody has confirmed, with no timeout of its own —
+		// holding a boot on an unreachable backend for the platform's full
+		// connect timeout. runSync() asks the same question once the probe has
+		// settled, which bounds the wait and keeps an unreachable server from
+		// being read as a missing password.
 	}
 
 	// Concurrent callers share a single run. A page that issues several reads at
@@ -186,6 +177,18 @@ class SyncEngine {
 			return;
 		}
 		await this.syncNow();
+	}
+
+	// An explicit retry from the user. The offline short-circuit in runSync
+	// exists to keep background runs from stalling on an unreachable backend, but
+	// a retry asked for in the UI has to find out for itself: the stored verdict
+	// is a cached probe that can be tens of seconds stale, so re-probe rather
+	// than trust it. Once the link answers, runSync's own guards apply as usual.
+	async retryNow(): Promise<void> {
+		const connectivity = useConnectivityStore();
+		if (connectivity.isOnline || (await connectivity.reprobe())) {
+			await this.syncNow();
+		}
 	}
 
 	private async runSync(): Promise<void> {

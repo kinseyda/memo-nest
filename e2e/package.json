@@ -3,9 +3,13 @@
 	"version": "0.1.0",
 	"private": true,
 	"scripts": {
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"test:device": "node device/run.mjs"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.56.1"
+	},
+	"dependencies": {
+		"puppeteer-core": "^24.43.1"
 	}
 }

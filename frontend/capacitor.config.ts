@@ -7,6 +7,19 @@ const BACKEND_URL_KEY = "VITE_BACKEND_URL";
 
 function backendHosts(): string[] {
 	const hosts = new Set<string>();
+
+	// A VITE_BACKEND_URL in the environment wins over the env files, because
+	// Vite gives process env precedence over .env files for VITE_-prefixed
+	// vars. Reading it here keeps the navigation whitelist in step with the
+	// URL actually baked into the bundle, so an override (e.g. the Android
+	// e2e suite pointing at 10.0.2.2) does not get blocked by the WebView.
+	if (process.env[BACKEND_URL_KEY]) {
+		const match = /^[a-z]+:\/\/([^/:]+)/i.exec(
+			process.env[BACKEND_URL_KEY].trim(),
+		);
+		if (match) hosts.add(match[1]);
+	}
+
 	for (const envFile of [".env.android", ".env.ios"]) {
 		const envPath = resolve(process.cwd(), envFile);
 		if (!existsSync(envPath)) continue;

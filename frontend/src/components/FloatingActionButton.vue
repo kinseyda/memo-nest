@@ -26,7 +26,7 @@ export default defineComponent({
 <template>
 	<Button
 		size="icon"
-		class="absolute bottom-4 m-4 z-40 size-16 rounded-full shadow-lg"
+		class="absolute bottom-6 m-4 z-40 size-16 rounded-full shadow-lg"
 		:class="positionClasses"
 		:aria-label="label"
 		@click="$emit('click')"

@@ -1,14 +1,23 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { deleteServerAccount, getRecoveryCodes, signOutUser } from "@/lib/auth";
+import {
+	deleteServerAccount,
+	getBackendUrl,
+	getRecoveryCodes,
+	signOutUser,
+} from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { resetDeviceDataStore } from "@/lib/capacitorStore";
 import { clearReminder } from "@/lib/reminders";
 import { isNative } from "@/lib/platform";
+import { getServerUrlSetting } from "@/lib/preferences";
+import { saveServerUrlForNextBoot } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -32,6 +41,8 @@ export default defineComponent({
 	name: "SettingsView",
 	components: {
 		Button,
+		Input,
+		Label,
 		AlertDialog,
 		AlertDialogAction,
 		AlertDialogCancel,
@@ -53,6 +64,9 @@ export default defineComponent({
 			codes: null as string[] | null,
 			generating: false,
 			resetting: false,
+			serverUrl: getBackendUrl(),
+			serverUrlLoading: true,
+			savingServerUrl: false,
 			themeStore: useThemeStore(),
 			sessionStore: useSessionStore(),
 			debugStore: useDebugModeStore(),
@@ -68,6 +82,17 @@ export default defineComponent({
 			this.email = me.email;
 		} catch {
 			// The header shows who is signed in; settings stay usable without it.
+		}
+		if (isNative()) {
+			try {
+				// Read the stored address rather than the live backend URL so the
+				// field shows the choice as saved, on a device that never picked one.
+				this.serverUrl = (await getServerUrlSetting()) ?? getBackendUrl();
+			} finally {
+				// The live URL is already a usable value, so a failed read must not
+				// leave the field disabled.
+				this.serverUrlLoading = false;
+			}
 		}
 	},
 	computed: {
@@ -85,6 +110,9 @@ export default defineComponent({
 			return this.isLocalAccount
 				? "Wipes the journal data stored on this device. This cannot be undone."
 				: "Wipes the journal data stored on this device and permanently deletes the linked server account, including its journal data, recovery codes, and sessions. This cannot be undone.";
+		},
+		native(): boolean {
+			return isNative();
 		},
 	},
 	methods: {
@@ -123,6 +151,23 @@ export default defineComponent({
 			// device; request the connect screen explicitly so it renders.
 			this.sessionStore.requestServerSignIn();
 			this.$router.push({ name: "connectServer" });
+		},
+		// Pointing the app at another instance stores the address and restarts,
+		// because SuperTokens freezes its API host at init and a session only
+		// carries over to a server that issued it. Anything still needed is
+		// re-fetched on the next boot, so the reconnect can end in a sign-in.
+		async saveServerUrl() {
+			this.savingServerUrl = true;
+			try {
+				const result = await saveServerUrlForNextBoot(this.serverUrl);
+				if (result.error) {
+					toast.error(result.error);
+					return;
+				}
+				toast.success("Server address saved.");
+			} finally {
+				this.savingServerUrl = false;
+			}
 		},
 		// Enabling is a one-way gate; the alert dialog confirms the opt-in.
 		enableDebugMode() {
@@ -226,6 +271,40 @@ export default defineComponent({
 			</SettingsSection>
 
 			<ReminderSection />
+
+			<SettingsSection
+				v-if="native"
+				title="Server"
+				description="The MemoNest instance this device connects to. Saving a different address reconnects the app to it, so the app restarts and asks you to sign in again."
+			>
+				<template #actions>
+					<Button
+						variant="outline-muted"
+						:disabled="serverUrlLoading || savingServerUrl"
+						@click="saveServerUrl"
+					>
+						{{ savingServerUrl ? "Saving…" : "Save address" }}
+					</Button>
+				</template>
+
+				<div>
+					<Label for="settings-server-url" class="mb-2 block">
+						Server address
+					</Label>
+					<Input
+						id="settings-server-url"
+						v-model="serverUrl"
+						type="url"
+						inputmode="url"
+						autocapitalize="off"
+						spellcheck="false"
+						autocomplete="off"
+						placeholder="http://192.168.1.10:3000"
+						:disabled="serverUrlLoading || savingServerUrl"
+						@keyup.enter="saveServerUrl"
+					/>
+				</div>
+			</SettingsSection>
 
 			<SettingsSection
 				v-if="!isLocalAccount"

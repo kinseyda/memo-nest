@@ -12,9 +12,8 @@ import type { MePayload } from "@shared/router";
 import AppLayout from "./components/layouts/AppLayout.vue";
 import SyncControl from "./components/SyncControl.vue";
 import { Toaster } from "@/components/ui/sonner";
+import { Spinner } from "@/components/ui/spinner";
 import "vue-sonner/style.css";
-
-type AuthState = "initializing" | "ready";
 
 // The profile view of a cached offline record: the same fields /me returns,
 // minus anything that needs a round-trip to fill in.
@@ -30,10 +29,12 @@ function meFromRecord(account: OfflineAccount): MePayload {
 
 export default defineComponent({
 	name: "App",
-	components: { AppLayout, SyncControl, Toaster },
+	components: { AppLayout, SyncControl, Toaster, Spinner },
 	data() {
 		return {
-			state: "initializing" as AuthState,
+			// False until the first navigation has been ruled on, so the app
+			// layout is not built for a route nothing is on yet.
+			booted: false,
 			me: null as MePayload | null,
 			meError: null as string | null,
 			sessionStore: useSessionStore(),
@@ -82,7 +83,19 @@ export default defineComponent({
 	methods: {
 		async bootstrap() {
 			// initAuth already ran in main.ts before the app was mounted.
-			this.state = "ready";
+			//
+			// The mount deliberately happens without waiting for the first
+			// navigation, so at this point the current route is still the
+			// un-matched start location and reports no meta. Reading
+			// `meta.public` from it would answer "not public" for a launch that
+			// is about to land on sign-in, which built the whole app layout for a
+			// screen nobody sees - and because the layout picks its nav surface
+			// by viewport width at paint time, the user watched it change from
+			// the desktop sidebar to the nav dock as the WebView's width settled.
+			// Waiting for the guard's ruling means the first thing drawn is the
+			// one the user ends up looking at.
+			await this.$router.isReady();
+			this.booted = true;
 			const connectivity = useConnectivityStore();
 			await connectivity.start();
 			await syncEngine.restore();
@@ -90,6 +103,11 @@ export default defineComponent({
 			// into a public route (e.g. the login page) would otherwise never call
 			// syncNow and those listeners would never attach.
 			syncEngine.wire();
+			// The watcher above only fires when `meta.public` changes value, and a
+			// non-public route leaves it undefined on both the start location and
+			// the settled route — so the landing view needs the fetch asked for
+			// directly. Read after the guard has ruled, so a launch that ends on
+			// the public screens never pays for a profile it will not show.
 			if (this.$route.meta.public !== true) {
 				await this.loadMe();
 			}
@@ -142,11 +160,10 @@ export default defineComponent({
 
 <template>
 	<div class="min-h-screen bg-background">
-		<div
-			v-if="state === 'initializing'"
-			class="flex min-h-screen items-center justify-center"
-		>
-			<p class="text-lg text-muted-foreground">Loading…</p>
+		<!-- Held outside the layout on purpose: the placeholder replaces the app
+		     shell, so no nav surface is mounted for a route the user is not on. -->
+		<div v-if="!booted" class="flex min-h-screen items-center justify-center">
+			<Spinner class="size-8 text-muted-foreground" />
 		</div>
 
 		<div v-else>
@@ -163,9 +180,9 @@ export default defineComponent({
 
 				<AppLayout>
 					<!-- The slot's Component is undefined until the route's chunk
-					     has loaded and the guard has ruled on the navigation, so
-					     this shows progress instead of an empty content area on a
-					     cold start. -->
+					     has loaded, so a navigation between two views the user is
+					     already authorized for shows progress here rather than an
+					     empty content area. -->
 					<RouterView v-slot="{ Component }">
 						<component :is="Component" v-if="Component" />
 						<p v-else class="text-muted-foreground">Loading…</p>

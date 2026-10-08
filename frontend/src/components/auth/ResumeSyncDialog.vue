@@ -10,6 +10,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ArrowLeftIcon } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import { signInUser, signInErrorText } from "@/lib/auth";
@@ -31,6 +32,7 @@ import { useSessionStore } from "@/stores/session";
 export default defineComponent({
 	name: "ResumeSyncDialog",
 	components: {
+		ArrowLeftIcon,
 		Button,
 		Dialog,
 		DialogContent,
@@ -78,6 +80,16 @@ export default defineComponent({
 	methods: {
 		setOpen(open: boolean) {
 			this.$emit("update:open", open);
+		},
+		// Changing the server address means going to the sign-in screen, which is
+		// the one that carries the field. Asking for it explicitly is also what
+		// puts that screen on its Online tab: the guard would otherwise bounce an
+		// offline-unlocked device straight back to the journal, and the mode it
+		// opens on follows the same request.
+		async changeServer() {
+			this.sessionStore.requestServerSignIn();
+			this.setOpen(false);
+			await this.$router.push({ name: "signIn" });
 		},
 		async submit() {
 			if (!this.canSubmit) return;
@@ -174,6 +186,19 @@ export default defineComponent({
 						{{ submitting ? "Signing in…" : "Sign in and sync" }}
 					</Button>
 				</DialogFooter>
+
+				<!-- Away from the sync path entirely, onto the screen that can
+				     change the host. -->
+				<Button
+					type="button"
+					variant="ghost"
+					class="w-full"
+					:disabled="submitting"
+					@click="changeServer"
+				>
+					<ArrowLeftIcon class="size-4" />
+					Sign out (Change Server URL)
+				</Button>
 			</form>
 		</DialogContent>
 	</Dialog>

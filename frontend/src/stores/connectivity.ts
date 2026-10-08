@@ -17,9 +17,14 @@ const OFFLINE_RETRY_MS = 30_000;
 // falls back to navigator.onLine on the web.
 export const useConnectivityStore = defineStore("connectivity", () => {
 	const isOnline = ref(true);
+	// False until the first classification lands. isOnline starts optimistic so
+	// callers that await `ready` get the verdict instead of the guess, but a UI
+	// that reports "the server answered" has to be able to tell the guess from a
+	// real result.
+	const settled = ref(false);
 
 	let started = false;
-	let probing = false;
+	let activeProbe: Promise<void> | null = null;
 	let settleReady: (() => void) | undefined;
 	let offlineRetry: ReturnType<typeof setTimeout> | undefined;
 	const onlineListeners = new Set<() => void>();
@@ -57,9 +62,7 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 	// /health answers without authentication on every reachable backend; any
 	// HTTP response (even a 404 from a proxy) proves reachability, so only a
 	// transport error or our own abort classifies the link as offline.
-	async function probe(): Promise<void> {
-		if (probing) return;
-		probing = true;
+	async function runProbe(): Promise<void> {
 		const controller = new AbortController();
 		const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 		try {
@@ -72,7 +75,7 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 			setOnline(false);
 		} finally {
 			clearTimeout(timer);
-			probing = false;
+			settled.value = true;
 			settleReady?.();
 			settleReady = undefined;
 			// Keep probing every OFFLINE_RETRY_MS while offline so a backend
@@ -80,6 +83,16 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 			// a successful probe cancels this via setOnline(true).
 			if (!isOnline.value) scheduleOfflineRetry();
 		}
+	}
+
+	// Collapses concurrent callers onto one request. An explicit retry has to
+	// await the outcome, so it cannot be told to go away when a probe is already
+	// running the way a fire-and-forget caller can.
+	function probe(): Promise<void> {
+		activeProbe ??= runProbe().finally(() => {
+			activeProbe = null;
+		});
+		return activeProbe;
 	}
 
 	function scheduleOfflineRetry() {
@@ -107,6 +120,7 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 			} else {
 				// No link yet; nothing to probe. Settle immediately so offline
 				// navigation is instant instead of waiting out a probe.
+				settled.value = true;
 				settleReady?.();
 				settleReady = undefined;
 			}
@@ -114,6 +128,7 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 			// The plugin is unavailable (e.g. a plain web build without the
 			// package). Leave the optimistic default in place; requests that
 			// fail will flip the flag via markOffline().
+			settled.value = true;
 			settleReady?.();
 			settleReady = undefined;
 		}
@@ -121,14 +136,41 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 
 	// A failed request is a stronger offline signal than the network flag
 	// alone (captive portals, unreachable backend), so repository calls
-	// report back here. The next successful request flips us back online.
+	// report back here. Both marks settle the state: a real request either
+	// way is a better classification than the optimistic default. The next
+	// successful request flips us back online.
 	function markOffline() {
+		settled.value = true;
 		setOnline(false);
 	}
 
 	function markOnline() {
+		settled.value = true;
 		setOnline(true);
 	}
 
-	return { isOnline, ready, start, onOnline, markOffline, markOnline };
+	// An explicit "try again" from the user. The stored verdict goes stale on
+	// its own: the idle retry runs every OFFLINE_RETRY_MS, but a backend that
+	// just came back would otherwise wait for that, and a manual retry has no
+	// reason to. Resolves to whether the link is up.
+	async function reprobe(): Promise<boolean> {
+		if (isOnline.value) return true;
+		if (offlineRetry) {
+			clearTimeout(offlineRetry);
+			offlineRetry = undefined;
+		}
+		await probe();
+		return isOnline.value;
+	}
+
+	return {
+		isOnline,
+		settled,
+		ready,
+		start,
+		onOnline,
+		markOffline,
+		markOnline,
+		reprobe,
+	};
 });

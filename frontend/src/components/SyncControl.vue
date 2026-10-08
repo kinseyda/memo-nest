@@ -5,6 +5,42 @@ import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 import { useSyncStore } from "@/stores/sync";
 import { syncEngine } from "@/lib/sync";
+import { isNative } from "@/lib/platform";
+
+// The status chip reports how the last attempt to reach the server went, which
+// is a different question from whether the journal is up to date: the sync
+// engine already keeps converging in the background, so what the user needs
+// here is to know whether a change would get through right now.
+//
+// Five states, in the order they take precedence: a request in flight (or a
+// link not yet classified), a server that could not be reached, a server that
+// answered but holds no session, a server that answered and failed, and a
+// server that answered fine. The sessionless state is separate from the error
+// one because nothing went wrong and the fix is not a retry.
+type SyncStatus = "syncing" | "offline" | "signedOut" | "error" | "online";
+
+const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
+	syncing: {
+		label: "Syncing...",
+		dot: "animate-pulse bg-amber-400",
+	},
+	offline: {
+		label: "Offline - Tap to retry",
+		dot: "bg-zinc-400",
+	},
+	signedOut: {
+		label: "Signed out - Tap to sign in",
+		dot: "bg-amber-500",
+	},
+	error: {
+		label: "Error - Tap to retry",
+		dot: "bg-red-400",
+	},
+	online: {
+		label: "Online",
+		dot: "bg-emerald-500",
+	},
+};
 
 export default defineComponent({
 	name: "SyncControl",
@@ -12,93 +48,98 @@ export default defineComponent({
 	data() {
 		return {
 			authOpen: false,
+			// A retry asked for while the link is down first has to re-classify
+			// it, which is a request of its own; the indicator reports it as a
+			// sync in transit instead of leaving the tap looking inert.
+			retrying: false,
+			// Platform cannot change at runtime, so it is read once at
+			// construction rather than reactively.
+			native: isNative(),
 			connectivity: useConnectivityStore(),
 			sessionStore: useSessionStore(),
 			syncStore: useSyncStore(),
 		};
 	},
 	computed: {
+		// A device-local account has no server to talk to, so there is no
+		// connection to report on; the web client is a thin pass-through with
+		// nothing syncing behind it.
 		show(): boolean {
-			// A device-local account never syncs, so the status would only ever
-			// mislead ("Synced" from another account's history, "Offline" for a
-			// mode, not a connection).
-			if (this.sessionStore.isLocalAccount) return false;
-			return (
-				this.syncStore.syncing ||
-				this.syncStore.pendingCount > 0 ||
-				this.syncStore.lastError !== null ||
-				this.syncStore.awaitingAuth ||
-				!this.connectivity.isOnline ||
-				this.syncStore.lastSyncAt !== null
-			);
+			return this.native && !this.sessionStore.isLocalAccount;
 		},
-		// The journal is open but there is no session to sync it with, so this is
-		// an invitation to sign in rather than a failure. Held back while the link
-		// is down, because a password prompt cannot succeed without a connection
-		// and "Offline" is the more useful thing to say.
+		// The journal is open but there is no session to sync it with, because
+		// the app was signed out and then unlocked with the device lock. Nothing
+		// is wrong with the data and the server may well be reachable, so this
+		// rides the error state: the tap is what resolves it, by asking for the
+		// password that resumes syncing.
 		needsAuth(): boolean {
-			return this.syncStore.awaitingAuth && this.connectivity.isOnline;
+			return this.syncStore.awaitingAuth;
+		},
+		busy(): boolean {
+			return this.syncStore.syncing || this.retrying;
+		},
+		status(): SyncStatus {
+			if (this.busy) return "syncing";
+			// Nothing is known about the link yet: isOnline is optimistic until
+			// the reachability probe settles, so any verdict here would be a
+			// guess. An offline unlock lands on exactly this, because unlocking
+			// with the device lock sends no request and the probe asking whether
+			// the server is there is still in flight — so the link has to be
+			// classified before the session or the sync can be blamed for it.
+			if (!this.connectivity.settled) return "syncing";
+			// A failed request marks the link offline, so this covers both a
+			// timeout and a server that could not be reached at all.
+			if (!this.connectivity.isOnline) return "offline";
+			// The server answered, but with no session to sync it with: the
+			// journal was opened with the device lock rather than a password.
+			// The link is fine and the data is intact, so this is not the error
+			// state — that one's tap promises a retry, and retrying here would
+			// do nothing.
+			if (this.needsAuth) return "signedOut";
+			if (this.syncStore.lastError) return "error";
+			return "online";
 		},
 		label(): string {
-			let text = "";
-			if (this.syncStore.syncing) {
-				text = "Syncing…";
-			} else if (this.needsAuth) {
-				text =
-					this.syncStore.pendingCount > 0
-						? `${this.syncStore.pendingCount} pending · Sign in to sync`
-						: "Sign in to sync";
-			} else if (!this.connectivity.isOnline) {
-				text =
-					this.syncStore.pendingCount > 0
-						? `${this.syncStore.pendingCount} pending · Offline`
-						: "Offline";
-			} else if (this.syncStore.lastError) {
-				text = "Sync failed";
-			}
-			// The last sync time is always visible once a sync has ever
-			// succeeded, whatever the current state.
-			if (this.syncStore.lastSyncAt !== null) {
-				const synced = `Synced ${this.timeLabel(this.syncStore.lastSyncAt)}`;
-				text = text ? `${text} · ${synced}` : synced;
-			}
-			return text;
+			return STATUS[this.status].label;
 		},
+		dot(): string {
+			return STATUS[this.status].dot;
+		},
+		// The specifics behind the state: what is queued, what went wrong, and
+		// when the journal last converged. Kept in the tooltip rather than the
+		// label, which is for the verdict alone — a signed-out journal already
+		// says what is needed, so repeating it here would only crowd the rest.
 		detail(): string {
 			const parts: string[] = [];
 			if (this.syncStore.pendingCount > 0) {
 				const n = this.syncStore.pendingCount;
 				parts.push(n === 1 ? "1 change queued" : `${n} changes queued`);
 			}
-			if (this.needsAuth) {
-				parts.push("Signed out · tap to sign in and sync");
-			} else if (this.syncStore.lastError) {
+			if (this.syncStore.lastError) {
 				parts.push(this.syncStore.lastError);
 			}
 			if (this.syncStore.lastSyncAt !== null) {
-				parts.push(`Last synced ${this.timeLabel(this.syncStore.lastSyncAt)}`);
+				parts.push(
+					`Last synced ${new Date(this.syncStore.lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+				);
 			}
 			return parts.join(" · ");
 		},
 		title(): string {
-			return `${this.needsAuth ? "Sign in to sync" : "Sync now"} · ${this.detail}`;
+			return this.detail ? `${this.label} · ${this.detail}` : this.label;
 		},
 	},
 	methods: {
 		sync() {
-			// With no session a retry cannot succeed, so the tap opens the prompt
-			// that can actually move things forward instead of firing a request
-			// that is certain to be rejected.
-			if (this.needsAuth) {
+			// The sign-in prompt is the answer to a session that went away, so it
+			// is offered only when the server is reachable but has no session.
+			if (this.status === "signedOut") {
 				this.authOpen = true;
 				return;
 			}
-			void syncEngine.syncNow();
-		},
-		timeLabel(timestamp: number): string {
-			return new Date(timestamp).toLocaleTimeString([], {
-				hour: "2-digit",
-				minute: "2-digit",
+			this.retrying = true;
+			void syncEngine.retryNow().finally(() => {
+				this.retrying = false;
 			});
 		},
 	},
@@ -106,27 +147,19 @@ export default defineComponent({
 </script>
 
 <template>
+	<!-- Small enough to float over the content beside the dock: a pill rather
+	     than a row, so the rounded ends follow the label instead of being forced
+	     onto a fixed circle. The state is also mirrored onto an attribute so it
+	     is assertable without depending on the wording. -->
 	<button
 		v-if="show"
 		type="button"
-		class="flex cursor-pointer items-center gap-2 border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+		class="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 		:title="title"
+		:data-sync-status="status"
 		@click="sync"
 	>
-		<span
-			v-if="syncStore.syncing"
-			class="h-2 w-2 animate-pulse rounded-full bg-emerald-400"
-		/>
-		<span v-else-if="needsAuth" class="h-2 w-2 rounded-full bg-amber-400" />
-		<span
-			v-else-if="syncStore.lastError"
-			class="h-2 w-2 rounded-full bg-red-400"
-		/>
-		<span
-			v-else-if="!connectivity.isOnline"
-			class="h-2 w-2 rounded-full bg-zinc-400"
-		/>
-		<span v-else class="h-2 w-2 rounded-full bg-emerald-500" />
+		<span class="h-2 w-2 rounded-full" :class="dot" />
 		<span class="group-data-[collapsible=icon]:hidden">{{ label }}</span>
 	</button>
 
