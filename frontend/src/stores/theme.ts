@@ -2,6 +2,10 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
 const STORAGE_KEY = "memonest.theme";
+// The last discovered theme catalog, cached so a boot can apply the stored
+// theme without walking the CSSOM on the critical path. Rebuilt from the live
+// stylesheet off the critical path (see reconcileThemes).
+const CATALOG_KEY = "memonest.themeCatalog";
 
 export type ThemeColors = { background: string; primary: string };
 
@@ -62,17 +66,62 @@ function collectThemeRules(): DiscoveredRule[] {
 	return out;
 }
 
-// Reads each theme's id and light/dark flag out of the stylesheet. This is a
-// pure parse of the rule text: it costs nothing on the critical path, and it is
-// all that applying a theme needs (see apply).
-function discoverThemes(): void {
-	if (themeInfos.value.length > 0) return;
-	themeInfos.value = collectThemeRules().map(({ id, dark }) => ({
+function isDiscoveredRule(value: unknown): value is DiscoveredRule {
+	if (typeof value !== "object" || value === null) return false;
+	const rule = value as Record<string, unknown>;
+	return typeof rule.id === "string" && typeof rule.dark === "boolean";
+}
+
+// The cached catalog, or null when this device has never discovered one. Only
+// the id and light/dark flag are cached: applying a theme needs nothing more,
+// and the palettes are sampled from the live cascade (see sampleThemeColors).
+function readCatalog(): DiscoveredRule[] | null {
+	try {
+		const raw = localStorage.getItem(CATALOG_KEY);
+		if (raw === null) return null;
+		const parsed: unknown = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return null;
+		const rules = parsed.filter(isDiscoveredRule);
+		return rules.length > 0 ? rules : null;
+	} catch {
+		return null;
+	}
+}
+
+// Never overwrites a usable cache with an empty read: an empty discovery is a
+// stylesheet that has not registered yet, not a device with no themes.
+function writeCatalog(rules: DiscoveredRule[]): void {
+	if (rules.length === 0) return;
+	try {
+		localStorage.setItem(CATALOG_KEY, JSON.stringify(rules));
+	} catch {
+		// Storage unavailable (private mode / webview) — the list still applies
+		// for this session.
+	}
+}
+
+// Publishes a catalog into the reactive list, carrying over any palettes a
+// previous install already sampled.
+function installRules(rules: DiscoveredRule[]): void {
+	const sampled = new Map(themeInfos.value.map((theme) => [theme.id, theme.colors]));
+	themeInfos.value = rules.map(({ id, dark }) => ({
 		id,
 		dark,
-		colors: null,
+		colors: sampled.get(id) ?? null,
 	}));
 }
+
+// Reads each theme's id and light/dark flag out of the stylesheet. This is a
+// pure parse of the rule text, and it is all that applying a theme needs (see
+// apply).
+function discoverThemes(): void {
+	if (themeInfos.value.length > 0) return;
+	const rules = collectThemeRules();
+	writeCatalog(rules);
+	installRules(rules);
+}
+
+
 
 // Samples each theme's real palette from the cascade. Temporarily applying a
 // theme to <html> (which is what the `:root[data-theme=…]` selectors match)
@@ -163,37 +212,71 @@ export const useThemeStore = defineStore("theme", () => {
 	// on a late discovery pass.
 	const DISCOVERY_DEADLINE_MS = 5000;
 
-	// Applies the current selection. Guarded so discovery can re-run when the
-	// first attempt came up empty (see init).
-	function finishInit(): void {
-		discoverThemes();
+	// Applies the current selection: default to the first theme, then let a
+	// stored choice override it, then paint.
+	function applySelection(): void {
 		themeId.value = themeInfos.value[0]?.id ?? "";
 		load();
 		apply();
 	}
 
-	function init(): void {
-		// Discover before apply so the temporary `data-theme`/`.dark` swaps
-		// never paint, and so load() can validate the stored choice.
-		finishInit();
+	// Applies the current selection, discovering the themes first. Kept apart
+	// from the cached fast path so discovery (and its cache write) stays on the
+	// paths that genuinely have nothing cached yet.
+	function finishInit(): void {
+		discoverThemes();
+		applySelection();
+	}
 
-		// vite dev injects the app stylesheet asynchronously when it begins with
-		// @import, so a cold boot in some browsers reaches init() before any
-		// :root[data-theme=…] rules are registered — and discovery is cached, so
-		// a single early miss would leave the theme list permanently empty.
-		// Poll until the rules appear (or a deadline passes), then apply.
-		if (themeInfos.value.length === 0) {
-			const deadline = Date.now() + DISCOVERY_DEADLINE_MS;
-			const pollForThemeSheet = () => {
-				discoverThemes();
-				if (themeInfos.value.length > 0 || Date.now() > deadline) {
-					finishInit();
-					return;
-				}
-				setTimeout(pollForThemeSheet, 50);
-			};
-			setTimeout(pollForThemeSheet, 50);
+	// Rebuilds the catalog from the live stylesheet off the critical path: the
+	// cached list drives the first paint, and this corrects it once the main
+	// thread is free (a theme added or removed since the cache was written).
+	// An empty read is skipped so a stylesheet that is still loading never
+	// clobbers the cache.
+	function reconcileThemes(): void {
+		discoverThemes();
+		if (themeInfos.value.length > 0) applySelection();
+	}
+
+	function scheduleReconcile(): void {
+		const run = () => reconcileThemes();
+		if ("requestIdleCallback" in window) {
+			window.requestIdleCallback(run, { timeout: DISCOVERY_DEADLINE_MS });
+		} else {
+			setTimeout(run, 0);
 		}
+	}
+
+	// Polls for the app stylesheet, which vite dev injects asynchronously when
+	// it begins with @import. A cold boot can reach here before any
+	// :root[data-theme=…] rules are registered, and discovery is cached, so a
+	// single early miss would leave the theme list permanently empty. Stops once
+	// the rules appear (or a deadline passes), then applies.
+	function pollForThemeSheet(): void {
+		const deadline = Date.now() + DISCOVERY_DEADLINE_MS;
+		discoverThemes();
+		if (themeInfos.value.length > 0 || Date.now() > deadline) {
+			finishInit();
+			return;
+		}
+		setTimeout(pollForThemeSheet, 50);
+	}
+
+	function init(): void {
+		const cached = readCatalog();
+		if (cached) {
+			// A repeat cold boot applies the stored theme from the cached catalog
+			// before the first paint, without walking the CSSOM on the critical
+			// path. The walk is reconciled once the main thread is free.
+			installRules(cached);
+			applySelection();
+			scheduleReconcile();
+			return;
+		}
+		// First boot on this device: discover synchronously so apply has a list
+		// to paint and load() can validate the stored choice.
+		finishInit();
+		if (themeInfos.value.length === 0) setTimeout(pollForThemeSheet, 50);
 	}
 
 	return {

@@ -46,6 +46,18 @@ export async function resetDeviceDataStore(): Promise<void> {
 	}
 }
 
+// Whether any journal directory exists for the user — the cheapest probe for
+// "a snapshot has ever been written to this device". The sync engine uses it to
+// decide whether a read can be served from the store without waiting on the
+// network; one directory listing stands in for a full scan.
+export async function hasDeviceData(userId: string): Promise<boolean> {
+	const userPath = `${BASE_DIR}/${userId}`;
+	if ((await readDirNames(BASE_DIR, "directory", userId)).length === 0) {
+		return false;
+	}
+	return (await readDirNames(userPath, "directory")).length > 0;
+}
+
 async function readEnvelope<T>(
 	userId: string,
 	path: string,
@@ -156,6 +168,24 @@ async function readEnvelopes(
 	return envelopes;
 }
 
+// Every envelope in one journal, keyed by path. Browsing a journal's day
+// records reads only that journal's directory, so the cost is proportional to
+// the entries shown rather than to every file the user owns.
+async function readJournalEnvelopes(
+	userId: string,
+	journalId: string,
+): Promise<Record<string, StoredEnvelope>> {
+	const files = await readDirNames(
+		`${BASE_DIR}/${userId}/${journalId}`,
+		"file",
+		".json",
+	);
+	return readEnvelopes(
+		userId,
+		files.map((file) => `${journalId}/${file}`),
+	);
+}
+
 // Every envelope the user has, keyed by path. `scan` and `scanJournalConfigs`
 // are narrower views, but all three read each file at most once, so a caller
 // never pays for two full passes over the store.
@@ -246,6 +276,10 @@ export const deviceStore: FileStore = {
 
 	async scanEnvelopes(userId) {
 		return readAllEnvelopes(userId);
+	},
+
+	async scanJournalEnvelopes(userId, journalId) {
+		return readJournalEnvelopes(userId, journalId);
 	},
 
 	async scanJournalConfigs(userId) {

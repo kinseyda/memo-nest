@@ -5,7 +5,10 @@ import { PlusIcon } from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { getLastJournalId } from "@/lib/lastJournal";
+import { isNative } from "@/lib/platform";
 import { createDefaultJournal } from "@shared/defaults";
+import { useSessionStore } from "@/stores/session";
+import { useSyncStore } from "@/stores/sync";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -45,6 +48,8 @@ export default defineComponent({
 			deletingId: null as string | null,
 			loadingJournals: false,
 			journals: [] as JournalListItem[],
+			sessionStore: useSessionStore(),
+			syncStore: useSyncStore(),
 		};
 	},
 	computed: {
@@ -52,6 +57,21 @@ export default defineComponent({
 			return `${this.journals.length} ${
 				this.journals.length === 1 ? "journal" : "journals"
 			} created`;
+		},
+		// What an empty list means depends on where the journals live. A native
+		// server account that has never synced shows an empty device store even
+		// though the account has journals elsewhere; "No journals yet." would
+		// quietly misread that as an empty account.
+		journalsEmptyText(): string {
+			const account = this.sessionStore.offlineAccount;
+			if (
+				isNative() &&
+				account?.kind === "server" &&
+				this.syncStore.lastSyncAt === null
+			) {
+				return "No journals on this device yet — they will appear once the app has synced online.";
+			}
+			return "No journals yet.";
 		},
 		// ?all=1 is an explicit request for the grid, which is how the in-journal
 		// "Back to journals" actions reach it: without the marker the resume below
@@ -67,6 +87,12 @@ export default defineComponent({
 		// This list is where a cold start, a sign-in and the journal nav item all
 		// land, so hand the user back to the journal they were last in.
 		async openJournals() {
+			// A read is a load from the first await, not just from the store
+			// read: keeping the flag on from the start keeps the grid from
+			// painting its empty state while the resume/repository reads are in
+			// flight (on native those are bridge round-trips that would
+			// otherwise flash "No journals yet." over a populated account).
+			this.loadingJournals = true;
 			// The remembered id is a local read, so it comes back immediately.
 			const lastJournalId = await getLastJournalId();
 			// ?all=1 is an explicit request for the grid, so there is nothing to
@@ -175,6 +201,7 @@ export default defineComponent({
 			:journals="journals"
 			:loading="loadingJournals"
 			:deleting-id="deletingId"
+			:empty-text="journalsEmptyText"
 			@select="openJournal"
 			@delete="deleteJournal"
 		/>

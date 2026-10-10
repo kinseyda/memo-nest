@@ -46,11 +46,12 @@ async function nativeWrite<T>(
 	return value;
 }
 
-// Converge the local store with the server before any read so edits made
-// elsewhere appear. The engine skips the round-trip when it synced moments ago,
-// which is the common case when moving between pages.
+// Serve the read from the local store, converging with the server in the
+// background when a snapshot already exists. Only a device with nothing cached
+// waits on a sync, since the server is its only source. The engine's
+// prepareRead is the no-op web path and the instant local path with a snapshot.
 async function withSync<T>(readFn: () => Promise<T>): Promise<T> {
-	await syncEngine.syncIfStale();
+	await syncEngine.prepareRead();
 	return readFn();
 }
 

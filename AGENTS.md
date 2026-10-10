@@ -106,11 +106,14 @@ Other preferences:
 
 - TypeScript everywhere; follow existing code style and patterns.
 - Code comments should be clear and concise, and should describe the "why"
-  behind code decisions, not the "what".
-- Comments must describe the **current** state of the code, never what it
-  replaced or used to be. No refactor/migration notes, no "now that X is done"
-  asides, and no descriptions of removed code. When a change removes, renames,
-  or consolidates something, update (or delete) every comment that referenced it
-  in the same change.
+  behind code decisions, not the "what". 
+- Commit messages should be clear and concise, and should describe the "what" of
+  the change, not the "why". Use imperative mood ("Add feature" not "Added
+  feature").
+- Comments and commit messages must describe the **current** state of the code,
+  never what it replaced or used to be. No refactor/migration notes, no "now
+  that X is done" asides, and no descriptions of removed code. When a change
+  removes, renames, or consolidates something, update (or delete) every comment
+  that referenced it in the same change.
 - Only add dependencies that are already in use in the project; ask before
   introducing new ones.

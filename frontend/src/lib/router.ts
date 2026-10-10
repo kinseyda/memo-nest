@@ -113,6 +113,13 @@ const SESSION_PROBE_TIMEOUT_MS = 2_500;
 // costs a frozen shell for the probe's full timeout.
 const SESSION_GRACE_MS = 400;
 
+// A device with no cached account is anonymous as far as this build can tell:
+// there is no journal to land on either way, so there is nothing to wait for.
+// The probe still runs, and its background continuation upgrades the landing to
+// the journal if a live session turns out to exist (e.g. a fresh install whose
+// cookies survived but whose offline account was never written).
+const SESSION_ANON_GRACE_MS = 0;
+
 async function checkSessionOnline(): Promise<boolean> {
 	const connectivity = useConnectivityStore();
 	let timedOut = false;
@@ -160,13 +167,16 @@ function probeSession(): Promise<boolean> {
 
 // Resolves with the probe's answer if it beats the grace period, and false once
 // the grace period passes, leaving the probe running for the caller to follow.
-async function settleWithinGrace(probe: Promise<boolean>): Promise<boolean> {
+async function settleWithinGrace(
+	probe: Promise<boolean>,
+	graceMs: number,
+): Promise<boolean> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await Promise.race([
 			probe,
 			new Promise<boolean>((resolve) => {
-				timer = setTimeout(() => resolve(false), SESSION_GRACE_MS);
+				timer = setTimeout(() => resolve(false), graceMs);
 			}),
 		]);
 	} finally {
@@ -225,8 +235,13 @@ router.beforeEach(async (to) => {
 	if (isColdStart) {
 		// Give the probe a short grace period, so a reachable backend still lands
 		// straight on the journal, then continue to sign-in instead of holding the
-		// navigation for the probe's full timeout against an unreachable one.
-		if (await settleWithinGrace(probeSession())) {
+		// navigation for the probe's full timeout against an unreachable one. A
+		// device with no cached account has nothing to land on, so it waits only
+		// for a probe that can already answer without the network.
+		const graceMs = sessionStore.hasOfflineAccount
+			? SESSION_GRACE_MS
+			: SESSION_ANON_GRACE_MS;
+		if (await settleWithinGrace(probeSession(), graceMs)) {
 			await unlockLocalStore();
 			return true;
 		}

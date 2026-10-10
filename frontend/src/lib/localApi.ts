@@ -32,22 +32,32 @@ let activeCaller: LocalCaller | null = null;
 // Set while an unlock is in flight, so a concurrent caller can await the very
 // same caller instead of observing a half-attached store.
 let callerPromise: Promise<LocalCaller> | null = null;
+// The user a lazy unlock should build a caller for. Kept apart from the built
+// caller so an account switch is just a field write: the router is loaded by
+// the first read that actually needs the store, not at attach time.
+let pendingUser: AuthenticatedUser | null = null;
 
-/** Points the local caller at a user. Pass null after sign-out to detach it. */
-export async function setLocalUser(
-	user: AuthenticatedUser | null,
-): Promise<void> {
+/**
+ * Points the local store at a user, or detaches it after sign-out when passed
+ * null. This only records the target; the on-device router and its caller are
+ * built by the first read (ensureLocalApi), so pointing at an account costs
+ * nothing until something reads the journal.
+ */
+export function setLocalUser(user: AuthenticatedUser | null): void {
 	if (user === null) {
 		activeUserId = null;
 		activeCaller = null;
 		callerPromise = null;
+		pendingUser = null;
 		return;
 	}
+	// A different user invalidates any caller built for the previous one.
+	if (user.sub !== activeUserId) {
+		activeCaller = null;
+		callerPromise = null;
+	}
 	activeUserId = user.sub;
-	callerPromise = loadLocalRouter().then((router) =>
-		router.createCaller({ user }),
-	);
-	activeCaller = await callerPromise;
+	pendingUser = user;
 }
 
 /** The in-process caller; throws when no local user is active (locked device). */
@@ -57,13 +67,28 @@ export function getLocalApi(): LocalCaller {
 }
 
 /**
- * The in-process caller, waiting out an unlock that is still loading the
- * on-device router. Throws when no local user is active (locked device).
+ * The in-process caller, loading the on-device router on first use. Awaits an
+ * unlock already in flight so concurrent reads share one caller. Throws when no
+ * local user is active (locked device).
  */
 export async function ensureLocalApi(): Promise<LocalCaller> {
 	if (activeCaller) return activeCaller;
 	if (callerPromise) return callerPromise;
-	throw new Error("Local store is not unlocked");
+	const user = pendingUser;
+	if (!user) throw new Error("Local store is not unlocked");
+	const sub = user.sub;
+	const promise = loadLocalRouter().then((router) =>
+		router.createCaller({ user }),
+	);
+	callerPromise = promise;
+	const caller = await promise;
+	// An account switch while the router loaded leaves a caller for the wrong
+	// user; only adopt it while the target is unchanged.
+	if (activeUserId === sub) {
+		activeCaller = caller;
+		callerPromise = null;
+	}
+	return caller;
 }
 
 // tRPC v11's in-process caller is invoked directly (caller.listJournals()),
@@ -109,7 +134,8 @@ export function getLocalClient(): TrpcClient {
 export async function unlockLocalStore(): Promise<void> {
 	if (!isNative()) return;
 	try {
-		await setLocalUser({ sub: await Session.getUserId() });
+		setLocalUser({ sub: await Session.getUserId() });
+		await ensureLocalApi();
 	} catch {
 		// No session info yet; treat as locked and move on.
 	}
@@ -141,7 +167,8 @@ export async function adoptLocalData(
 	for (const path of Object.keys(manifest)) {
 		await deviceStore.deletePhysical(activeUserId, path);
 	}
-	await setLocalUser(serverUser);
+	setLocalUser(serverUser);
+	await ensureLocalApi();
 }
 
 // Shared post-auth step for the sign-in and sign-up screens: record which

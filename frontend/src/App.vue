@@ -4,7 +4,7 @@ import { onSessionExpired } from "./lib/auth";
 import { errorMessage } from "./lib/errors";
 import { getMe } from "./lib/repository";
 import { syncEngine } from "./lib/sync";
-import { setLocalUser } from "./lib/localApi";
+import { ensureLocalApi, isNative, setLocalUser } from "./lib/localApi";
 import { saveOfflineAccount, type OfflineAccount } from "./lib/offlineAuth";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useSessionStore } from "./stores/session";
@@ -145,7 +145,10 @@ export default defineComponent({
 			// guard can treat this device as signed-in. A failure to persist is
 			// not a profile-load failure — this session still works online.
 			this.sessionStore.noteSignedIn();
-			await setLocalUser(this.me.claims);
+			setLocalUser(this.me.claims);
+			// The store is targeted but not loaded; load it now, before the
+			// landing view reads the journal. Only native builds have one.
+			if (isNative()) await ensureLocalApi();
 			try {
 				this.sessionStore.rememberOfflineAccount(
 					await saveOfflineAccount(this.me),

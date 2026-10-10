@@ -55,6 +55,10 @@ export default defineComponent({
 			type: String as () => string | null,
 			default: null,
 		},
+		// What the empty state says when there are no journals. The journals
+		// list passes an offline-aware message so an empty device store is not
+		// read as an account with no journals.
+		emptyText: { type: String, default: "No journals yet." },
 		// Show per-form edit buttons on each card. Used on the form
 		// configuration page; the journals page only opens the journal.
 		configurable: { type: Boolean, default: false },
@@ -117,7 +121,7 @@ export default defineComponent({
 			text="Loading journals…"
 		/>
 
-		<EmptyState v-else-if="journals.length === 0" text="No journals yet." />
+		<EmptyState v-else-if="journals.length === 0" :text="emptyText" />
 
 		<div v-else class="flex flex-col gap-4">
 			<SelectableCard

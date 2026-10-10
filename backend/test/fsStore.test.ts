@@ -155,6 +155,51 @@ describe("nodeFsStore scans", () => {
 		);
 	});
 
+	// Browsing a journal's day records must only read that journal: a scoped
+	// scan that leaked another journal's files would quietly reintroduce the
+	// whole-store cost the narrow reads exist to avoid.
+	it("scanJournalEnvelopes reads one journal and never another's files", async () => {
+		const store = await makeStore();
+		await store.put(
+			userId,
+			"journal-1/config.json",
+			journalConfig("c1", "One"),
+		);
+		await store.put(
+			userId,
+			dayRecordPathFor("journal-1", "2026-09-01"),
+			dayRecord("r1", "2026-09-01"),
+		);
+		await store.put(
+			userId,
+			"journal-2/config.json",
+			journalConfig("c2", "Two"),
+		);
+		await store.put(
+			userId,
+			dayRecordPathFor("journal-2", "2026-09-02"),
+			dayRecord("r2", "2026-09-02"),
+		);
+
+		await expect(
+			store.scanJournalEnvelopes(userId, "journal-1"),
+		).resolves.toEqual({
+			"journal-1/config.json": expect.objectContaining({
+				data: expect.objectContaining({ name: "One" }),
+			}),
+			"journal-1/2026-09-01.json": expect.objectContaining({
+				data: expect.objectContaining({ date: "2026-09-01" }),
+			}),
+		});
+	});
+
+	it("an unknown journal scans as empty rather than throwing", async () => {
+		const store = await makeStore();
+		await expect(
+			store.scanJournalEnvelopes(userId, "missing"),
+		).resolves.toEqual({});
+	});
+
 	it("an unknown user scans as empty rather than throwing", async () => {
 		const store = await makeStore();
 		await expect(store.scanJournalConfigs("nobody")).resolves.toEqual({});

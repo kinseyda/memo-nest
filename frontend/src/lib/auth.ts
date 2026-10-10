@@ -63,6 +63,19 @@ export async function doesSessionExist(): Promise<boolean> {
 	return Session.doesSessionExist();
 }
 
+// An expired token makes doesSessionExist() refresh over the network, and that
+// refresh has no timeout of its own. The router's session probe races it
+// itself, but the sync engine gates every read behind it, so it gets the same
+// network cap as the auth calls; a timeout reads as "no session" rather than
+// stalling navigation or a read forever.
+export async function doesSessionExistBounded(): Promise<boolean> {
+	try {
+		return await timeBound(Session.doesSessionExist());
+	} catch {
+		return false;
+	}
+}
+
 // An unreachable backend (wrong host, firewall dropping packets) can leave the
 // recipe fetches below open for the platform's full TCP connect timeout without
 // settling or failing, so bound them the way trpc.ts and the session probe do.

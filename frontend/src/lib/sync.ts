@@ -1,9 +1,9 @@
 import { App } from "@capacitor/app";
 import { getTrpc } from "./trpc";
-import { deviceStore } from "./capacitorStore";
+import { deviceStore, hasDeviceData } from "./capacitorStore";
 import { ensureLocalApi, getLocalUserId } from "./localApi";
 import { isNative } from "./platform";
-import { doesSessionExist } from "./auth";
+import { doesSessionExistBounded } from "./auth";
 import { getOfflineAccount } from "./offlineAuth";
 import { getPref, setPref } from "./preferences";
 import { useConnectivityStore } from "@/stores/connectivity";
@@ -179,6 +179,45 @@ class SyncEngine {
 		await this.syncNow();
 	}
 
+	// Whether the device store holds a snapshot for the current account, so a
+	// read can be served from it without a network wait. Throws (locked store,
+	// no account) resolve as "no snapshot" and fall through to syncIfStale.
+	private async storeHasData(): Promise<boolean> {
+		let userId: string;
+		try {
+			userId = getLocalUserId();
+		} catch {
+			return false;
+		}
+		try {
+			return await hasDeviceData(userId);
+		} catch {
+			return false;
+		}
+	}
+
+	// Called before every repository read. A device that already holds the
+	// account's snapshot serves the read from it immediately — cached data is
+	// never hostage to the network — while convergence continues in the
+	// background. Only a device with nothing cached waits on a sync, because
+	// the server is the only other source. The web build has no local store and
+	// returns at once; device-local accounts have no server to converge with.
+	async prepareRead(): Promise<void> {
+		if (!isNative()) return;
+		const account = await getOfflineAccount();
+		if (account?.kind === "local") return;
+		if (await this.storeHasData()) {
+			const connectivity = useConnectivityStore();
+			// A settled offline link has nothing to converge with; skipping the
+			// flush spares a no-op run. An unsettled or online link pushes
+			// convergence into the debounced background sync.
+			if (connectivity.settled && !connectivity.isOnline) return;
+			this.scheduleFlush();
+			return;
+		}
+		await this.syncIfStale();
+	}
+
 	// An explicit retry from the user. The offline short-circuit in runSync
 	// exists to keep background runs from stalling on an unreachable backend, but
 	// a retry asked for in the UI has to find out for itself: the stored verdict
@@ -213,7 +252,7 @@ class SyncEngine {
 		// and the rejection could trip the session-expired hook and eject the
 		// user from the journal they had just unlocked. Writes made here stay
 		// queued, and the header status asks for the password that resumes this.
-		if (!(await doesSessionExist())) {
+		if (!(await doesSessionExistBounded())) {
 			syncStore.awaitingAuth = true;
 			// Anything left over from before the session went away is stale now
 			// and would keep reading as a failure the user cannot act on.

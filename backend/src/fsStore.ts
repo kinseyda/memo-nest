@@ -254,6 +254,14 @@ export function nodeFsStore(baseDir: string): FileStore {
 			return readAllEnvelopes(userId);
 		},
 
+		async scanJournalEnvelopes(userId, journalId) {
+			const files = await listJournalFiles(userId, journalId);
+			return readEnvelopes(
+				userId,
+				files.map((file) => `${journalId}/${file}`),
+			);
+		},
+
 		async scanJournalConfigs(userId) {
 			// The config filename is fixed, so the journal ids from the one
 			// directory listing are enough to build the paths — no per-journal

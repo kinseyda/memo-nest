@@ -74,6 +74,16 @@ export interface FileStore {
 	scanEnvelopes(userId: string): Promise<Record<string, StoredEnvelope>>;
 
 	/**
+	 * Every envelope in one journal, keyed by path. Browsing a journal's day
+	 * records only needs that journal, so it must not pay for every other
+	 * journal's files the way `scanEnvelopes` would.
+	 */
+	scanJournalEnvelopes(
+		userId: string,
+		journalId: string,
+	): Promise<Record<string, StoredEnvelope>>;
+
+	/**
 	 * Only the `{journalId}/config.json` envelopes. Listing journals is the
 	 * common first read of a session and needs nothing but these, so they are
 	 * read directly instead of paying for every day record in the account.

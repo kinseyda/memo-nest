@@ -23,6 +23,19 @@ async function bootstrap() {
 	// logging, etc.) read the stored value from the first render on.
 	useDebugModeStore(pinia).load();
 
+	// Restore the offline-account state before the router's first navigation so
+	// the guard can correctly route a cold start (online session vs. locked/
+	// unlocked offline device) instead of always assuming anonymous. Started
+	// alongside the server-url read — the two touch different stores and do not
+	// depend on each other, so overlapping them avoids one storage round trip
+	// serialized behind the other.
+	const sessionStore = useSessionStore(pinia);
+	const restorePromise = sessionStore.restore().catch((error) => {
+		// Without storage there is no offline mode; fall back to anonymous and
+		// keep going so the app still renders (online sign-in still works).
+		console.error("Could not restore offline session:", error);
+	});
+
 	// Pick the server this build talks to (a saved external/backup instance on
 	// native, the serving instance on web) before SuperTokens reads any config.
 	await applySavedServerUrl();
@@ -39,16 +52,7 @@ async function bootstrap() {
 	const connectivity = useConnectivityStore(pinia);
 	void connectivity.start();
 
-	// Restore the offline-account state before the router's first navigation so
-	// the guard can correctly route a cold start (online session vs. locked/
-	// unlocked offline device) instead of always assuming anonymous.
-	try {
-		await useSessionStore(pinia).restore();
-	} catch (error) {
-		// Without storage there is no offline mode; fall back to anonymous and
-		// keep going so the app still renders (online sign-in still works).
-		console.error("Could not restore offline session:", error);
-	}
+	await restorePromise;
 
 	app.use(router);
 	app.mount("#app");

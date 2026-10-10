@@ -138,13 +138,15 @@ export default defineComponent({
 		// record with whichever account authenticates. Only the debug reset, which
 		// wipes the data as well, drops it.
 		async signOut() {
-			try {
-				await signOutUser();
-			} finally {
-				this.sessionStore.lockOffline();
-				await this.$router.push({ name: "signIn" });
-				toast.success("Signed out. Unlock this device to read your journal.");
-			}
+			// The server round trip ends the SuperTokens session, but the store
+			// stays "signedIn" — and the router keeps authorizing navigation —
+			// for as long as it is awaited. Clear the local state and leave the
+			// protected shell first; the request runs in the background, and a
+			// failure is harmless because the device is already locked.
+			void signOutUser().catch(() => {});
+			this.sessionStore.lockOffline();
+			await this.$router.push({ name: "signIn" });
+			toast.success("Signed out. Unlock this device to read your journal.");
 		},
 		connectToServer() {
 			// The router guard bounces public routes off an offline-unlocked

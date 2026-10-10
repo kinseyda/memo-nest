@@ -116,13 +116,16 @@ interface FileStore {
 	applyRemote(userId, path, incoming): Promise<ApplyRemoteResult>; // LWW
 	scan(userId): Promise<Record<string, ScanEntry>>; // derived manifest
 	scanEnvelopes(userId): Promise<Record<string, StoredEnvelope>>; // manifest with payloads
+	scanJournalEnvelopes(userId, journalId): Promise<Record<string, StoredEnvelope>>; // one journal
 	scanJournalConfigs(userId): Promise<Record<string, StoredEnvelope>>; // configs only
 }
 ```
 
-The three scans differ only in how much they read, and they are ordered by
-cost. `scan` needs every path (tombstoning a journal touches all of them);
+The scans differ only in how much they read, and they are ordered by cost.
+`scan` needs every path (tombstoning a journal touches all of them);
 `scanEnvelopes` adds the payloads for callers that need record contents;
+`scanJournalEnvelopes` reads only one journal's files, so browsing a journal's
+day records costs the entries shown rather than every file the account holds;
 `scanJournalConfigs` reads only `<journalId>/config.json`, because the filename
 is fixed by `configPathFor` and the journal ids are the directory names. Listing
 journals — the first read of a session — uses the narrowest one, so it costs one
@@ -189,12 +192,16 @@ no separate outbox file either.
 App start into an authenticated screen, sign-in / offline unlock, any local
 edit (debounced 500 ms), the network coming back, the app returning to the
 foreground, reading through the repository, a 60-second foreground poll, and
-tapping the status pill (which always shows the last sync time). Reads converge
-too, but a read arriving within 15 s of a successful sync skips the round trip —
-the poll, the foreground hook and the post-write flush already cover that
-window, so re-pulling for every navigation would only add latency. Transport
-failures mark the app offline and leave local changes pending; anything else
-surfaces as a message in the status pill.
+tapping the status pill (which always shows the last sync time). Reads never
+wait on the network: a device whose store already holds the account's snapshot
+serves the read from it immediately and lets convergence run in the background,
+so cached data is available even against an unreachable backend. Only a device
+with nothing cached blocks on a sync, because the server is its only source.
+Transport failures mark the app offline and leave local changes pending;
+anything else surfaces as a message in the status pill. A session probe that
+would otherwise refresh an expired token over the network with no timeout of its
+own is bounded the same way the auth calls are, so a slow link reads as "no
+session" instead of stalling a read.
 
 ## Auth
 

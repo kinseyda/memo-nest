@@ -7,7 +7,7 @@ import {
 	type OfflineAccount,
 	type UnlockResult,
 } from "@/lib/offlineAuth";
-import { setLocalUser } from "@/lib/localApi";
+import { ensureLocalApi, isNative, setLocalUser } from "@/lib/localApi";
 import type { AuthenticatedUser } from "@shared/trpc";
 
 export const useSessionStore = defineStore("session", () => {
@@ -29,21 +29,22 @@ export const useSessionStore = defineStore("session", () => {
 	const isLocalAccount = computed(() => offlineAccount.value?.kind === "local");
 
 	// Called once from main.ts before the router performs its first navigation,
-	// so the route guard can decide where a cold start lands. The local caller
-	// is pointed at the offline account here too, so an offline-native boot can
-	// read the journal store the moment the app unlocks.
+	// so the route guard can decide where a cold start lands. The local store is
+	// pointed at the offline account here too (a cheap field write), so an
+	// offline-native boot can read the journal the moment the app unlocks; the
+	// on-device router itself loads lazily on the first read.
 	async function restore(): Promise<void> {
 		const account = await getOfflineAccount();
 		offlineAccount.value = account ?? null;
-		if (account) {
-			await setLocalUser({
-				sub: account.userId,
-				username: account.username ?? undefined,
-				name: account.displayName ?? undefined,
-			});
-		} else {
-			await setLocalUser(null);
-		}
+		setLocalUser(
+			account
+				? {
+						sub: account.userId,
+						username: account.username ?? undefined,
+						name: account.displayName ?? undefined,
+					}
+				: null,
+		);
 		state.value = account ? "offlineLocked" : "anonymous";
 	}
 
@@ -71,7 +72,12 @@ export const useSessionStore = defineStore("session", () => {
 	async function unlockOffline(): Promise<UnlockResult> {
 		if (state.value === "offlineUnlocked") return { ok: true };
 		const result = await promptDeviceAuth();
-		if (result.ok) state.value = "offlineUnlocked";
+		if (result.ok) {
+			// Attach the device store before the caller navigates to a view that
+			// reads it; the store was only targeted (not loaded) during restore.
+			if (isNative()) await ensureLocalApi();
+			state.value = "offlineUnlocked";
+		}
 		return result;
 	}
 
@@ -82,11 +88,14 @@ export const useSessionStore = defineStore("session", () => {
 	// that reads it.
 	async function activateLocalAccount(account: OfflineAccount): Promise<void> {
 		offlineAccount.value = account;
-		await setLocalUser({
+		setLocalUser({
 			sub: account.userId,
 			username: account.username ?? undefined,
 			name: account.displayName ?? undefined,
 		});
+		// Load the store now so it is attached before the caller navigates to a
+		// view that reads it.
+		if (isNative()) await ensureLocalApi();
 		state.value = "offlineUnlocked";
 	}
 
@@ -122,7 +131,7 @@ export const useSessionStore = defineStore("session", () => {
 	// are still on disk and the device lock is enough to reach them.
 	async function clearAccount(): Promise<void> {
 		offlineAccount.value = null;
-		await setLocalUser(null);
+		setLocalUser(null);
 		state.value = "anonymous";
 	}
 

@@ -103,11 +103,13 @@ export function createAppRouter({ storage }: RouterDeps) {
 	): Promise<
 		{ path: string; record: DayRecord; journalId: string } | undefined
 	> {
-		const envelopes = await storage.scanEnvelopes(userId);
+		const envelopes =
+			journalId !== undefined
+				? await storage.scanJournalEnvelopes(userId, journalId)
+				: await storage.scanEnvelopes(userId);
 		for (const [path, envelope] of Object.entries(envelopes)) {
 			const match = journalPathPattern.exec(path);
 			if (!match || match[2] === configFileName) continue;
-			if (journalId !== undefined && match[1] !== journalId) continue;
 			if (envelope.deleted === true) continue;
 			const parsed = dayRecordSchema.safeParse(envelope.data);
 			if (parsed.success && parsed.data.id === dayRecordId) {
@@ -294,12 +296,17 @@ export function createAppRouter({ storage }: RouterDeps) {
 			.input(journalExistsInputSchema)
 			.output(z.array(dayRecordListItemSchema))
 			.query(async ({ ctx, input }): Promise<DayRecordListItem[]> => {
-				const envelopes = await storage.scanEnvelopes(ctx.user.sub);
+				// Scoped to the journal being browsed: reading the whole store and
+				// filtering would make the list cost proportional to every other
+				// journal's entries too.
+				const envelopes = await storage.scanJournalEnvelopes(
+					ctx.user.sub,
+					input.journalId,
+				);
 				const prefix = `${input.journalId}/`;
 				const results: DayRecordListItem[] = [];
 				for (const [path, envelope] of Object.entries(envelopes)) {
 					if (
-						!path.startsWith(prefix) ||
 						!path.endsWith(".json") ||
 						path.endsWith(`/${configFileName}`)
 					) {
