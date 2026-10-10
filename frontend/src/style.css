@@ -299,6 +299,158 @@
 	--sidebar-ring: oklch(0.68 0.13 55);
 }
 
+:root[data-theme="sky"] {
+	--theme-dark: 0;
+	--background: oklch(0.965 0.025 235);
+	--foreground: oklch(0.3 0.05 245);
+	--card: oklch(0.986 0.018 235);
+	--card-foreground: oklch(0.3 0.05 245);
+	--popover: oklch(0.986 0.018 235);
+	--popover-foreground: oklch(0.3 0.05 245);
+	--primary: oklch(0.55 0.13 245);
+	--primary-foreground: oklch(0.99 0.005 235);
+	--secondary: oklch(0.925 0.035 235);
+	--secondary-foreground: oklch(0.35 0.055 245);
+	--muted: oklch(0.935 0.03 235);
+	--muted-foreground: oklch(0.5 0.05 240);
+	--accent: oklch(0.9 0.045 235);
+	--accent-foreground: oklch(0.37 0.06 245);
+	--destructive: oklch(0.577 0.245 27.325);
+	--good: oklch(0.72 0.12 190);
+	--neutral: oklch(0.82 0.12 90);
+	--bad: oklch(0.68 0.16 20);
+	--border: oklch(0.885 0.03 235);
+	--input: oklch(0.865 0.03 235);
+	--ring: oklch(0.56 0.11 245);
+	--chart-1: oklch(0.6 0.13 245);
+	--chart-2: oklch(0.65 0.11 190);
+	--chart-3: oklch(0.6 0.12 300);
+	--chart-4: oklch(0.66 0.12 145);
+	--chart-5: oklch(0.68 0.13 35);
+	--sidebar: oklch(0.975 0.02 235);
+	--sidebar-foreground: oklch(0.3 0.05 245);
+	--sidebar-primary: oklch(0.55 0.13 245);
+	--sidebar-primary-foreground: oklch(0.99 0.005 235);
+	--sidebar-accent: oklch(0.9 0.045 235);
+	--sidebar-accent-foreground: oklch(0.37 0.06 245);
+	--sidebar-border: oklch(0.885 0.03 235);
+	--sidebar-ring: oklch(0.56 0.11 245);
+}
+
+:root[data-theme="mint"] {
+	--theme-dark: 0;
+	--background: oklch(0.962 0.03 155);
+	--foreground: oklch(0.3 0.05 160);
+	--card: oklch(0.985 0.022 155);
+	--card-foreground: oklch(0.3 0.05 160);
+	--popover: oklch(0.985 0.022 155);
+	--popover-foreground: oklch(0.3 0.05 160);
+	--primary: oklch(0.53 0.12 160);
+	--primary-foreground: oklch(0.99 0.005 155);
+	--secondary: oklch(0.92 0.04 155);
+	--secondary-foreground: oklch(0.35 0.06 160);
+	--muted: oklch(0.93 0.035 155);
+	--muted-foreground: oklch(0.5 0.05 158);
+	--accent: oklch(0.895 0.05 155);
+	--accent-foreground: oklch(0.37 0.065 160);
+	--destructive: oklch(0.577 0.245 27.325);
+	--good: oklch(0.72 0.14 160);
+	--neutral: oklch(0.82 0.12 90);
+	--bad: oklch(0.68 0.16 20);
+	--border: oklch(0.88 0.035 155);
+	--input: oklch(0.86 0.035 155);
+	--ring: oklch(0.55 0.11 160);
+	--chart-1: oklch(0.6 0.12 160);
+	--chart-2: oklch(0.65 0.11 100);
+	--chart-3: oklch(0.6 0.11 210);
+	--chart-4: oklch(0.62 0.12 300);
+	--chart-5: oklch(0.68 0.13 35);
+	--sidebar: oklch(0.975 0.022 155);
+	--sidebar-foreground: oklch(0.3 0.05 160);
+	--sidebar-primary: oklch(0.53 0.12 160);
+	--sidebar-primary-foreground: oklch(0.99 0.005 155);
+	--sidebar-accent: oklch(0.895 0.05 155);
+	--sidebar-accent-foreground: oklch(0.37 0.065 160);
+	--sidebar-border: oklch(0.88 0.035 155);
+	--sidebar-ring: oklch(0.55 0.11 160);
+}
+
+:root[data-theme="lavender"] {
+	--theme-dark: 0;
+	--background: oklch(0.965 0.028 300);
+	--foreground: oklch(0.3 0.05 300);
+	--card: oklch(0.986 0.02 300);
+	--card-foreground: oklch(0.3 0.05 300);
+	--popover: oklch(0.986 0.02 300);
+	--popover-foreground: oklch(0.3 0.05 300);
+	--primary: oklch(0.55 0.14 300);
+	--primary-foreground: oklch(0.99 0.005 300);
+	--secondary: oklch(0.925 0.04 300);
+	--secondary-foreground: oklch(0.36 0.06 300);
+	--muted: oklch(0.935 0.032 300);
+	--muted-foreground: oklch(0.5 0.05 300);
+	--accent: oklch(0.9 0.05 300);
+	--accent-foreground: oklch(0.38 0.065 300);
+	--destructive: oklch(0.577 0.245 27.325);
+	--good: oklch(0.72 0.13 160);
+	--neutral: oklch(0.82 0.12 90);
+	--bad: oklch(0.68 0.16 20);
+	--border: oklch(0.885 0.032 300);
+	--input: oklch(0.865 0.032 300);
+	--ring: oklch(0.55 0.12 300);
+	--chart-1: oklch(0.6 0.14 300);
+	--chart-2: oklch(0.6 0.12 245);
+	--chart-3: oklch(0.65 0.11 200);
+	--chart-4: oklch(0.66 0.12 145);
+	--chart-5: oklch(0.68 0.13 35);
+	--sidebar: oklch(0.975 0.022 300);
+	--sidebar-foreground: oklch(0.3 0.05 300);
+	--sidebar-primary: oklch(0.55 0.14 300);
+	--sidebar-primary-foreground: oklch(0.99 0.005 300);
+	--sidebar-accent: oklch(0.9 0.05 300);
+	--sidebar-accent-foreground: oklch(0.38 0.065 300);
+	--sidebar-border: oklch(0.885 0.032 300);
+	--sidebar-ring: oklch(0.55 0.12 300);
+}
+
+:root[data-theme="blossom"] {
+	--theme-dark: 0;
+	--background: oklch(0.965 0.028 350);
+	--foreground: oklch(0.3 0.05 350);
+	--card: oklch(0.986 0.02 350);
+	--card-foreground: oklch(0.3 0.05 350);
+	--popover: oklch(0.986 0.02 350);
+	--popover-foreground: oklch(0.3 0.05 350);
+	--primary: oklch(0.56 0.14 355);
+	--primary-foreground: oklch(0.99 0.005 350);
+	--secondary: oklch(0.925 0.04 350);
+	--secondary-foreground: oklch(0.36 0.06 350);
+	--muted: oklch(0.935 0.032 350);
+	--muted-foreground: oklch(0.5 0.05 350);
+	--accent: oklch(0.9 0.05 350);
+	--accent-foreground: oklch(0.38 0.065 350);
+	--destructive: oklch(0.577 0.245 27.325);
+	--good: oklch(0.72 0.13 160);
+	--neutral: oklch(0.82 0.12 90);
+	--bad: oklch(0.68 0.16 20);
+	--border: oklch(0.885 0.032 350);
+	--input: oklch(0.865 0.032 350);
+	--ring: oklch(0.56 0.12 355);
+	--chart-1: oklch(0.6 0.14 355);
+	--chart-2: oklch(0.6 0.12 300);
+	--chart-3: oklch(0.65 0.11 200);
+	--chart-4: oklch(0.66 0.12 145);
+	--chart-5: oklch(0.68 0.13 35);
+	--sidebar: oklch(0.975 0.022 350);
+	--sidebar-foreground: oklch(0.3 0.05 350);
+	--sidebar-primary: oklch(0.56 0.14 355);
+	--sidebar-primary-foreground: oklch(0.99 0.005 350);
+	--sidebar-accent: oklch(0.9 0.05 350);
+	--sidebar-accent-foreground: oklch(0.38 0.065 350);
+	--sidebar-border: oklch(0.885 0.032 350);
+	--sidebar-ring: oklch(0.56 0.12 355);
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;
@@ -308,31 +460,35 @@
 	}
 }
 
-@layer components {
-	/* The typography plugin ships a fixed slate palette (with a `prose-invert`
-	   variant for dark mode). Repointing its color variables at the app's
-	   theme tokens instead means rendered Markdown follows whichever theme is
-	   active, including the custom light ones, with no per-theme rules and no
-	   `prose-invert` needed. */
-	.prose {
-		--tw-prose-body: var(--foreground);
-		--tw-prose-headings: var(--foreground);
-		--tw-prose-lead: var(--muted-foreground);
-		--tw-prose-links: var(--primary);
-		--tw-prose-bold: var(--foreground);
-		--tw-prose-counters: var(--muted-foreground);
-		--tw-prose-bullets: var(--muted-foreground);
-		--tw-prose-hr: var(--border);
-		--tw-prose-quotes: var(--foreground);
-		--tw-prose-quote-borders: var(--border);
-		--tw-prose-captions: var(--muted-foreground);
-		--tw-prose-code: var(--foreground);
-		--tw-prose-th-borders: var(--border);
-		--tw-prose-td-borders: var(--border);
-		--tw-prose-pre-bg: var(--muted);
-		--tw-prose-pre-code: var(--foreground);
-	}
+/* The typography plugin ships a fixed slate palette (with a `prose-invert`
+   variant for dark mode). Repointing its color variables at the app's theme
+   tokens instead means rendered Markdown follows whichever theme is active,
+   including the custom light ones, with no per-theme rules and no
+   `prose-invert` needed.
 
+   This rule is deliberately unlayered: the plugin emits its own `.prose`
+   defaults into the utilities cascade layer, which outranks the components
+   layer, so the override has to sit outside every layer to win. */
+.prose {
+	--tw-prose-body: var(--foreground);
+	--tw-prose-headings: var(--foreground);
+	--tw-prose-lead: var(--muted-foreground);
+	--tw-prose-links: var(--primary);
+	--tw-prose-bold: var(--foreground);
+	--tw-prose-counters: var(--muted-foreground);
+	--tw-prose-bullets: var(--muted-foreground);
+	--tw-prose-hr: var(--border);
+	--tw-prose-quotes: var(--foreground);
+	--tw-prose-quote-borders: var(--border);
+	--tw-prose-captions: var(--muted-foreground);
+	--tw-prose-code: var(--foreground);
+	--tw-prose-th-borders: var(--border);
+	--tw-prose-td-borders: var(--border);
+	--tw-prose-pre-bg: var(--muted);
+	--tw-prose-pre-code: var(--foreground);
+}
+
+@layer components {
 	.page {
 		@apply mx-auto flex w-full max-w-3xl flex-col gap-6;
 	}

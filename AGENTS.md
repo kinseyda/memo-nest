@@ -84,6 +84,15 @@ components live under `frontend/src/components/ui/`. Configuration is in
 `@/components/ui/<component>`; use the `@/` alias for imports under `src/`
 (`@/lib/utils`, etc.).
 
+### Themes
+
+Color themes are `:root[data-theme="<id>"]` OKLCH token blocks in
+`frontend/src/style.css`; the Pinia store discovers them at runtime, so a theme
+needs no other registration. For any theme or palette work, load the
+`theme-generation` skill and run its verifier
+(`node .opencode/skills/theme-generation/scripts/verify-theme.mjs --theme <id>`)
+before finishing, fixing every reported error.
+
 ### Views and routing
 
 The app uses vue-router (hash history for file:// Capacitor webviews). Route

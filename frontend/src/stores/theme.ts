@@ -113,10 +113,22 @@ function installRules(rules: DiscoveredRule[]): void {
 
 // Reads each theme's id and light/dark flag out of the stylesheet. This is a
 // pure parse of the rule text, and it is all that applying a theme needs (see
-// apply).
+// apply). Only fills an empty list: the cached catalog drives the critical
+// path, and the live sheet is re-read by refreshThemes when the main thread is
+// free.
 function discoverThemes(): void {
 	if (themeInfos.value.length > 0) return;
 	const rules = collectThemeRules();
+	writeCatalog(rules);
+	installRules(rules);
+}
+
+// Re-reads every theme block from the live stylesheet and publishes the result,
+// so themes added or removed since the catalog was cached take effect. Skips
+// empty reads so a stylesheet still loading never wipes the cached list.
+function refreshThemes(): void {
+	const rules = collectThemeRules();
+	if (rules.length === 0) return;
 	writeCatalog(rules);
 	installRules(rules);
 }
@@ -234,7 +246,7 @@ export const useThemeStore = defineStore("theme", () => {
 	// An empty read is skipped so a stylesheet that is still loading never
 	// clobbers the cache.
 	function reconcileThemes(): void {
-		discoverThemes();
+		refreshThemes();
 		if (themeInfos.value.length > 0) applySelection();
 	}
 
