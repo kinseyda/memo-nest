@@ -11,6 +11,7 @@ export default defineComponent({
 			type: String as () => "left" | "right",
 			default: "right",
 		},
+		disabled: { type: Boolean, default: false },
 	},
 	emits: ["click"],
 	computed: {
@@ -29,6 +30,7 @@ export default defineComponent({
 		class="absolute bottom-6 m-4 z-40 size-16 rounded-full shadow-lg"
 		:class="positionClasses"
 		:aria-label="label"
+		:disabled="disabled"
 		@click="$emit('click')"
 	>
 		<slot />

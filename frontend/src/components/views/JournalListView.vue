@@ -48,6 +48,9 @@ export default defineComponent({
 			deletingId: null as string | null,
 			loadingJournals: false,
 			journals: [] as JournalListItem[],
+			// Entry count per journal id, for the card subtitles. A journal
+			// missing here (its read failed) simply renders without a count.
+			entryCounts: {} as Record<string, number>,
 			sessionStore: useSessionStore(),
 			syncStore: useSyncStore(),
 		};
@@ -127,12 +130,33 @@ export default defineComponent({
 			this.loadingJournals = true;
 			try {
 				this.journals = await repository.listJournals();
+				await this.loadEntryCounts(this.journals);
 			} catch (error) {
 				const message = errorMessage(error);
 				toast.error(`Could not load journals: ${message}`);
 			} finally {
 				this.loadingJournals = false;
 			}
+		},
+		// Reads each journal's day records to count its entries for the card
+		// subtitles. The reads run together so httpBatchLink coalesces them into
+		// one round trip, and a failed read leaves just that card's count blank
+		// rather than failing the whole list.
+		async loadEntryCounts(journals: JournalListItem[]) {
+			const counts: Record<string, number> = {};
+			await Promise.all(
+				journals.map(async (journal) => {
+					try {
+						const entries = await repository.listDayRecords({
+							journalId: journal.id,
+						});
+						counts[journal.id] = entries.length;
+					} catch {
+						// Leave the journal uncounted.
+					}
+				}),
+			);
+			this.entryCounts = counts;
 		},
 		async createJournal() {
 			// Validated inline rather than with a Zod schema: this one rule would
@@ -175,6 +199,9 @@ export default defineComponent({
 			this.deletingId = journal.id;
 			try {
 				this.journals = await repository.removeJournal(journal);
+				const counts = { ...this.entryCounts };
+				delete counts[journal.id];
+				this.entryCounts = counts;
 				toast.success(`Journal "${journal.name}" deleted.`);
 			} catch (error) {
 				const message = errorMessage(error);
@@ -202,6 +229,7 @@ export default defineComponent({
 			:loading="loadingJournals"
 			:deleting-id="deletingId"
 			:empty-text="journalsEmptyText"
+			:entry-counts="entryCounts"
 			@select="openJournal"
 			@delete="deleteJournal"
 		/>

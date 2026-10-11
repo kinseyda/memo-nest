@@ -153,7 +153,7 @@ describe("Android build", () => {
 		}
 	});
 
-	it("writes the journal store into the app's private Documents dir", async () => {
+	it("writes the journal store into the app's private data dir", async () => {
 		const { browser, page } = await openApp({ selector: "#email" });
 		try {
 			await withState(page, "sign in", async () => {
@@ -162,17 +162,19 @@ describe("Android build", () => {
 			});
 
 			// A native build mirrors the server layout under
-			// Documents/memonest/<userId>/<journalId>/. The web build has no
+			// files/memonest/<userId>/<journalId>/. The web build has no
 			// on-device store at all, so an envelope appearing here proves the
 			// device is doing the reads and writes rather than the server.
 			//
-			// Capacitor maps Directory.Documents to public external storage
-			// (/sdcard/Documents), not the app's private files dir, so this is
-			// read through the shell rather than `run-as`.
+			// Capacitor maps Directory.Data to the app's private files dir, which
+			// only the app's uid can read, so this is read with `run-as` (the
+			// debug build is debuggable) rather than through the shell.
 			const listing = await adb([
 				"shell",
+				"run-as",
+				APP_ID,
 				"find",
-				"/sdcard/Documents/memonest",
+				"files/memonest",
 				"-name",
 				"*.json",
 				"-type",
@@ -180,7 +182,7 @@ describe("Android build", () => {
 			]);
 			assert.match(
 				listing,
-				/\/sdcard\/Documents\/memonest\/[^/]+\/[^/]+\/config\.json/,
+				/files\/memonest\/[^/]+\/[^/]+\/config\.json/,
 				`expected an on-device store, got: ${listing}`,
 			);
 		} finally {

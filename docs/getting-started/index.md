@@ -149,5 +149,5 @@ image builds it is passed as a build arg and baked into the bundle.
 User data lives in `data/` (configurable with `DATA_DIR`) as plain JSON,
 organized per user and then per journal — back it up with anything that copies
 files. See [Architecture](/architecture/) for the exact layout. On mobile, the
-device mirrors that layout under its Documents `memonest/` directory for
+device mirrors that layout under its private data `memonest/` directory for
 offline reading.

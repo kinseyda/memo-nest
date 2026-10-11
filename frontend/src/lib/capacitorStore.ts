@@ -13,10 +13,12 @@ import { configFileName, journalPathPattern } from "@shared/paths";
 import { STORE_CONCURRENCY, mapWithConcurrency } from "@shared/concurrency";
 
 // On-device mirror of backend/src/fsStore.ts. Envelopes live in the app's
-// Documents directory under memonest/<userId>/<journalId>/…, in the same
+// private data directory under memonest/<userId>/<journalId>/…, in the same
 // logical layout as the server data dir, so the sync protocol needs no path
-// translation and a device folder could be dropped onto a server's data dir
-// verbatim.
+// translation and a folder could be dropped onto a server's data dir verbatim.
+// Private storage (rather than public Documents) is deliberate: it is always
+// owned by the running app, so a reinstall that changes the app's uid can never
+// leave the store unreadable, and no storage permission is needed.
 
 const BASE_DIR = "memonest";
 
@@ -38,7 +40,7 @@ export async function resetDeviceDataStore(): Promise<void> {
 	try {
 		await Filesystem.rmdir({
 			path: BASE_DIR,
-			directory: Directory.Documents,
+			directory: Directory.Data,
 			recursive: true,
 		});
 	} catch (error) {
@@ -65,7 +67,7 @@ async function readEnvelope<T>(
 	try {
 		const result = await Filesystem.readFile({
 			path: scopePath(userId, path),
-			directory: Directory.Documents,
+			directory: Directory.Data,
 			encoding: Encoding.UTF8,
 		});
 		const data = result.data as string;
@@ -99,7 +101,7 @@ async function writeEnvelope(
 	await Filesystem.writeFile({
 		path: scopePath(userId, path),
 		data: JSON.stringify(envelope, null, 2),
-		directory: Directory.Documents,
+		directory: Directory.Data,
 		encoding: Encoding.UTF8,
 		recursive: true,
 	});
@@ -115,7 +117,7 @@ async function readDirNames(
 	try {
 		const result = await Filesystem.readdir({
 			path,
-			directory: Directory.Documents,
+			directory: Directory.Data,
 		});
 		return result.files
 			.filter(
@@ -237,7 +239,7 @@ export const deviceStore: FileStore = {
 		try {
 			await Filesystem.deleteFile({
 				path: scopePath(userId, path),
-				directory: Directory.Documents,
+				directory: Directory.Data,
 			});
 		} catch {
 			// Already gone; nothing to clean up.

@@ -6,11 +6,15 @@ import { TRPCClientError } from "@trpc/client";
 // tRPC only attaches an error shape when the server produced an error. A fetch
 // failure (offline, unreachable backend, timeout) surfaces with empty shape,
 // which is the signal to fall back to the local cache / keep an outbox item.
+// The http client wraps every rejected fetch in a TRPCClientError, so a value
+// that is not one never came from the wire: it is a local failure (the
+// in-process caller throws TRPCError, the device store throws its own plugin
+// errors) and must not be reported as the link being down.
 export function isNetworkFailure(error: unknown): boolean {
 	if (error instanceof TRPCClientError) {
 		return error.shape == null || error.data == null;
 	}
-	return true;
+	return false;
 }
 
 // Returns the tRPC error code ("NOT_FOUND", "CONFLICT", …) when the server

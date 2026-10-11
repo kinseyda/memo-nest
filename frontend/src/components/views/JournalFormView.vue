@@ -6,8 +6,10 @@ import * as repository from "@/lib/repository";
 import { hasOptions } from "@/lib/formConfig";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Save } from "@lucide/vue";
 import FormField from "../fields/FormField.vue";
 import type { FieldModelValue } from "../fields";
+import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import { FieldType } from "@shared/types";
@@ -20,7 +22,15 @@ import type {
 
 export default defineComponent({
 	name: "JournalFormView",
-	components: { Button, Label, FormField, LoadingState, ErrorState },
+	components: {
+		Button,
+		Label,
+		FormField,
+		Save,
+		FloatingActionButton,
+		LoadingState,
+		ErrorState,
+	},
 	props: {
 		journalId: { type: String, required: true },
 		entryType: { type: String, required: true },
@@ -180,10 +190,13 @@ export default defineComponent({
 			@action="backToJournal"
 		/>
 
+		<!-- pb-24 reserves the band the form FAB occupies (2rem offset plus its
+		     4rem height) so the last field can always be scrolled clear of it
+		     instead of being permanently covered. -->
 		<form
 			v-else-if="journal && formConfiguration"
 			@submit.prevent="submitEntry"
-			class="flex flex-col gap-4"
+			class="flex flex-col gap-4 pb-24"
 		>
 			<div class="row-between">
 				<div>
@@ -223,12 +236,15 @@ export default defineComponent({
 					/>
 				</div>
 			</div>
-
-			<div class="flex justify-end">
-				<Button type="submit" :disabled="submitting">
-					{{ submitting ? "Submitting…" : "Submit" }}
-				</Button>
-			</div>
 		</form>
+
+		<FloatingActionButton
+			v-if="journal && formConfiguration"
+			label="Submit entry"
+			:disabled="submitting"
+			@click="submitEntry"
+		>
+			<Save class="size-8" />
+		</FloatingActionButton>
 	</section>
 </template>

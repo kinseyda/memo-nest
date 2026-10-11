@@ -2,6 +2,7 @@
 import { defineComponent } from "vue";
 import { FaceSlightlyFrowning, FaceSlightlySmiling } from "@lucide/vue";
 import fieldMixin from "./fieldMixin";
+import { moodColor } from "@/lib/moodColor";
 import type { MoodFieldConfiguration } from "@shared/types";
 
 export default defineComponent({
@@ -24,6 +25,9 @@ export default defineComponent({
 			dragged: false,
 			// The segment the press began on, used to detect a drag leaving it.
 			pressedLevel: 0,
+			// True when the press began on the already-selected rating, so the
+			// press clears it and the click that follows must not restore it.
+			toggledOff: false,
 		};
 	},
 	mounted() {
@@ -59,6 +63,9 @@ export default defineComponent({
 		select(level: number) {
 			this.$emit("update:modelValue", level);
 		},
+		clear() {
+			this.$emit("update:modelValue", "");
+		},
 		startDrag(level: number) {
 			// Read-only bars render the same gradient, so the press that would
 			// start a drag has to be refused rather than trusted to the
@@ -66,8 +73,11 @@ export default defineComponent({
 			if (this.readonly) return;
 			this.dragging = true;
 			this.dragged = false;
+			this.toggledOff = this.current === level;
 			this.pressedLevel = level;
-			this.select(level);
+			// Pressing the selected rating again clears the answer.
+			if (this.toggledOff) this.clear();
+			else this.select(level);
 		},
 		// While dragging, sliding over a segment selects it without a click.
 		// Touch pointers capture to the segment the press started on, so enter
@@ -80,14 +90,35 @@ export default defineComponent({
 				?.closest("[data-mood-level]");
 			const level = Number(segment?.getAttribute("data-mood-level"));
 			if (!level) return;
-			if (level !== this.pressedLevel) this.dragged = true;
+			if (level !== this.pressedLevel) {
+				this.dragged = true;
+				// Sliding off the pressed rating is a new selection, not a
+				// toggle, so a cleared answer must not swallow the next click.
+				this.toggledOff = false;
+			} else if (this.toggledOff) {
+				// A touch press that toggled the rating off still jitters over
+				// the same segment; selecting again would undo the tap.
+				return;
+			}
 			this.select(level);
 		},
 		// Keyboard activation and plain taps arrive as a click; ignore the one
 		// that follows a drag so it does not undo the dragged value.
-		onClick(level: number) {
+		onClick(level: number, event: MouseEvent) {
 			if (this.dragged) {
 				this.dragged = false;
+				return;
+			}
+			// A press that cleared the rating already did the work; the click
+			// synthesized on release must not put it back.
+			if (this.toggledOff) {
+				this.toggledOff = false;
+				return;
+			}
+			// Keyboard activation has no prior press, so toggle here: activating
+			// the selected rating clears the answer.
+			if (event.detail === 0 && this.current === level) {
+				this.clear();
 				return;
 			}
 			this.select(level);
@@ -95,22 +126,9 @@ export default defineComponent({
 		stopDrag() {
 			this.dragging = false;
 		},
-		// Blend each level along the theme's two-segment scale: bad at the
-		// bottom, neutral at the midpoint, good at the top. color-mix keeps
-		// the gradient tuned to the active theme's tokens.
+		// Each level's fill along the theme's two-segment mood scale.
 		buttonStyle(level: number): Record<string, string> {
-			if (this.field.max <= 1) {
-				return { backgroundColor: "var(--neutral)" };
-			}
-			const t = (level - 1) / (this.field.max - 1);
-			const p = Math.round((t <= 0.5 ? t : t - 0.5) * 200);
-			const [first, second] =
-				t <= 0.5
-					? (["var(--neutral)", "var(--bad)"] as const)
-					: (["var(--good)", "var(--neutral)"] as const);
-			return {
-				backgroundColor: `color-mix(in oklch, ${first} ${p}%, ${second} ${100 - p}%)`,
-			};
+			return { backgroundColor: moodColor(level, this.field.max) };
 		},
 	},
 });
@@ -146,6 +164,7 @@ export default defineComponent({
 					'grayscale opacity-40': readonly && current !== level,
 					'hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring':
 						!readonly,
+					'cursor-pointer': !readonly,
 				}"
 				:style="buttonStyle(level)"
 				:aria-label="
@@ -155,7 +174,7 @@ export default defineComponent({
 				"
 				:aria-pressed="readonly ? undefined : current === level"
 				@pointerdown="startDrag(level)"
-				@click="onClick(level)"
+				@click="onClick(level, $event)"
 			>
 				<FaceSlightlyFrowning v-if="level === 1" class="size-6" />
 				<FaceSlightlySmiling v-else-if="level === field.max" class="size-6" />

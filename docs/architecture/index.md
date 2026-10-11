@@ -105,7 +105,7 @@ router, and the sync schemas — nothing outside that shape ever touches disk.
 
 - `backend/src/fsStore.ts` (`nodeFsStore`) — JSON envelopes under `DATA_DIR`.
 - `frontend/src/lib/capacitorStore.ts` (`deviceStore`) — the same layout under
-  the app's Documents `memonest/<userId>/...` directory.
+  the app's private data `memonest/<userId>/...` directory.
 
 ```ts
 interface FileStore {
@@ -311,8 +311,8 @@ have bitten this feature:
   encrypted; put a TLS-terminating reverse proxy in front of compose for
   production. The demo setup is plain HTTP on localhost.
 - **At rest.** Journal JSON files are stored **unencrypted**: protect the
-  `data/` volume and the device Documents directory accordingly. Account data
-  lives in the auth Postgres volume, not in `data/`.
+  `data/` volume and the device's private app data directory accordingly.
+  Account data lives in the auth Postgres volume, not in `data/`.
 - **Envelope validation.** Anything written through the API is validated
   against its entity schema server-side; stored files that fail to parse are
   skipped by `scan()` rather than crashing the manifest.

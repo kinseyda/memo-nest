@@ -124,5 +124,7 @@ Other preferences:
   that X is done" asides, and no descriptions of removed code. When a change
   removes, renames, or consolidates something, update (or delete) every comment
   that referenced it in the same change.
+- Comments and commit messages should use plain English where possible. Use
+  Canadian English spelling / grammar conventions.
 - Only add dependencies that are already in use in the project; ask before
   introducing new ones.

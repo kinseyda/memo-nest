@@ -186,7 +186,10 @@ export default defineComponent({
 
 <template>
 	<section class="page">
-		<header v-if="journals.length > 0" class="flex flex-wrap items-start gap-3">
+		<header
+			v-if="journals.length > 0"
+			class="flex w-full flex-nowrap items-start gap-3"
+		>
 			<Button
 				variant="outline"
 				size="icon"
@@ -196,9 +199,9 @@ export default defineComponent({
 				<Library />
 			</Button>
 
-			<div class="flex flex-col items-start gap-1">
+			<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
 				<Select :model-value="journalId" @update:model-value="switchJournal">
-					<SelectTrigger class="min-w-44" aria-label="Journal">
+					<SelectTrigger class="w-full" aria-label="Journal">
 						<SelectValue placeholder="Select journal" />
 					</SelectTrigger>
 					<SelectContent>
@@ -211,16 +214,13 @@ export default defineComponent({
 						</SelectItem>
 					</SelectContent>
 				</Select>
-
-				<span v-if="journal" class="text-xs text-muted-foreground">
-					{{ entries.length }} {{ entries.length === 1 ? "entry" : "entries" }}
-				</span>
 			</div>
 
-			<div class="ml-auto flex items-start gap-3">
+			<div class="flex min-w-0 flex-1 items-start justify-end gap-3">
 				<Button
 					v-if="debugStore.enabled && journal"
 					variant="outline"
+					class="shrink-0"
 					:disabled="seeding"
 					@click="seedDebugData"
 				>
@@ -228,23 +228,25 @@ export default defineComponent({
 					{{ seeding ? "Seeding…" : "Seed 7 days" }}
 				</Button>
 
-				<Select
-					:model-value="displayModeId"
-					@update:model-value="changeDisplayMode"
-				>
-					<SelectTrigger class="min-w-40" aria-label="Display mode">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem
-							v-for="mode in displayModes"
-							:key="mode.id"
-							:value="mode.id"
-						>
-							{{ mode.label }}
-						</SelectItem>
-					</SelectContent>
-				</Select>
+				<div class="min-w-0 flex-1">
+					<Select
+						:model-value="displayModeId"
+						@update:model-value="changeDisplayMode"
+					>
+						<SelectTrigger class="w-full" aria-label="Display mode">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem
+								v-for="mode in displayModes"
+								:key="mode.id"
+								:value="mode.id"
+							>
+								{{ mode.label }}
+							</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
 			</div>
 		</header>
 

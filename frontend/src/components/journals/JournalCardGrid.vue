@@ -68,6 +68,11 @@ export default defineComponent({
 			type: String as () => string | null,
 			default: null,
 		},
+		// Entry count per journal id, shown as a card subtitle when present.
+		entryCounts: {
+			type: Object as () => Record<string, number>,
+			default: () => ({}),
+		},
 	},
 	emits: ["select", "delete", "configure-daily", "configure-quick"],
 	data() {
@@ -110,6 +115,12 @@ export default defineComponent({
 		configureQuick(journal: JournalListItem) {
 			this.$emit("configure-quick", journal);
 		},
+		// The card subtitle, or null when this journal's count is unknown.
+		entryLabel(journal: JournalListItem): string | null {
+			const count = this.entryCounts[journal.id];
+			if (count === undefined) return null;
+			return `${count} ${count === 1 ? "entry" : "entries"}`;
+		},
 	},
 });
 </script>
@@ -137,6 +148,12 @@ export default defineComponent({
 				<div class="row-between">
 					<div>
 						<h2 class="heading">{{ journal.name }}</h2>
+						<p
+							v-if="entryLabel(journal)"
+							class="text-sm text-muted-foreground"
+						>
+							{{ entryLabel(journal) }}
+						</p>
 					</div>
 					<DropdownMenu>
 						<DropdownMenuTrigger as-child>
