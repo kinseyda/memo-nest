@@ -18,6 +18,8 @@ import EntryFieldRow from "../journals/EntryFieldRow.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import PageTransition from "@/components/PageTransition.vue";
+import FadeTransition from "@/components/FadeTransition.vue";
 import type {
 	DayRecord,
 	DayRecordListItem,
@@ -42,6 +44,8 @@ export default defineComponent({
 		LoadingState,
 		ErrorState,
 		EmptyState,
+		PageTransition,
+		FadeTransition,
 	},
 	props: {
 		dayRecordId: { type: String, required: true },
@@ -170,17 +174,26 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page">
-		<LoadingState v-if="loading" text="Loading entry…" />
+	<PageTransition class="page">
+		<template v-if="loading">
+			<FadeTransition>
+				<LoadingState text="Loading entry…" />
+			</FadeTransition>
+		</template>
 
-		<ErrorState
-			v-else-if="error"
-			:error="error"
-			action-label="Back to journal"
-			@action="backToJournal"
-		/>
+		<template v-else-if="error">
+			<FadeTransition>
+				<ErrorState
+					:error="error"
+					action-label="Back to journal"
+					@action="backToJournal"
+				/>
+			</FadeTransition>
+		</template>
 
-		<div v-else-if="record && journal" class="flex flex-col gap-4">
+		<template v-else-if="record && journal">
+			<FadeTransition>
+			<div class="flex flex-col gap-4">
 			<div class="row-between">
 				<Button
 					variant="outline"
@@ -215,13 +228,15 @@ export default defineComponent({
 			<div class="flex flex-col gap-3">
 				<h3 class="heading">Daily Form</h3>
 				<EmptyState v-if="!record.dailyFormEntry" text="No daily entry yet." />
-				<div v-else class="panel flex flex-col gap-8">
-					<EntryFieldRow
-						v-for="submission in record.dailyFormEntry.submissions"
-						:key="submission.id"
-						:submission="submission"
-					/>
-				</div>
+				<FadeTransition v-else>
+					<div class="panel flex flex-col gap-8">
+						<EntryFieldRow
+							v-for="submission in record.dailyFormEntry.submissions"
+							:key="submission.id"
+							:submission="submission"
+						/>
+					</div>
+				</FadeTransition>
 
 				<h3 class="heading">Quick Forms</h3>
 				<EmptyState
@@ -229,20 +244,24 @@ export default defineComponent({
 					text="No quick form entries."
 				/>
 				<div v-else class="flex flex-col gap-3">
-					<div
-						v-for="entry in record.quickFormEntries"
+					<FadeTransition
+						v-for="(entry, index) in record.quickFormEntries"
 						:key="entry.id"
-						class="panel flex flex-col gap-8"
+						:index="index"
 					>
-						<EntryFieldRow
-							v-for="submission in entry.submissions"
-							:key="submission.id"
-							:submission="submission"
-						/>
-					</div>
+						<div class="panel flex flex-col gap-8">
+							<EntryFieldRow
+								v-for="submission in entry.submissions"
+								:key="submission.id"
+								:submission="submission"
+							/>
+						</div>
+					</FadeTransition>
 				</div>
 			</div>
 		</div>
+		</FadeTransition>
+		</template>
 
 		<AlertDialog :open="deleteOpen" @update:open="closeDelete">
 			<AlertDialogContent>
@@ -263,5 +282,5 @@ export default defineComponent({
 				</AlertDialogFooter>
 			</AlertDialogContent>
 		</AlertDialog>
-	</section>
+	</PageTransition>
 </template>

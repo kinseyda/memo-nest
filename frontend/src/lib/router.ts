@@ -1,7 +1,8 @@
 import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
 import { unlockLocalStore } from "./localApi";
-import { rememberLastJournal } from "./lastJournal";
+import { getLastJournalId, rememberLastJournal } from "./lastJournal";
+import { getJournalConfig } from "./repository";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 
@@ -18,6 +19,38 @@ export const router = createRouter({
 			path: "/entries",
 			name: "entries",
 			component: () => import("../components/views/JournalListView.vue"),
+			// The list exists to answer "which journal?", so a device that has
+			// already answered it is reopened straight into that journal instead.
+			// Resolving here, before the view is loaded or drawn, is what keeps
+			// the list from flashing on the way through; the guard's reads are
+			// covered by the boot spinner, so the user sees either the journal or
+			// a spinner, never the grid. ?all=1 is the explicit request for the
+			// grid ("Back to journals"), and a device that has never opened a
+			// journal has nothing to reopen.
+			beforeEnter: async (to) => {
+				if (to.query.all === "1") return true;
+				const lastJournalId = await getLastJournalId();
+				if (!lastJournalId) return true;
+				try {
+					await getJournalConfig({ journalId: lastJournalId });
+				} catch {
+					// The remembered journal is gone, so the list is the only
+					// place left to land.
+					return true;
+				}
+				// Replace, so backing out of the reopened journal skips the grid
+				// the user never meant to stop on.
+				return {
+					name: "journalEntries",
+					params: { journalId: lastJournalId },
+					replace: true,
+				};
+			},
+		},
+		{
+			path: "/journals",
+			name: "journals",
+			redirect: () => ({ name: "entries" }),
 		},
 		{
 			path: "/entries/:journalId",
@@ -86,8 +119,8 @@ export const router = createRouter({
 });
 
 // Any route carrying a journal id puts that journal on screen, so it doubles as
-// the record of which journal the user is working in; the journals list resumes
-// into it.
+// the record of which journal the user is working in; the journals entry
+// reopens it.
 router.afterEach((to) => {
 	const journalId = to.params.journalId;
 	if (typeof journalId === "string" && journalId !== "") {

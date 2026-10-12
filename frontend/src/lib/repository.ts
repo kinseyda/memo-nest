@@ -144,8 +144,8 @@ export async function removeJournal(
 	journal: JournalListItem,
 ): Promise<JournalListItem[]> {
 	await deleteJournal({ journalId: journal.id });
-	// The journals list resumes into the last opened journal; drop the pointer
-	// here so deleting that journal leaves the list on the grid.
+	// The journals entry reopens the last opened journal; drop the pointer here
+	// so deleting that journal leaves the list on the grid.
 	await forgetLastJournal(journal.id);
 	return listJournals();
 }

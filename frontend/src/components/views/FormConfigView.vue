@@ -8,6 +8,8 @@ import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
+import PageTransition from "@/components/PageTransition.vue";
+import FadeTransition from "@/components/FadeTransition.vue";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -52,6 +54,8 @@ export default defineComponent({
 		PageHeader,
 		LoadingState,
 		ErrorState,
+		PageTransition,
+		FadeTransition,
 		Button,
 		Dialog,
 		DialogContent,
@@ -218,7 +222,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page page--wide">
+	<PageTransition class="page page--wide">
 		<header>
 			<PageHeader
 				title="Form configuration"
@@ -246,25 +250,32 @@ export default defineComponent({
 					</DialogDescription>
 				</DialogHeader>
 
-				<LoadingState v-if="loadingConfig" text="Loading configuration…" />
+				<template v-if="loadingConfig">
+					<FadeTransition>
+						<LoadingState text="Loading configuration…" />
+					</FadeTransition>
+				</template>
 
-				<ErrorState v-else-if="error" :error="error" />
+				<template v-else-if="error">
+					<FadeTransition>
+						<ErrorState :error="error" />
+					</FadeTransition>
+				</template>
 
-				<div
-					v-else-if="journal && dailyForm && quickForm"
-					:class="configEditorClass"
-				>
-					<FormConfigEditor
-						v-if="editingForm === 'daily'"
-						:form="dailyForm"
-						:option-texts="optionTexts"
-					/>
-					<FormConfigEditor
-						v-else
-						:form="quickForm"
-						:option-texts="optionTexts"
-					/>
-				</div>
+				<template v-else-if="journal && dailyForm && quickForm">
+					<FadeTransition :class="configEditorClass">
+						<FormConfigEditor
+							v-if="editingForm === 'daily'"
+							:form="dailyForm"
+							:option-texts="optionTexts"
+						/>
+						<FormConfigEditor
+							v-else
+							:form="quickForm"
+							:option-texts="optionTexts"
+						/>
+					</FadeTransition>
+				</template>
 
 				<DialogFooter
 					v-if="journal && dailyForm && quickForm"
@@ -276,5 +287,5 @@ export default defineComponent({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
-	</section>
+	</PageTransition>
 </template>

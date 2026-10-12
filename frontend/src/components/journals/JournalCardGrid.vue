@@ -136,10 +136,11 @@ export default defineComponent({
 
 		<div v-else class="flex flex-col gap-4">
 			<SelectableCard
-				v-for="journal in journals"
+				v-for="(journal, index) in journals"
 				:key="journal.id"
 				as="article"
 				:selectable="!configurable"
+				:entrance-index="index"
 				:aria-label="
 					configurable ? undefined : `Select journal ${journal.name}`
 				"

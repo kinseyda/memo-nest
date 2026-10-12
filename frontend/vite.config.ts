@@ -12,10 +12,37 @@ export default defineConfig({
 		},
 	},
 	server: {
+		// Pre-transform the lazy route views at startup so the first visit to a
+		// screen doesn't wait on compilation.
+		warmup: {
+			clientFiles: [
+				"./src/main.ts",
+				"./src/App.vue",
+				"./src/components/views/*.vue",
+				"./src/components/journals/*.vue",
+			],
+		},
 		watch: {
 			// Docker bind mounts sometimes miss fs events; poll in that case.
 			usePolling: process.env.VITE_USE_POLLING === "true",
 		},
+	},
+	// Pre-bundle dependencies up front so a lazy import can't trigger a
+	// re-optimization and full page reload mid-session.
+	optimizeDeps: {
+		include: [
+			"vue",
+			"vue-router",
+			"pinia",
+			"reka-ui",
+			"motion-v",
+			"@vueuse/core",
+			"@trpc/client",
+			"supertokens-web-js",
+			"marked",
+			"dompurify",
+			"vue-sonner",
+		],
 	},
 	build: {
 		rolldownOptions: {

@@ -1,12 +1,14 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import SyncControl from "@/components/SyncControl.vue";
+import { MotionSpan, NAV_ACTIVE_SCALE } from "@/lib/motion";
 import { NAV_ITEMS, isNavItemActive, type NavItem } from "@/lib/navigation";
 
 export default defineComponent({
 	name: "NavDock",
 	components: {
 		SyncControl,
+		MotionSpan,
 	},
 	data() {
 		return {
@@ -16,6 +18,10 @@ export default defineComponent({
 	methods: {
 		isActive(item: NavItem): boolean {
 			return isNavItemActive(item, this.$route.name);
+		},
+		// The active item's icon grows to mark the current screen.
+		iconPose(item: NavItem) {
+			return { scale: this.isActive(item) ? NAV_ACTIVE_SCALE : 1 };
 		},
 	},
 });
@@ -40,7 +46,9 @@ export default defineComponent({
 				:aria-current="isActive(item) ? 'page' : undefined"
 				:to="{ name: item.routeName }"
 			>
-				<component :is="item.icon" class="h-8 w-8" />
+				<MotionSpan class="inline-flex" :animate="iconPose(item)">
+					<component :is="item.icon" class="h-8 w-8" />
+				</MotionSpan>
 				<span class="text-xs">
 					{{ item.title }}
 				</span>

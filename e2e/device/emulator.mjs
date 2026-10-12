@@ -35,8 +35,22 @@ function run(cmd, args, opts = {}) {
 	});
 }
 
+// The serial of the emulator the suite drives. Every device command is pinned
+// to it, so a physical device plugged into the host is never a target: the
+// suite only ever runs against the headless emulator.
+let serial = null;
+
+// Host-level adb commands do not take a device selector.
+const HOST_COMMANDS = new Set([
+	"devices",
+	"version",
+	"start-server",
+	"kill-server",
+]);
+
 export async function adb(args, opts = {}) {
-	const { out } = await run(ADB, args, opts);
+	const selector = serial && !HOST_COMMANDS.has(args[0]) ? ["-s", serial] : [];
+	const { out } = await run(ADB, [...selector, ...args], opts);
 	return out.trim();
 }
 
@@ -48,14 +62,25 @@ export async function adbOrNull(args) {
 	}
 }
 
-async function deviceSerials() {
-	const out = await adb(["devices"]);
+async function attachedSerials() {
+	const { out } = await run(ADB, ["devices"]);
 	return out
 		.split(/\r?\n/)
 		.slice(1)
 		.map((l) => l.trim().split(/\s+/))
 		.filter((p) => p[1] === "device")
 		.map((p) => p[0]);
+}
+
+/** Emulator serials only; a physical device is never a candidate. */
+async function emulatorSerials() {
+	return (await attachedSerials()).filter((s) => s.startsWith("emulator-"));
+}
+
+/** The AVD name a running emulator reports, used to disambiguate serials. */
+async function runningAvdName(s) {
+	const { out } = await run(ADB, ["-s", s, "emu", "avd", "name"]);
+	return out.split(/\r?\n/)[0].trim();
 }
 
 export async function waitFor(
@@ -82,16 +107,27 @@ export async function waitFor(
 	}
 }
 
-/** True when the given AVD is already running, so the harness reuses it. */
-export async function isEmulatorRunning(avd) {
-	const out = await adbOrNull(["devices"]);
-	if (!out) return false;
-	return out.includes(`emulator-`) && (await hasBooted());
-}
-
 async function hasBooted() {
 	const done = await adbOrNull(["shell", "getprop", "sys.boot_completed"]);
 	return done === "1";
+}
+
+/**
+ * Chooses which running emulator to drive, preferring the one for `avd`.
+ *
+ * Only emulator serials are candidates, so a connected phone is never picked.
+ * When several emulators run and none matches `avd` the choice would be
+ * ambiguous, so it fails loudly rather than guessing.
+ */
+async function pickEmulator(candidates, avd) {
+	for (const s of candidates) {
+		if ((await runningAvdName(s)) === avd) return s;
+	}
+	if (candidates.length === 1) return candidates[0];
+	throw new Error(
+		`cannot tell which emulator to use: running ${candidates.join(", ")}, ` +
+			`none named ${avd}. Stop the others or set DEVICE_AVD.`,
+	);
 }
 
 export async function bootEmulator(avd) {
@@ -100,30 +136,30 @@ export async function bootEmulator(avd) {
 			`Android emulator not found at ${EMULATOR}. Set ANDROID_HOME to your SDK.`,
 		);
 	}
-	if (await isEmulatorRunning(avd)) {
-		console.log(`[device] reusing running emulator for ${avd}`);
-		return;
+	const running = await emulatorSerials();
+	if (running.length > 0) {
+		serial = await pickEmulator(running, avd);
+		console.log(`[device] reusing running emulator ${serial} for ${avd}`);
+	} else {
+		console.log(`[device] booting ${avd}`);
+		// Detached so the emulator outlives this process; the suite stops it itself.
+		const child = spawn(
+			EMULATOR,
+			["-avd", avd, "-no-window", "-no-audio", "-no-boot-anim"],
+			{ detached: true, stdio: "ignore" },
+		);
+		child.unref();
+		// The serial only appears once the emulator registers with adb, so wait
+		// for the emulator itself before pinning it.
+		serial = await waitFor(
+			`${avd} to appear as an emulator`,
+			async () => (await emulatorSerials())[0] ?? false,
+			{ timeoutMs: 300_000 },
+		);
 	}
-	console.log(`[device] booting ${avd}`);
-	// Detached so the emulator outlives this process; the suite stops it itself.
-	const child = spawn(
-		EMULATOR,
-		["-avd", avd, 
-			"-no-window", 
-			"-no-audio", 
-			"-no-boot-anim"],
-		{ detached: true, stdio: "ignore" },
-	);
-	child.unref();
-	await waitFor(
-		`${avd} to finish booting`,
-		async () => {
-			const serials = await deviceSerials();
-			if (serials.length === 0) return false;
-			return await hasBooted();
-		},
-		{ timeoutMs: 300_000 },
-	);
+	await waitFor(`${serial} to finish booting`, hasBooted, {
+		timeoutMs: 300_000,
+	});
 	// Package manager is still settling right after boot; unlock the user so
 	// installs and activity launches are not silently dropped.
 	await waitFor(
@@ -139,15 +175,14 @@ export async function bootEmulator(avd) {
 }
 
 export async function stopEmulator() {
-	const serials = await deviceSerials();
-	for (const s of serials) {
-		await adb(["-s", s, "emu", "kill"]).catch(() => {});
+	for (const s of await emulatorSerials()) {
+		await run(ADB, ["-s", s, "emu", "kill"]).catch(() => {});
 	}
 }
 
 export async function installApk(apkPath) {
 	console.log(`[device] installing ${apkPath}`);
-	await run(ADB, ["install", "-r", "-g", apkPath], { timeout: 300_000 });
+	await adb(["install", "-r", "-g", apkPath], { timeout: 300_000 });
 }
 
 export async function clearAppData() {

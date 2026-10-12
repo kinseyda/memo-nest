@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 import { exportData as runExport } from "@/lib/export";
+import PageTransition from "@/components/PageTransition.vue";
 import type { ExportFormat } from "@shared/export";
 
 // The formats an export can be written in, as the export dialog offers them.
@@ -51,6 +52,7 @@ export default defineComponent({
 		SelectItem,
 		SelectTrigger,
 		SelectValue,
+		PageTransition,
 	},
 	data() {
 		return {
@@ -97,7 +99,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page page--wide">
+	<PageTransition class="page page--wide">
 		<div class="flex flex-wrap items-start gap-3">
 			<PageHeader title="Data" lead="Overview of the last 30 days" />
 
@@ -154,5 +156,5 @@ export default defineComponent({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
-	</section>
+	</PageTransition>
 </template>

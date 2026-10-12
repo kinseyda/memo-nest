@@ -126,5 +126,7 @@ Other preferences:
   that referenced it in the same change.
 - Comments and commit messages should use plain English where possible. Use
   Canadian English spelling / grammar conventions.
-- Only add dependencies that are already in use in the project; ask before
-  introducing new ones.
+- If a library exists that is a good fit to complete a given task, it should be
+  used, but should never be added to the project without prior confirmation from
+  a human reviewer. All new dependencies must be approved by a human reviewer
+  before being added to the project.

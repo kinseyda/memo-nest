@@ -18,6 +18,7 @@ import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -32,10 +33,22 @@ import {
 import { useSessionStore } from "@/stores/session";
 import { useThemeStore } from "@/stores/theme";
 import { useDebugModeStore } from "@/stores/debugMode";
+import { useAnimationsStore } from "@/stores/animations";
 import PageHeader from "@/components/PageHeader.vue";
+import PageTransition from "@/components/PageTransition.vue";
 import ReminderSection from "@/components/settings/ReminderSection.vue";
 import SettingsRow from "@/components/settings/SettingsRow.vue";
 import SettingsSection from "@/components/settings/SettingsSection.vue";
+import {
+	MotionLi,
+	MotionButton,
+	HIDDEN,
+	VISIBLE,
+	SELECT_PRESS,
+	SWATCH_SELECTED_SCALE,
+	staggerTransition,
+} from "@/lib/motion";
+import type { Transition } from "@/lib/motion";
 
 export default defineComponent({
 	name: "SettingsView",
@@ -43,6 +56,7 @@ export default defineComponent({
 		Button,
 		Input,
 		Label,
+		Switch,
 		AlertDialog,
 		AlertDialogAction,
 		AlertDialogCancel,
@@ -53,9 +67,12 @@ export default defineComponent({
 		AlertDialogTitle,
 		AlertDialogTrigger,
 		PageHeader,
+		PageTransition,
 		ReminderSection,
 		SettingsRow,
 		SettingsSection,
+		MotionLi,
+		MotionButton,
 	},
 	data() {
 		return {
@@ -70,6 +87,7 @@ export default defineComponent({
 			themeStore: useThemeStore(),
 			sessionStore: useSessionStore(),
 			debugStore: useDebugModeStore(),
+			animationsStore: useAnimationsStore(),
 		};
 	},
 	async mounted() {
@@ -96,6 +114,19 @@ export default defineComponent({
 		}
 	},
 	computed: {
+		hidden() {
+			return HIDDEN;
+		},
+		visible() {
+			return VISIBLE;
+		},
+		// Press feedback matching the other selectable surfaces (cards, entry
+		// tiles): a slight compress on the springier press transition so it
+		// keeps up with the finger. Hover is a CSS highlight rather than a
+		// scale, so every selectable surface shares one hover language.
+		swatchPress() {
+			return SELECT_PRESS;
+		},
 		// A device-local account has no server identity and no credentials to
 		// sign out of; server-only features are hidden for it.
 		isLocalAccount(): boolean {
@@ -116,6 +147,23 @@ export default defineComponent({
 		},
 	},
 	methods: {
+		// The swatch's slot in the stagger sequence. Routed through the seam's
+		// helper so every staggered surface advances at the same rhythm and a
+		// disabled-animations user gets the root's instant swap.
+		swatchTransition(index: number): Transition | undefined {
+			return staggerTransition(index);
+		},
+		// The selected swatch stays slightly enlarged as its active marker.
+		swatchPose(themeId: string) {
+			return {
+				scale: themeId === this.themeStore.themeId ? SWATCH_SELECTED_SCALE : 1,
+			};
+		},
+		// The store tracks the negative (disabled) state, so the positive toggle
+		// flips it on the way in.
+		setAnimationsEnabled(enabled: boolean): void {
+			this.animationsStore.set(!enabled);
+		},
 		async generate() {
 			this.generating = true;
 			try {
@@ -220,7 +268,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page">
+	<PageTransition class="page">
 		<PageHeader title="Settings" lead="Account details and preferences" />
 
 		<div class="flex flex-col gap-4">
@@ -236,15 +284,23 @@ export default defineComponent({
 				description="Pick how MemoNest looks. The choice is stored on this device and is not synced to your account."
 			>
 				<ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-					<li v-for="theme in themeStore.themeOptions" :key="theme.id">
-						<button
+					<MotionLi
+						v-for="(theme, index) in themeStore.themeOptions"
+						:key="theme.id"
+						:initial="hidden"
+						:animate="visible"
+						:transition="swatchTransition(index)"
+					>
+						<MotionButton
 							type="button"
-							class="w-full rounded-lg border p-3 text-left transition"
+							class="w-full rounded-lg border p-3 text-left transition-[background-color,border-color,box-shadow] duration-150"
 							:class="
 								theme.id === themeStore.themeId
-									? 'border-ring bg-accent/40'
-									: 'border-border hover:bg-accent/30'
+									? 'border-ring bg-accent/40 ring-2 ring-ring/50'
+									: 'border-border hover:border-primary/50 hover:bg-accent/30 hover:shadow-sm'
 							"
+							:animate="swatchPose(theme.id)"
+							:while-press="swatchPress"
 							:aria-pressed="theme.id === themeStore.themeId"
 							@click="themeStore.select(theme.id)"
 						>
@@ -267,9 +323,30 @@ export default defineComponent({
 							<span class="block text-sm font-medium text-foreground">
 								{{ theme.id }}
 							</span>
-						</button>
-					</li>
+						</MotionButton>
+					</MotionLi>
 				</ul>
+			</SettingsSection>
+
+			<SettingsSection
+				title="Animations"
+				description="Turns on entrance animations and other decorative motion. The choice is stored on this device and is not synced to your account."
+			>
+				<div class="row-between">
+					<Label for="enable-animations">Enable animations</Label>
+					<Switch
+						id="enable-animations"
+						:model-value="!animationsStore.disabled"
+						@update:model-value="setAnimationsEnabled"
+					/>
+				</div>
+				<p class="text-xs text-muted-foreground">
+					{{
+						animationsStore.disabled
+							? "Animations are off."
+							: "Animations are on."
+					}}
+				</p>
 			</SettingsSection>
 
 			<ReminderSection />
@@ -422,5 +499,5 @@ export default defineComponent({
 				</template>
 			</SettingsSection>
 		</div>
-	</section>
+	</PageTransition>
 </template>

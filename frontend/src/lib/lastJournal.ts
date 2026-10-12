@@ -1,7 +1,7 @@
 import { getPref, removePref, setPref } from "./preferences";
 
 // The journal the user last had open. A cold start, a sign-in and the journal
-// nav item all land on the journals list, which resumes into it. The pointer is
+// nav item all land on the journals entry, which reopens it. The pointer is
 // a device preference (like the theme) and never syncs, so it only ever names a
 // journal this device has already loaded.
 

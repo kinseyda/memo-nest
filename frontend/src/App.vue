@@ -6,6 +6,7 @@ import { getMe } from "./lib/repository";
 import { syncEngine } from "./lib/sync";
 import { ensureLocalApi, isNative, setLocalUser } from "./lib/localApi";
 import { saveOfflineAccount, type OfflineAccount } from "./lib/offlineAuth";
+import { useAnimationsStore } from "./stores/animations";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useSessionStore } from "./stores/session";
 import type { MePayload } from "@shared/router";
@@ -14,6 +15,13 @@ import SyncControl from "./components/SyncControl.vue";
 import { Toaster } from "@/components/ui/sonner";
 import { Spinner } from "@/components/ui/spinner";
 import "vue-sonner/style.css";
+import {
+	AnimatePresence,
+	MotionConfig,
+	DEFAULT_TRANSITION,
+	INSTANT_TRANSITION,
+} from "./lib/motion";
+import type { Transition } from "./lib/motion";
 
 // The profile view of a cached offline record: the same fields /me returns,
 // minus anything that needs a round-trip to fill in.
@@ -29,7 +37,14 @@ function meFromRecord(account: OfflineAccount): MePayload {
 
 export default defineComponent({
 	name: "App",
-	components: { AppLayout, SyncControl, Toaster, Spinner },
+	components: {
+		AnimatePresence,
+		AppLayout,
+		SyncControl,
+		Toaster,
+		Spinner,
+		MotionConfig,
+	},
 	data() {
 		return {
 			// False until the first navigation has been ruled on, so the app
@@ -38,11 +53,29 @@ export default defineComponent({
 			me: null as MePayload | null,
 			meError: null as string | null,
 			sessionStore: useSessionStore(),
+			// The setting drives the root MotionConfig below: components that
+			// mount or re-animate after the toggle read the effective mode.
+			animationsStore: useAnimationsStore(),
 		};
 	},
 	computed: {
 		isPublicRoute() {
 			return this.$route.meta.public === true;
+		},
+		// The seed of every animation in the app: components omit their own
+		// transitions so this one governs. A zero-duration transition while the
+		// user has animations disabled snaps each value to its target instead of
+		// tweening, which covers opacity as well as transforms.
+		motionTransition(): Transition {
+			return this.animationsStore.disabled
+				? INSTANT_TRANSITION
+				: DEFAULT_TRANSITION;
+		},
+		// "always" additionally snaps positional values (opacity excluded) that
+		// were given an explicit transition, and "user" keeps respecting the OS
+		// reduced-motion preference on its own.
+		reducedMotion(): "user" | "always" {
+			return this.animationsStore.disabled ? "always" : "user";
 		},
 		displayName() {
 			return (
@@ -162,38 +195,51 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="min-h-screen bg-background">
-		<!-- Held outside the layout on purpose: the placeholder replaces the app
+	<MotionConfig :reduced-motion="reducedMotion" :transition="motionTransition">
+		<div class="min-h-screen bg-background">
+			<!-- Held outside the layout on purpose: the placeholder replaces the app
 		     shell, so no nav surface is mounted for a route the user is not on. -->
-		<div v-if="!booted" class="flex min-h-screen items-center justify-center">
-			<Spinner class="size-8 text-muted-foreground" />
-		</div>
+			<div v-if="!booted" class="flex min-h-screen items-center justify-center">
+				<Spinner class="size-8 text-muted-foreground" />
+			</div>
 
-		<div v-else>
-			<!-- Public pages (sign-in, sign-up, reset) render their own shell. -->
-			<RouterView v-if="isPublicRoute" />
+			<div v-else>
+				<!-- Public pages (sign-in, sign-up, reset) render their own shell. -->
+				<RouterView v-if="isPublicRoute" />
 
-			<div v-else class="flex h-dvh flex-col">
-				<div
-					v-if="meError"
-					class="border-b border-amber-700 bg-amber-500/10 px-6 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
-				>
-					Could not load auth data from the API: {{ meError }}
-				</div>
+				<div v-else class="flex h-dvh flex-col">
+					<div
+						v-if="meError"
+						class="border-b border-amber-700 bg-amber-500/10 px-6 py-3 text-sm text-amber-700 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-300"
+					>
+						Could not load auth data from the API: {{ meError }}
+					</div>
 
-				<AppLayout>
-					<!-- The slot's Component is undefined until the route's chunk
+					<AppLayout>
+						<!-- The slot's Component is undefined until the route's chunk
 					     has loaded, so a navigation between two views the user is
 					     already authorized for shows progress here rather than an
-					     empty content area. -->
-					<RouterView v-slot="{ Component }">
-						<component :is="Component" v-if="Component" />
-						<p v-else class="text-muted-foreground">Loading…</p>
-					</RouterView>
-				</AppLayout>
+					     empty content area. AnimatePresence keys the view by route
+					     so leaving one screen reverses it (and its FABs) out while
+					     the next fades in; mode="wait" keeps the two from stacking
+					     in the scroll container. -->
+						<RouterView v-slot="{ Component, route }">
+							<AnimatePresence mode="wait">
+								<component
+									:is="Component"
+									v-if="Component"
+									:key="route.name ?? route.path"
+								/>
+								<p v-else key="__loading" class="text-muted-foreground">
+									Loading…
+								</p>
+							</AnimatePresence>
+						</RouterView>
+					</AppLayout>
+				</div>
 			</div>
-		</div>
 
-		<Toaster position="top-center" richColors />
-	</div>
+			<Toaster position="top-center" richColors />
+		</div>
+	</MotionConfig>
 </template>

@@ -105,10 +105,11 @@ export default defineComponent({
 	     instead of being permanently covered. -->
 	<ul v-else class="flex flex-col gap-2 pb-24">
 		<SelectableCard
-			v-for="entry in entries"
+			v-for="(entry, index) in entries"
 			:key="entry.id"
 			as="li"
 			variant="row"
+			:entrance-index="index"
 			@select="openEntry(entry)"
 		>
 			<span class="text-sm text-foreground">{{ entry.date }}</span>

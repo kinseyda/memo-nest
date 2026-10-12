@@ -460,6 +460,32 @@
 	}
 }
 
+/* Collapse the CSS tier (tw-animate-css, reka-ui transitions) when the user
+   asks for less motion: either the OS preference via `prefers-reduced-motion`,
+   or the user turning off the in-app "Enable animations" setting, which the store
+   mirrors as `data-no-motion` on <html>. The JS tier (motion-v) honours both
+   through the root MotionConfig, which switches to a zero-duration transition
+   and reduced-motion="always" while the setting is on. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+html[data-no-motion] *,
+html[data-no-motion] *::before,
+html[data-no-motion] *::after {
+	animation-duration: 0.01ms !important;
+	animation-iteration-count: 1 !important;
+	scroll-behavior: auto !important;
+	transition-duration: 0.01ms !important;
+}
+
 /* The typography plugin ships a fixed slate palette (with a `prose-invert`
    variant for dark mode). Repointing its color variables at the app's theme
    tokens instead means rendered Markdown follows whichever theme is active,

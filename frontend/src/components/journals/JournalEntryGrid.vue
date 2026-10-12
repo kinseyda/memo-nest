@@ -2,6 +2,14 @@
 import { defineComponent } from "vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { moodColor } from "@/lib/moodColor";
+import {
+	MotionLi,
+	HIDDEN,
+	VISIBLE,
+	SELECT_PRESS,
+	staggerTransition,
+} from "@/lib/motion";
+import type { Transition } from "@/lib/motion";
 import { FieldType } from "@shared/types";
 import type {
 	DayRecordListItem,
@@ -11,7 +19,7 @@ import type {
 
 export default defineComponent({
 	name: "JournalEntryGrid",
-	components: { EmptyState },
+	components: { EmptyState, MotionLi },
 	props: {
 		journal: {
 			type: Object as () => JournalConfiguration,
@@ -24,6 +32,18 @@ export default defineComponent({
 	},
 	emits: ["delete"],
 	computed: {
+		// Entrance pose shared with the rest of the app's surfaces.
+		hidden() {
+			return HIDDEN;
+		},
+		visible() {
+			return VISIBLE;
+		},
+		// Press feedback shared with the other selectable surfaces (cards,
+		// theme swatches): the same slight compress on release.
+		tilePress() {
+			return SELECT_PRESS;
+		},
 		// The journal's summary field, when it is a mood field. The tile derives
 		// its colour from the entry's summary value, so it needs the scale that
 		// value was rated against. Scanned daily form first, then quick, to match
@@ -46,6 +66,12 @@ export default defineComponent({
 		},
 	},
 	methods: {
+		// The tile's slot in the stagger sequence. Routed through the seam's
+		// helper so every grid cascades at the same rhythm and a disabled-
+		// animations user gets the root's instant swap.
+		tileTransition(index: number): Transition | undefined {
+			return staggerTransition(index);
+		},
 		openEntry(entry: DayRecordListItem) {
 			this.$router.push({
 				name: "journalEntryDetail",
@@ -94,15 +120,22 @@ export default defineComponent({
 		v-else
 		class="grid grid-cols-[repeat(auto-fit,calc(var(--spacing)*15))] justify-between gap-2 pb-24"
 	>
-		<li v-for="entry in entries" :key="entry.id">
+		<MotionLi
+			v-for="(entry, index) in entries"
+			:key="entry.id"
+			:initial="hidden"
+			:animate="visible"
+			:transition="tileTransition(index)"
+			:while-press="tilePress"
+		>
 			<button
 				type="button"
 				:aria-label="tileLabel(entry)"
-				class="size-15 rounded-lg border border-border transition duration-150 hover:brightness-110 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+				class="size-15 rounded-lg border border-border transition-[filter] duration-150 hover:brightness-110 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
 				:class="entryMood(entry) === null ? 'bg-muted/40' : ''"
 				:style="tileStyle(entry)"
 				@click="openEntry(entry)"
 			></button>
-		</li>
+		</MotionLi>
 	</ul>
 </template>

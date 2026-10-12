@@ -1,9 +1,12 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import ResumeSyncDialog from "@/components/auth/ResumeSyncDialog.vue";
+import { MotionSpan, SYNC_PULSE, SYNC_PULSE_TRANSITION } from "@/lib/motion";
+import type { Transition } from "@/lib/motion";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 import { useSyncStore } from "@/stores/sync";
+import { useAnimationsStore } from "@/stores/animations";
 import { syncEngine } from "@/lib/sync";
 import { isNative } from "@/lib/platform";
 
@@ -22,7 +25,7 @@ type SyncStatus = "syncing" | "offline" | "signedOut" | "error" | "online";
 const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
 	syncing: {
 		label: "Syncing...",
-		dot: "animate-pulse bg-amber-400",
+		dot: "bg-amber-400",
 	},
 	offline: {
 		label: "Offline - Tap to retry",
@@ -44,7 +47,7 @@ const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
 
 export default defineComponent({
 	name: "SyncControl",
-	components: { ResumeSyncDialog },
+	components: { ResumeSyncDialog, MotionSpan },
 	data() {
 		return {
 			authOpen: false,
@@ -58,6 +61,7 @@ export default defineComponent({
 			connectivity: useConnectivityStore(),
 			sessionStore: useSessionStore(),
 			syncStore: useSyncStore(),
+			animationsStore: useAnimationsStore(),
 		};
 	},
 	computed: {
@@ -104,6 +108,24 @@ export default defineComponent({
 		},
 		dot(): string {
 			return STATUS[this.status].dot;
+		},
+		// A gentle scale pulse while a sync is in flight, so an active transfer
+		// reads as movement rather than a static amber dot. Collapses to a
+		// still dot while animations are disabled.
+		dotAnimation() {
+			if (this.status !== "syncing" || this.animationsStore.disabled) {
+				return { scale: 1 };
+			}
+			return SYNC_PULSE;
+		},
+		// An explicit looping tween, so it is withheld when animations are
+		// disabled (an explicit transition would otherwise bypass the root
+		// MotionConfig's reduced-motion snapping).
+		dotTransition(): Transition | undefined {
+			if (this.status !== "syncing" || this.animationsStore.disabled) {
+				return undefined;
+			}
+			return SYNC_PULSE_TRANSITION;
 		},
 		// The specifics behind the state: what is queued, what went wrong, and
 		// when the journal last converged. Kept in the tooltip rather than the
@@ -159,7 +181,12 @@ export default defineComponent({
 		:data-sync-status="status"
 		@click="sync"
 	>
-		<span class="h-2 w-2 rounded-full" :class="dot" />
+		<MotionSpan
+			class="h-2 w-2 rounded-full"
+			:class="dot"
+			:animate="dotAnimation"
+			:transition="dotTransition"
+		/>
 		<span class="group-data-[collapsible=icon]:hidden">{{ label }}</span>
 	</button>
 

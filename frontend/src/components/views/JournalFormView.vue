@@ -6,12 +6,15 @@ import * as repository from "@/lib/repository";
 import { hasOptions } from "@/lib/formConfig";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { Save } from "@lucide/vue";
 import FormField from "../fields/FormField.vue";
 import type { FieldModelValue } from "../fields";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
+import PageTransition from "@/components/PageTransition.vue";
+import FadeTransition from "@/components/FadeTransition.vue";
 import { FieldType } from "@shared/types";
 import type {
 	DayRecord,
@@ -25,11 +28,14 @@ export default defineComponent({
 	components: {
 		Button,
 		Label,
+		Spinner,
 		FormField,
 		Save,
 		FloatingActionButton,
 		LoadingState,
 		ErrorState,
+		PageTransition,
+		FadeTransition,
 	},
 	props: {
 		journalId: { type: String, required: true },
@@ -131,6 +137,9 @@ export default defineComponent({
 			return String(raw ?? "");
 		},
 		async submitEntry() {
+			// A second tap while the save is in flight would re-store the same
+			// entries.
+			if (this.submitting) return;
 			this.submitting = true;
 			this.error = null;
 			try {
@@ -158,14 +167,15 @@ export default defineComponent({
 				toast.success(
 					`${this.formEntryType === "daily" ? "Daily" : "Quick"} entry added.`,
 				);
-				this.$router.push({
+				await this.$router.push({
 					name: "journalEntries",
 					params: { journalId: this.journalId },
 				});
 			} catch (error) {
 				this.error = errorMessage(error);
 				toast.error(this.error ?? "Failed to store entry.");
-			} finally {
+				// Only a failed save leaves the form mounted; a successful one
+				// navigates away, so the FAB spinner stays up until it unmounts.
 				this.submitting = false;
 			}
 		},
@@ -180,24 +190,32 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page">
-		<LoadingState v-if="loading" text="Loading form…" />
+	<PageTransition class="page">
+		<template v-if="loading">
+			<FadeTransition>
+				<LoadingState text="Loading form…" />
+			</FadeTransition>
+		</template>
 
-		<ErrorState
-			v-else-if="error"
-			:error="error"
-			action-label="Back to journal"
-			@action="backToJournal"
-		/>
+		<template v-else-if="error">
+			<FadeTransition>
+				<ErrorState
+					:error="error"
+					action-label="Back to journal"
+					@action="backToJournal"
+				/>
+			</FadeTransition>
+		</template>
 
-		<!-- pb-24 reserves the band the form FAB occupies (2rem offset plus its
-		     4rem height) so the last field can always be scrolled clear of it
-		     instead of being permanently covered. -->
-		<form
-			v-else-if="journal && formConfiguration"
-			@submit.prevent="submitEntry"
-			class="flex flex-col gap-4 pb-24"
-		>
+		<template v-else-if="journal && formConfiguration">
+			<FadeTransition>
+			<!-- pb-24 reserves the band the form FAB occupies (2rem offset plus its
+			     4rem height) so the last field can always be scrolled clear of it
+			     instead of being permanently covered. -->
+			<form
+				@submit.prevent="submitEntry"
+				class="flex flex-col gap-4 pb-24"
+			>
 			<div class="row-between">
 				<div>
 					<h2 class="heading">{{ journal.name }}</h2>
@@ -237,14 +255,22 @@ export default defineComponent({
 				</div>
 			</div>
 		</form>
-
-		<FloatingActionButton
-			v-if="journal && formConfiguration"
-			label="Submit entry"
-			:disabled="submitting"
-			@click="submitEntry"
-		>
-			<Save class="size-8" />
-		</FloatingActionButton>
-	</section>
+		</FadeTransition>
+		</template>
+		<!-- Anchored to the layout's content container through PageTransition's
+		     overlay slot, so the button sits outside the animated section whose
+		     transform would otherwise become its containing block and pin it to
+		     the short section while it animates. -->
+		<template #overlay>
+			<FloatingActionButton
+				v-if="journal && formConfiguration"
+				label="Submit entry"
+				:disabled="submitting"
+				@click="submitEntry"
+			>
+				<Spinner v-if="submitting" class="size-8" />
+				<Save v-else class="size-8" />
+			</FloatingActionButton>
+		</template>
+	</PageTransition>
 </template>

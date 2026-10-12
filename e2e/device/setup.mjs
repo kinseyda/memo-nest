@@ -12,6 +12,7 @@ import {
 	clearAppData,
 	enableApp,
 	forwardDevtools,
+	installApk,
 	launchApp,
 	run,
 	setDevicePin,
@@ -44,7 +45,7 @@ export async function setup() {
 	// The backend URL is baked into the bundle at build time, so the APK is
 	// rebuilt whenever the app source is newer than the last build.
 	await ensureApk();
-	await run(adbPath(), ["install", "-r", "-g", apkPath], { timeout: 300_000 });
+	await installApk(apkPath);
 
 	// Every run starts from a device with no account, no on-device store and no
 	// stored preferences: the state a freshly installed app would have.
@@ -97,11 +98,6 @@ async function warmUp() {
 
 export async function teardown() {
 	if (!adoptedExisting) await stopEmulator();
-}
-
-function adbPath() {
-	const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
-	return sdk ? join(sdk, "platform-tools", "adb.exe") : "adb";
 }
 
 async function ensureApk() {

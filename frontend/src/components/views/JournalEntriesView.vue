@@ -11,6 +11,8 @@ import { Bug, Library, Sun, Zap } from "@lucide/vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
+import PageTransition from "@/components/PageTransition.vue";
+import FadeTransition from "@/components/FadeTransition.vue";
 import {
 	Select,
 	SelectContent,
@@ -45,6 +47,8 @@ export default defineComponent({
 		FloatingActionButton,
 		LoadingState,
 		ErrorState,
+		PageTransition,
+		FadeTransition,
 	},
 	props: {
 		journalId: { type: String, required: true },
@@ -128,7 +132,7 @@ export default defineComponent({
 			await setPref(DISPLAY_MODE_PREF_KEY, value);
 		},
 		backToJournal() {
-			// all=1 opts out of the journals list's resume so this lands on the
+			// all=1 opts out of the journals entry's resume so this lands on the
 			// grid instead of the journal being left behind.
 			this.$router.push({ name: "entries", query: { all: "1" } });
 		},
@@ -185,7 +189,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page">
+	<PageTransition class="page">
 		<header
 			v-if="journals.length > 0"
 			class="flex w-full flex-nowrap items-start gap-3"
@@ -250,39 +254,51 @@ export default defineComponent({
 			</div>
 		</header>
 
-		<LoadingState v-if="loading" text="Loading journal…" />
-
-		<ErrorState
-			v-else-if="error"
-			:error="error"
-			action-label="Back to journals"
-			@action="backToJournal"
-		/>
-
-		<template v-else-if="journal">
-			<component
-				:is="displayMode.component"
-				:journal="journal"
-				:entries="entries"
-				@delete="deleteEntry"
-			/>
+		<template v-if="loading">
+			<FadeTransition>
+				<LoadingState text="Loading journal…" />
+			</FadeTransition>
 		</template>
 
-		<!-- Floating action buttons stay visible regardless of load state. Anchored to
-		     the layout's content container (SidebarInset), so they stay inside the view
-		     area, clear of the sidebar and nav dock. -->
-		<FloatingActionButton
-			label="Add daily form entry"
-			position="left"
-			@click="openForm('daily')"
-		>
-			<Sun class="size-8" />
-		</FloatingActionButton>
-		<FloatingActionButton
-			label="Add quick form entry"
-			@click="openForm('quick')"
-		>
-			<Zap class="size-8" />
-		</FloatingActionButton>
-	</section>
+		<template v-else-if="error">
+			<FadeTransition>
+				<ErrorState
+					:error="error"
+					action-label="Back to journals"
+					@action="backToJournal"
+				/>
+			</FadeTransition>
+		</template>
+
+		<template v-else-if="journal">
+			<FadeTransition :key="displayModeId">
+				<component
+					:is="displayMode.component"
+					:journal="journal"
+					:entries="entries"
+					@delete="deleteEntry"
+				/>
+			</FadeTransition>
+		</template>
+		<!-- Anchored to the layout's content container (SidebarInset) through
+		     PageTransition's overlay slot, so the buttons stay inside the view
+		     area, clear of the sidebar and nav dock, and outside the animated
+		     section whose transform would otherwise become their containing
+		     block. Kept visible regardless of load state. -->
+		<template #overlay>
+			<FloatingActionButton
+				label="Add daily form entry"
+				position="left"
+				@click="openForm('daily')"
+			>
+				<Sun class="size-8" />
+			</FloatingActionButton>
+			<FloatingActionButton
+				label="Add quick form entry"
+				@click="openForm('quick')"
+			>
+				<Zap class="size-8" />
+			</FloatingActionButton>
+		</template>
+	</PageTransition>
 </template>

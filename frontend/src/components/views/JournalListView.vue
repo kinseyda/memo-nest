@@ -4,7 +4,6 @@ import { toast } from "vue-sonner";
 import { PlusIcon } from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
-import { getLastJournalId } from "@/lib/lastJournal";
 import { isNative } from "@/lib/platform";
 import { createDefaultJournal } from "@shared/defaults";
 import { useSessionStore } from "@/stores/session";
@@ -22,6 +21,7 @@ import {
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
+import PageTransition from "@/components/PageTransition.vue";
 import type { JournalListItem } from "@shared/types";
 
 export default defineComponent({
@@ -39,6 +39,7 @@ export default defineComponent({
 		FormFieldGroup,
 		JournalCardGrid,
 		PageHeader,
+		PageTransition,
 	},
 	data() {
 		return {
@@ -46,7 +47,9 @@ export default defineComponent({
 			addOpen: false,
 			creating: false,
 			deletingId: null as string | null,
-			loadingJournals: false,
+			// On from the start, so the grid's empty state never paints over the
+			// first list read (on native that read is a bridge round-trip).
+			loadingJournals: true,
 			journals: [] as JournalListItem[],
 			// Entry count per journal id, for the card subtitles. A journal
 			// missing here (its read failed) simply renders without a count.
@@ -76,56 +79,11 @@ export default defineComponent({
 			}
 			return "No journals yet.";
 		},
-		// ?all=1 is an explicit request for the grid, which is how the in-journal
-		// "Back to journals" actions reach it: without the marker the resume below
-		// would bounce them straight back into the journal they just left.
-		showAllJournals(): boolean {
-			return this.$route.query.all === "1";
-		},
 	},
 	mounted() {
-		void this.openJournals();
+		void this.loadJournals();
 	},
 	methods: {
-		// This list is where a cold start, a sign-in and the journal nav item all
-		// land, so hand the user back to the journal they were last in.
-		async openJournals() {
-			// A read is a load from the first await, not just from the store
-			// read: keeping the flag on from the start keeps the grid from
-			// painting its empty state while the resume/repository reads are in
-			// flight (on native those are bridge round-trips that would
-			// otherwise flash "No journals yet." over a populated account).
-			this.loadingJournals = true;
-			// The remembered id is a local read, so it comes back immediately.
-			const lastJournalId = await getLastJournalId();
-			// ?all=1 is an explicit request for the grid, so there is nothing to
-			// resume into and no reason to probe for a journal.
-			if (!this.showAllJournals && lastJournalId) {
-				// Resume by asking for that one journal rather than loading the
-				// whole list and searching it: a missing journal is the only thing
-				// the list was needed to rule out, and the destination view loads
-				// the same config anyway, so this costs one read and replaces
-				// the navigation instead of stacking the grid behind it.
-				if (await this.resumeInto(lastJournalId)) return;
-			}
-			await this.loadJournals();
-		},
-		// Navigates into the remembered journal if it still exists. Returns false
-		// when it does not, so the caller falls back to the grid.
-		async resumeInto(journalId: string): Promise<boolean> {
-			try {
-				await repository.getJournalConfig({ journalId });
-			} catch {
-				return false;
-			}
-			// Replace, so backing out of the resumed journal skips the grid the
-			// user never meant to stop on.
-			await this.$router.replace({
-				name: "journalEntries",
-				params: { journalId },
-			});
-			return true;
-		},
 		async loadJournals() {
 			this.loadingJournals = true;
 			try {
@@ -215,7 +173,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<section class="page">
+	<PageTransition class="page">
 		<div class="flex flex-wrap items-start gap-3">
 			<PageHeader title="Journals" :lead="journalCountLead" />
 
@@ -273,5 +231,5 @@ export default defineComponent({
 				</form>
 			</DialogContent>
 		</Dialog>
-	</section>
+	</PageTransition>
 </template>

@@ -4,6 +4,7 @@ import App from "./App.vue";
 import { router } from "./lib/router";
 import { applySavedServerUrl } from "./lib/serverConfig";
 import { initAuth } from "./lib/auth";
+import { useAnimationsStore } from "./stores/animations";
 import { useConnectivityStore } from "./stores/connectivity";
 import { useDebugModeStore } from "./stores/debugMode";
 import { useSessionStore } from "./stores/session";
@@ -22,6 +23,10 @@ async function bootstrap() {
 	// Load the persisted debug flag before mount so debug consumers (repository
 	// logging, etc.) read the stored value from the first render on.
 	useDebugModeStore(pinia).load();
+
+	// Load the persisted reduce-motion flag before mount so the first frame
+	// already respects the user's animation preference.
+	useAnimationsStore(pinia).load();
 
 	// Restore the offline-account state before the router's first navigation so
 	// the guard can correctly route a cold start (online session vs. locked/
