@@ -7,7 +7,7 @@ import { hasOptions } from "@/lib/formConfig";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { Save } from "@lucide/vue";
+import { Save, X } from "@lucide/vue";
 import FormField from "../fields/FormField.vue";
 import type { FieldModelValue } from "../fields";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
@@ -31,6 +31,7 @@ export default defineComponent({
 		Spinner,
 		FormField,
 		Save,
+		X,
 		FloatingActionButton,
 		LoadingState,
 		ErrorState,
@@ -216,16 +217,11 @@ export default defineComponent({
 				@submit.prevent="submitEntry"
 				class="flex flex-col gap-4 pb-24"
 			>
-			<div class="row-between">
-				<div>
-					<h2 class="heading">{{ journal.name }}</h2>
-					<p class="muted mt-1">
-						{{ formEntryType === "daily" ? "Daily" : "Quick" }} form
-					</p>
-				</div>
-				<Button variant="outline" type="button" @click="backToJournal">
-					Back to journal
-				</Button>
+			<div>
+				<h2 class="heading">{{ journal.name }}</h2>
+				<p class="muted mt-1">
+					{{ formEntryType === "daily" ? "Daily" : "Quick" }} form
+				</p>
 			</div>
 
 			<div
@@ -262,6 +258,14 @@ export default defineComponent({
 		     transform would otherwise become its containing block and pin it to
 		     the short section while it animates. -->
 		<template #overlay>
+			<FloatingActionButton
+				v-if="journal && formConfiguration"
+				position="left"
+				label="Back to journal"
+				@click="backToJournal"
+			>
+				<X class="size-8" />
+			</FloatingActionButton>
 			<FloatingActionButton
 				v-if="journal && formConfiguration"
 				label="Submit entry"

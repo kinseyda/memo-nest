@@ -115,15 +115,13 @@ export const SYNC_PULSE_TRANSITION: Transition = {
 // the wrong place before its first measurement.
 export const THUMB_HIDDEN: Pose = { opacity: 0 };
 
-// One step of a staggered entrance, in milliseconds. Shared by every list and
-// grid so their items cascade at the same rhythm.
-export const STAGGER_STEP_MS = 40;
-
-// How many steps a staggered entrance may span before later items stop being
-// delayed and arrive with the rest, so a long list doesn't crawl into view one
-// item at a time. Shared so every staggered surface cascades for the same
-// duration.
-export const STAGGER_MAX_STEPS = 8;
+// The stagger's base delay, in milliseconds, and the base of the logarithm that
+// shapes the curve. An item's delay grows with the logarithm of its position,
+// so each step adds less than the one before and the cascade eases out toward
+// the end. Shared by every list and grid so their items cascade at the same
+// rhythm.
+export const STAGGER_BASE_DELAY_MS = 100;
+export const STAGGER_LOG_BASE = 3;
 
 // Transition for the item at `stepIndex` in a stagger sequence (0-based). An
 // explicit `:transition` on a Motion bypasses the root MotionConfig's
@@ -133,8 +131,11 @@ export const STAGGER_MAX_STEPS = 8;
 // items.
 export function staggerTransition(stepIndex: number): Transition | undefined {
 	if (useAnimationsStore().disabled) return undefined;
-	const steps = Math.min(Math.max(stepIndex, 0), STAGGER_MAX_STEPS);
-	return { ...DEFAULT_TRANSITION, delay: (steps * STAGGER_STEP_MS) / 1000 };
+	const steps = Math.max(stepIndex, 0);
+	const delayMs =
+		STAGGER_BASE_DELAY_MS *
+		(Math.log(steps + 1) / Math.log(STAGGER_LOG_BASE));
+	return { ...DEFAULT_TRANSITION, delay: delayMs / 1000 };
 }
 
 // The given transition, or undefined while animations are disabled. An explicit

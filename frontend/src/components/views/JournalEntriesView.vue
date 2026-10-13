@@ -229,7 +229,7 @@ export default defineComponent({
 					@click="seedDebugData"
 				>
 					<Bug class="size-4" />
-					{{ seeding ? "Seeding…" : "Seed 7 days" }}
+					{{ seeding ? "Seeding…" : "Seed 31 days" }}
 				</Button>
 
 				<div class="min-w-0 flex-1">

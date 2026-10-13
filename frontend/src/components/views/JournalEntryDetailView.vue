@@ -13,8 +13,9 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronLeft, ChevronRight } from "@lucide/vue";
+import { ChevronLeft, ChevronRight, X } from "@lucide/vue";
 import EntryFieldRow from "../journals/EntryFieldRow.vue";
+import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -40,7 +41,9 @@ export default defineComponent({
 		AlertDialogTitle,
 		ChevronLeft,
 		ChevronRight,
+		X,
 		EntryFieldRow,
+		FloatingActionButton,
 		LoadingState,
 		ErrorState,
 		EmptyState,
@@ -193,7 +196,10 @@ export default defineComponent({
 
 		<template v-else-if="record && journal">
 			<FadeTransition>
-			<div class="flex flex-col gap-4">
+			<!-- pb-24 reserves the band the back FAB occupies (2rem offset plus
+			     its 4rem height) so the last content can always be scrolled clear
+			     of it instead of being permanently covered. -->
+			<div class="flex flex-col gap-4 pb-24">
 			<div class="row-between">
 				<Button
 					variant="outline"
@@ -215,12 +221,7 @@ export default defineComponent({
 
 			<div class="row-between">
 				<h2 class="heading">{{ journal.name }}</h2>
-				<div class="flex items-center gap-2">
-					<Button variant="destructive" @click="askDelete"> Delete </Button>
-					<Button variant="outline" @click="backToJournal">
-						Back to journal
-					</Button>
-				</div>
+				<Button variant="destructive" @click="askDelete"> Delete </Button>
 			</div>
 
 			<p class="muted">Date: {{ record.date }}</p>
@@ -261,6 +262,20 @@ export default defineComponent({
 			</div>
 		</div>
 		</FadeTransition>
+		</template>
+
+		<!-- Anchored to the layout's content container through PageTransition's
+		     overlay slot, so the button sits outside the animated section whose
+		     transform would otherwise become its containing block. -->
+		<template #overlay>
+			<FloatingActionButton
+				v-if="record && journal"
+				position="left"
+				label="Back to journal"
+				@click="backToJournal"
+			>
+				<X class="size-8" />
+			</FloatingActionButton>
 		</template>
 
 		<AlertDialog :open="deleteOpen" @update:open="closeDelete">

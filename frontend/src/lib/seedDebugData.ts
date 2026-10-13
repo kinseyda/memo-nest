@@ -99,7 +99,7 @@ function dateStringDaysAgo(days: number): string {
 	return `${yyyy}-${mm}-${dd}`;
 }
 
-// Seeds today and the six preceding days. Returns the number of days that got
+// Seeds today and the 30 preceding days. Returns the number of days that got
 // new entries (days already present in `existingDates` are skipped).
 export async function seedJournalDays(
 	journalId: string,
@@ -107,7 +107,7 @@ export async function seedJournalDays(
 	existingDates: ReadonlySet<string>,
 ): Promise<number> {
 	let seededDays = 0;
-	for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
+	for (let daysAgo = 30; daysAgo >= 0; daysAgo--) {
 		const date = dateStringDaysAgo(daysAgo);
 		if (existingDates.has(date)) continue;
 
