@@ -7,10 +7,13 @@ import type {
 	JournalConfiguration,
 } from "@shared/types";
 
-// Debug-only seeding: fills a journal with seven days of plausible entries so
-// the UI (list, detail, data) has something to render during development.
-// Dates that already have an entry are left untouched so re-seeding never
-// duplicates or clobbers real work.
+// Debug-only seeding: fills a journal with a year of plausible entries so the
+// UI (list, detail, data) has something to render during development. Dates
+// that already have an entry are left untouched so re-seeding never duplicates
+// or clobbers real work.
+
+// How many days to backfill, today included.
+const SEED_DAYS = 365;
 
 function randomIntInclusive(min: number, max: number): number {
 	return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -99,15 +102,15 @@ function dateStringDaysAgo(days: number): string {
 	return `${yyyy}-${mm}-${dd}`;
 }
 
-// Seeds today and the 30 preceding days. Returns the number of days that got
-// new entries (days already present in `existingDates` are skipped).
+// Seeds the last year of days, today included. Returns the number of days that
+// got new entries (days already present in `existingDates` are skipped).
 export async function seedJournalDays(
 	journalId: string,
 	journal: JournalConfiguration,
 	existingDates: ReadonlySet<string>,
 ): Promise<number> {
 	let seededDays = 0;
-	for (let daysAgo = 30; daysAgo >= 0; daysAgo--) {
+	for (let daysAgo = SEED_DAYS - 1; daysAgo >= 0; daysAgo--) {
 		const date = dateStringDaysAgo(daysAgo);
 		if (existingDates.has(date)) continue;
 

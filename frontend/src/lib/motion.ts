@@ -82,6 +82,15 @@ export const SELECT_PRESS: TargetAndTransition = {
 	transition: PRESS_SPRING,
 };
 
+// Hover grow for a selectable surface, matching the floating action button's
+// hover scale. Carries its own transition so the entrance transition on the
+// tile (whose stagger delay grows with the item's index) does not delay the
+// hover response.
+export const SELECT_HOVER: TargetAndTransition = {
+	scale: 1.06,
+	transition: SETTLE_SPRING,
+};
+
 // How much a selected theme swatch grows while it is the active choice.
 export const SWATCH_SELECTED_SCALE = 1.03;
 

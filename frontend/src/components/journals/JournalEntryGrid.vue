@@ -1,11 +1,13 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import EmptyState from "@/components/EmptyState.vue";
+import { Button } from "@/components/ui/button";
 import { moodColor } from "@/lib/moodColor";
 import {
 	MotionLi,
 	HIDDEN,
 	VISIBLE,
+	SELECT_HOVER,
 	SELECT_PRESS,
 	staggerTransition,
 } from "@/lib/motion";
@@ -19,7 +21,7 @@ import type {
 
 export default defineComponent({
 	name: "JournalEntryGrid",
-	components: { EmptyState, MotionLi },
+	components: { Button, EmptyState, MotionLi },
 	props: {
 		journal: {
 			type: Object as () => JournalConfiguration,
@@ -43,6 +45,11 @@ export default defineComponent({
 		// theme swatches): the same slight compress on release.
 		tilePress() {
 			return SELECT_PRESS;
+		},
+		// Hover grow shared with the floating action button, so a tile scales in
+		// place instead of repainting its fill.
+		tileHover() {
+			return SELECT_HOVER;
 		},
 		// The journal's summary field, when it is a mood field. The tile derives
 		// its colour from the entry's summary value, so it needs the scale that
@@ -91,12 +98,21 @@ export default defineComponent({
 			return Math.min(Math.max(1, value), field.max);
 		},
 		// The tile carries no text; a mood summary shades it, everything else
-		// falls back to the theme's muted surface.
+		// falls back to the theme's muted surface. The colour rides as a custom
+		// property so the tile's rest and hover states share one value.
 		tileStyle(entry: DayRecordListItem): Record<string, string> {
 			const field = this.summaryMoodField;
 			const mood = this.entryMood(entry);
 			if (!field || mood === null) return {};
-			return { backgroundColor: moodColor(mood, field.max) };
+			return { "--tile-bg": moodColor(mood, field.max) };
+		},
+		// The tile keeps its shade on hover, so the ghost variant's solid accent
+		// hover is replaced by the tile's own colour; the hover cue is the scale
+		// grow on the wrapper instead.
+		tileBackgroundClass(entry: DayRecordListItem): string {
+			return this.entryMood(entry) === null
+				? "bg-muted/40 hover:bg-muted/40 dark:hover:bg-muted/40"
+				: "bg-(--tile-bg) hover:bg-(--tile-bg) dark:hover:bg-(--tile-bg)";
 		},
 		// The colour alone is not announced by a screen reader, so the mood
 		// reading is carried in the label.
@@ -126,16 +142,21 @@ export default defineComponent({
 			:initial="hidden"
 			:animate="visible"
 			:transition="tileTransition(index)"
+			:while-hover="tileHover"
 			:while-press="tilePress"
 		>
-			<button
+			<!-- The ghost variant would repaint the tile with a solid accent on
+			     hover, so the tile restates its own shade; the hover cue is the
+			     scale grow on the wrapper. -->
+			<Button
 				type="button"
+				variant="ghost"
 				:aria-label="tileLabel(entry)"
-				class="size-15 rounded-lg border border-border transition-[filter] duration-150 hover:brightness-110 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
-				:class="entryMood(entry) === null ? 'bg-muted/40' : ''"
+				class="size-15 rounded-lg border border-border p-0"
+				:class="tileBackgroundClass(entry)"
 				:style="tileStyle(entry)"
 				@click="openEntry(entry)"
-			></button>
+			/>
 		</MotionLi>
 	</ul>
 </template>

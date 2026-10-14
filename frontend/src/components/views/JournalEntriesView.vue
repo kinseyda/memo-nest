@@ -157,8 +157,9 @@ export default defineComponent({
 				this.loading = false;
 			}
 		},
-		// Debug-only: backfills seven days (today and the six before it) with
-		// randomly generated entries. Days that already have data are skipped.
+		// Debug-only: backfills a year of days (today and the preceding ones)
+		// with randomly generated entries. Days that already have data are
+		// skipped.
 		async seedDebugData() {
 			if (!this.journal) return;
 			this.seeding = true;
@@ -190,9 +191,12 @@ export default defineComponent({
 
 <template>
 	<PageTransition class="page">
+		<!-- Sticky to the scroller in AppLayout's <main>, so the journal and
+		     display-mode selects stay reachable while the entries scroll
+		     beneath; the opaque background keeps them from showing through. -->
 		<header
 			v-if="journals.length > 0"
-			class="flex w-full flex-nowrap items-start gap-3"
+			class="sticky top-0 z-10 flex w-full flex-nowrap items-start gap-3 bg-background py-4"
 		>
 			<Button
 				variant="outline"
@@ -229,7 +233,7 @@ export default defineComponent({
 					@click="seedDebugData"
 				>
 					<Bug class="size-4" />
-					{{ seeding ? "Seeding…" : "Seed 31 days" }}
+					{{ seeding ? "Seeding…" : "Seed a year" }}
 				</Button>
 
 				<div class="min-w-0 flex-1">
