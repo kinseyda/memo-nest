@@ -67,8 +67,23 @@ export function getJournalConfig(input: {
 
 export function listDayRecords(input: {
 	journalId: string;
+	cursor?: string;
+	limit?: number;
 }): Promise<DayRecordListItem[]> {
 	return withSync(() => client().listDayRecords.query(input));
+}
+
+// An older continuation page of a list whose first page already converged;
+// each page walks back from the cursor into the journal's past. Re-running
+// prepareRead per page would pay its directory-listing cost again for no new
+// data, while the debounced background flush keeps the store converging
+// meanwhile; on web there is no local store, so the paths are identical.
+export function listDayRecordsContinued(input: {
+	journalId: string;
+	cursor: string;
+	limit: number;
+}): Promise<DayRecordListItem[]> {
+	return client().listDayRecords.query(input);
 }
 
 // journalId is optional: it only narrows the server's search to one journal

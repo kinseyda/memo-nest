@@ -139,6 +139,16 @@ export const journalExistsInputSchema = z.object({
 	journalId: journalIdSchema,
 });
 
+// The paged entry list. `cursor` is the fileName of the last row the caller
+// already holds (keyset continuation) and `limit` caps how many live records
+// come back; both optional so the detail view and the per-journal counts keep
+// reading the whole list in one call.
+export const listDayRecordsInputSchema = z.object({
+	journalId: journalIdSchema,
+	cursor: z.string().optional(),
+	limit: z.number().int().positive().max(500).optional(),
+});
+
 export const journalExistsByNameInputSchema = z.object({
 	name: z.string().min(1, "name must not be empty"),
 });

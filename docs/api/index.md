@@ -79,7 +79,7 @@ OpenAPI spec.
 | `storeDayRecord`   | mutation | Replace a whole day record. Returns `{ path }`.                                                                                                                                                 |
 | `storeFormEntry`   | mutation | Merge one form entry into the day's record: sets `dailyFormEntry` (absent until first stored; replace-by-id thereafter) or appends a quick entry (idempotent by id). Returns the merged record. |
 | `getDayRecord`     | query    | One record by journal + date (`YYYY-MM-DD`).                                                                                                                                                    |
-| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal — used to build the grid. `summary` is the first submitted field marked `summary` in the journal's form config, or null.   |
+| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal. `summary` is the first submitted field marked `summary` in the journal's form config, or null. Pages with optional `cursor`/`limit` (≤ 500) walk back from the newest entry, newest first; without them the full list comes back oldest first. |
 | `getDayRecordById` | query    | A record plus its journal config, found by the record's **id**. Pass `journalId` to search only that journal; omit it to search every journal.                                                  |
 | `deleteDayRecord`  | mutation | Tombstones the day's record. Returns the tombstoned path.                                                                                                                                       |
 

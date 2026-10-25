@@ -200,6 +200,76 @@ describe("nodeFsStore scans", () => {
 		).resolves.toEqual({});
 	});
 
+	// A windowed scan is the entry list's read path: it walks back from the
+	// cursor (or the newest entry), newest first, never surfaces the journal
+	// config as a row, and fills a page past tombstones so a short page really
+	// does mean the end of the journal.
+	it("a windowed scan walks back from the cursor, newest first", async () => {
+		const store = await makeStore();
+		await store.put(
+			userId,
+			"journal-1/config.json",
+			journalConfig("c1", "One"),
+		);
+		for (const date of ["2026-09-01", "2026-09-02", "2026-09-03"]) {
+			await store.put(
+				userId,
+				dayRecordPathFor("journal-1", date),
+				dayRecord(`r-${date}`, date),
+			);
+		}
+
+		const envelopes = await store.scanJournalEnvelopes(userId, "journal-1", {
+			cursor: "2026-09-03.json",
+			limit: 10,
+		});
+		expect(Object.keys(envelopes)).toEqual([
+			"journal-1/2026-09-02.json",
+			"journal-1/2026-09-01.json",
+		]);
+
+		// Without a cursor the window starts at the newest entry.
+		const fromNewest = await store.scanJournalEnvelopes(userId, "journal-1", {
+			limit: 2,
+		});
+		expect(Object.keys(fromNewest)).toEqual([
+			"journal-1/2026-09-03.json",
+			"journal-1/2026-09-02.json",
+		]);
+	});
+
+	it("a windowed scan reads past tombstones to fill the limit", async () => {
+		const store = await makeStore();
+		for (const date of [
+			"2026-09-01",
+			"2026-09-02",
+			"2026-09-03",
+			"2026-09-04",
+			"2026-09-05",
+			"2026-09-06",
+		]) {
+			await store.put(
+				userId,
+				dayRecordPathFor("journal-1", date),
+				dayRecord(`r-${date}`, date),
+			);
+		}
+		await store.tombstone(userId, dayRecordPathFor("journal-1", "2026-09-04"));
+
+		const envelopes = await store.scanJournalEnvelopes(userId, "journal-1", {
+			cursor: "2026-09-05.json",
+			limit: 3,
+		});
+		// The tombstone reads but does not count toward the limit, so the scan
+		// runs one file beyond the three positions the page spans.
+		expect(Object.keys(envelopes)).toEqual([
+			"journal-1/2026-09-04.json",
+			"journal-1/2026-09-03.json",
+			"journal-1/2026-09-02.json",
+			"journal-1/2026-09-01.json",
+		]);
+	});
+
 	it("an unknown user scans as empty rather than throwing", async () => {
 		const store = await makeStore();
 		await expect(store.scanJournalConfigs("nobody")).resolves.toEqual({});

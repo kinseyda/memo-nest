@@ -176,16 +176,53 @@ async function readEnvelopes(
 async function readJournalEnvelopes(
 	userId: string,
 	journalId: string,
+	options?: { cursor?: string; limit?: number },
 ): Promise<Record<string, StoredEnvelope>> {
 	const files = await readDirNames(
 		`${BASE_DIR}/${userId}/${journalId}`,
 		"file",
 		".json",
 	);
-	return readEnvelopes(
-		userId,
-		files.map((file) => `${journalId}/${file}`),
-	);
+	if (options === undefined) {
+		return readEnvelopes(
+			userId,
+			files.map((file) => `${journalId}/${file}`),
+		);
+	}
+	// Keyset window walking back from the newest entry: names older than the
+	// cursor (all of them when no cursor), newest first, minus the config.
+	// Each file is a serialised bridge round trip on device, so the waves are
+	// sized by how many live records are still owed and stop the moment the
+	// page is full; tombstones are read but never counted, so they can only
+	// extend the scan, never shorten the page the caller receives.
+	const candidates = files
+		.filter((file) => file !== configFileName)
+		.filter((file) => options.cursor === undefined || file < options.cursor)
+		.sort()
+		.reverse();
+	const envelopes: Record<string, StoredEnvelope> = {};
+	let live = 0;
+	for (
+		let next = 0;
+		next < candidates.length &&
+		(options.limit === undefined || live < options.limit);
+	) {
+		const owed =
+			options.limit === undefined
+				? candidates.length - next
+				: options.limit - live;
+		const wave = candidates.slice(next, next + Math.min(STORE_CONCURRENCY, owed));
+		next += wave.length;
+		const read = await readEnvelopes(
+			userId,
+			wave.map((file) => `${journalId}/${file}`),
+		);
+		for (const [path, envelope] of Object.entries(read)) {
+			envelopes[path] = envelope;
+			if (envelope.deleted !== true) live += 1;
+		}
+	}
+	return envelopes;
 }
 
 // Every envelope the user has, keyed by path. `scan` and `scanJournalConfigs`
@@ -280,8 +317,8 @@ export const deviceStore: FileStore = {
 		return readAllEnvelopes(userId);
 	},
 
-	async scanJournalEnvelopes(userId, journalId) {
-		return readJournalEnvelopes(userId, journalId);
+	async scanJournalEnvelopes(userId, journalId, options) {
+		return readJournalEnvelopes(userId, journalId, options);
 	},
 
 	async scanJournalConfigs(userId) {

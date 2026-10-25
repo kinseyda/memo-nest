@@ -69,6 +69,12 @@ export default defineComponent({
 		};
 	},
 	methods: {
+		// The row's slot in the entrance stagger. Entries read oldest first, so
+		// the slot counts back from the newest entry and the cascade starts at
+		// the most recent row.
+		entranceStep(index: number): number {
+			return this.entries.length - 1 - index;
+		},
 		openEntry(entry: DayRecordListItem) {
 			// journalId is passed explicitly: the detail view uses it to scope the
 			// record lookup to this journal.
@@ -109,7 +115,7 @@ export default defineComponent({
 			:key="entry.id"
 			as="li"
 			variant="row"
-			:entrance-index="index"
+			:entrance-index="entranceStep(index)"
 			@select="openEntry(entry)"
 		>
 			<span class="text-sm text-foreground">{{ entry.date }}</span>

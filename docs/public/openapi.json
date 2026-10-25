@@ -3019,6 +3019,14 @@
                   "journalId": {
                     "type": "string",
                     "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                  },
+                  "cursor": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 500
                   }
                 },
                 "required": [

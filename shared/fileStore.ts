@@ -77,10 +77,19 @@ export interface FileStore {
 	 * Every envelope in one journal, keyed by path. Browsing a journal's day
 	 * records only needs that journal, so it must not pay for every other
 	 * journal's files the way `scanEnvelopes` would.
+	 *
+	 * With `options` present, the scan becomes a keyset window walking back
+	 * from the newest entry: only names older than `cursor` (all of them when
+	 * no cursor is given) are considered, newest first; `config.json` is
+	 * excluded; and reading stops once `limit` live day records are collected
+	 * (a missing `limit` reads the whole window without an early exit).
+	 * Omitting options keeps the full-scan behaviour every other caller
+	 * relies on.
 	 */
 	scanJournalEnvelopes(
 		userId: string,
 		journalId: string,
+		options?: { cursor?: string; limit?: number },
 	): Promise<Record<string, StoredEnvelope>>;
 
 	/**

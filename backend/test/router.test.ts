@@ -674,6 +674,115 @@ describe("appRouter via caller", () => {
 			expect.objectContaining({ id: "record-1", summary: null }),
 		);
 	});
+
+	it("pages listDayRecords with a limit and cursor", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Paged"),
+		});
+		const dates = [
+			"2026-09-01",
+			"2026-09-02",
+			"2026-09-03",
+			"2026-09-04",
+			"2026-09-05",
+			"2026-09-06",
+			"2026-09-07",
+			"2026-09-08",
+			"2026-09-09",
+			"2026-09-10",
+		];
+		for (const date of dates) {
+			await caller.storeDayRecord({
+				journalId,
+				dayRecord: { ...dayRecordFixture(date), id: `record-${date}` },
+			});
+		}
+
+		const page1 = await caller.listDayRecords({ journalId, limit: 4 });
+		expect(page1.map((record) => record.date)).toEqual(
+			dates.slice(6).reverse(),
+		);
+
+		const page2 = await caller.listDayRecords({
+			journalId,
+			cursor: page1[3].fileName,
+			limit: 4,
+		});
+		expect(page2.map((record) => record.date)).toEqual(
+			dates.slice(2, 6).reverse(),
+		);
+
+		const page3 = await caller.listDayRecords({
+			journalId,
+			cursor: page2[3].fileName,
+			limit: 4,
+		});
+		expect(page3.map((record) => record.date)).toEqual(
+			dates.slice(0, 2).reverse(),
+		);
+
+		// A cursor past the oldest row reads as an empty page, not an error.
+		await expect(
+			caller.listDayRecords({
+				journalId,
+				cursor: page3[page3.length - 1].fileName,
+				limit: 4,
+			}),
+		).resolves.toEqual([]);
+	});
+
+	it("fills a listDayRecords page past tombstones so paging skips no row", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Paged"),
+		});
+		const dates = [
+			"2026-09-01",
+			"2026-09-02",
+			"2026-09-03",
+			"2026-09-04",
+			"2026-09-05",
+			"2026-09-06",
+		];
+		for (const date of dates) {
+			await caller.storeDayRecord({
+				journalId,
+				dayRecord: { ...dayRecordFixture(date), id: `record-${date}` },
+			});
+		}
+		await caller.deleteDayRecord({ dayRecordId: "record-2026-09-04" });
+
+		// The tombstone is read but not counted toward the limit, so the first
+		// page is full and simply skips the deleted day.
+		const page1 = await caller.listDayRecords({ journalId, limit: 3 });
+		expect(page1.map((record) => record.date)).toEqual([
+			"2026-09-06",
+			"2026-09-05",
+			"2026-09-03",
+		]);
+
+		const page2 = await caller.listDayRecords({
+			journalId,
+			cursor: page1[2].fileName,
+			limit: 3,
+		});
+		expect(page2.map((record) => record.date)).toEqual([
+			"2026-09-02",
+			"2026-09-01",
+		]);
+	});
+
+	it("rejects a listDayRecords limit above the page cap", async () => {
+		const caller = makeCaller(demoUser);
+		await expect(
+			caller.listDayRecords({ journalId, limit: 501 }),
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+	});
 });
 
 const journalConfigFixture = (name: string) => ({

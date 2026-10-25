@@ -37,6 +37,7 @@ import {
 	journalExistsByNameInputSchema,
 	journalExistsInputSchema,
 	journalExistsOutputSchema,
+	listDayRecordsInputSchema,
 	journalListItemSchema,
 	mePayloadSchema,
 	pathOutputSchema,
@@ -293,15 +294,22 @@ export function createAppRouter({ storage }: RouterDeps) {
 			}),
 
 		listDayRecords: protectedProcedure
-			.input(journalExistsInputSchema)
+			.input(listDayRecordsInputSchema)
 			.output(z.array(dayRecordListItemSchema))
 			.query(async ({ ctx, input }): Promise<DayRecordListItem[]> => {
 				// Scoped to the journal being browsed: reading the whole store and
 				// filtering would make the list cost proportional to every other
-				// journal's entries too.
+				// journal's entries too. Options present means a paged read: the
+				// store returns just the keyset window, and no options is the full
+				// scan the detail view and count callers still expect.
+				const options =
+					input.cursor === undefined && input.limit === undefined
+						? undefined
+						: { cursor: input.cursor, limit: input.limit };
 				const envelopes = await storage.scanJournalEnvelopes(
 					ctx.user.sub,
 					input.journalId,
+					options,
 				);
 				const prefix = `${input.journalId}/`;
 				const results: DayRecordListItem[] = [];
@@ -323,7 +331,15 @@ export function createAppRouter({ storage }: RouterDeps) {
 						});
 					}
 				}
-				return results.sort((a, b) => a.fileName.localeCompare(b.fileName));
+				// Paged reads come back newest-first so the entries view shows the
+				// latest days immediately and streams older ones in behind; the
+				// full scan keeps oldest-first for callers that count or find
+				// neighbours in it.
+				const direction = options === undefined ? 1 : -1;
+				results.sort(
+					(a, b) => direction * a.fileName.localeCompare(b.fileName),
+				);
+				return results;
 			}),
 
 		getDayRecordById: protectedProcedure

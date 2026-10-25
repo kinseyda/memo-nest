@@ -73,11 +73,13 @@ export default defineComponent({
 		},
 	},
 	methods: {
-		// The tile's slot in the stagger sequence. Routed through the seam's
-		// helper so every grid cascades at the same rhythm and a disabled-
-		// animations user gets the root's instant swap.
+		// The tile's slot in the stagger sequence. Entries read oldest first, so
+		// the slot counts back from the newest entry and the cascade starts at
+		// the most recent tile. Routed through the seam's helper so every grid
+		// cascades at the same rhythm and a disabled-animations user gets the
+		// root's instant swap.
 		tileTransition(index: number): Transition | undefined {
-			return staggerTransition(index);
+			return staggerTransition(this.entries.length - 1 - index);
 		},
 		openEntry(entry: DayRecordListItem) {
 			this.$router.push({

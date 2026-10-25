@@ -124,27 +124,13 @@ export const SYNC_PULSE_TRANSITION: Transition = {
 // the wrong place before its first measurement.
 export const THUMB_HIDDEN: Pose = { opacity: 0 };
 
-// The stagger's base delay, in milliseconds, and the base of the logarithm that
-// shapes the curve. An item's delay grows with the logarithm of its position,
-// so each step adds less than the one before and the cascade eases out toward
-// the end. Shared by every list and grid so their items cascade at the same
-// rhythm.
-export const STAGGER_BASE_DELAY_MS = 100;
-export const STAGGER_LOG_BASE = 3;
-
-// Transition for the item at `stepIndex` in a stagger sequence (0-based). An
-// explicit `:transition` on a Motion bypasses the root MotionConfig's
-// reduced-motion snapping (only positional keys get snapped), so this returns
-// undefined while animations are disabled; the root INSTANT_TRANSITION then
-// collapses the whole entrance to a single frame instead of a drift of fading
-// items.
-export function staggerTransition(stepIndex: number): Transition | undefined {
-	if (useAnimationsStore().disabled) return undefined;
-	const steps = Math.max(stepIndex, 0);
-	const delayMs =
-		STAGGER_BASE_DELAY_MS *
-		(Math.log(steps + 1) / Math.log(STAGGER_LOG_BASE));
-	return { ...DEFAULT_TRANSITION, delay: delayMs / 1000 };
+// Transition applied to an item in a sequence. Staggering is disabled, so
+// every entry fades in as it mounts with no per-slot delay. The slot is
+// accepted for call-site compatibility but ignored. Returns undefined while
+// animations are disabled so the root INSTANT_TRANSITION snaps the entrance
+// to a single frame.
+export function staggerTransition(_stepIndex: number): Transition | undefined {
+	return animatedTransition(DEFAULT_TRANSITION);
 }
 
 // The given transition, or undefined while animations are disabled. An explicit

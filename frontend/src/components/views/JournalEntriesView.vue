@@ -9,7 +9,6 @@ import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
 import { Bug, Library, Sun, Zap } from "@lucide/vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
-import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
@@ -31,6 +30,20 @@ import type {
 	JournalListItem,
 } from "@shared/types";
 
+// Entries arrive newest-first in pages so the first paint never waits on a
+// whole-journal scan: the newest page rides along with the header reads, and
+// older pages stream in above it. Every display mode reads the list
+// oldest-to-newest, so the most recent entries sit at the bottom and the
+// viewport follows that edge as the pages land. The stagger animation starts at
+// the newest entry and walks back through the older ones, so the pages read as
+// one cascade rather than a series of jumps.
+const FIRST_BATCH_LIMIT = 40;
+const TAIL_BATCH_LIMIT = 100;
+// How close to the bottom of the list counts as being at it. Within this the
+// viewport stays pinned to the most recent entries; scrolling further up
+// detaches it until the user returns to the bottom.
+const STICK_TO_BOTTOM_PX = 64;
+
 export default defineComponent({
 	name: "JournalEntriesView",
 	components: {
@@ -45,7 +58,6 @@ export default defineComponent({
 		Zap,
 		Bug,
 		FloatingActionButton,
-		LoadingState,
 		ErrorState,
 		PageTransition,
 		FadeTransition,
@@ -57,8 +69,21 @@ export default defineComponent({
 		return {
 			journal: null as JournalConfiguration | null,
 			journals: [] as JournalListItem[],
-			entries: [] as DayRecordListItem[],
-			loading: false,
+			// null until the first page lands: an empty array here would read as
+			// "no entries yet" and flash the empty state ahead of the data.
+			entries: null as DayRecordListItem[] | null,
+			// Bumped whenever a load starts or the view unmounts, so a tail loop
+			// still draining an earlier journal stops before its pages can land
+			// in this one's list.
+			loadGeneration: 0,
+			// Whether the viewport stays pinned to the bottom of the list, where
+			// the most recent entries are. Starts on so a load follows from its
+			// first page; the scroll handler detaches while the user is scrolled
+			// up into the list and reattaches when they return to the bottom.
+			stickToBottom: true,
+			// The layout scroller the scroll handler is attached to; kept so the
+			// listener is removed from the exact element it was added to.
+			scrollerEl: null as Element | null,
 			seeding: false,
 			error: null as string | null,
 			displayModeId: DISPLAY_MODES[0].id,
@@ -83,6 +108,16 @@ export default defineComponent({
 	},
 	mounted() {
 		void this.restoreDisplayMode();
+		// The scroller belongs to AppLayout and outlives this view, so the
+		// follow state has to be maintained from scroll events here.
+		this.scrollerEl = this.scroller();
+		this.scrollerEl?.addEventListener("scroll", this.onScroll, { passive: true });
+	},
+	beforeUnmount() {
+		// Retires a tail loop that would otherwise keep fetching pages for a
+		// view that is no longer on screen.
+		this.loadGeneration += 1;
+		this.scrollerEl?.removeEventListener("scroll", this.onScroll);
 	},
 	methods: {
 		// Restore the persisted display mode the user last picked.
@@ -93,27 +128,99 @@ export default defineComponent({
 			);
 		},
 		async loadJournal() {
-			this.loading = true;
+			const generation = ++this.loadGeneration;
 			this.journal = null;
+			this.entries = null;
 			this.error = null;
+			// A fresh load follows the list from its first page.
+			this.stickToBottom = true;
 			try {
 				// Repository reads converge with the server before the local
 				// store is read, so entries added elsewhere appear here. The
 				// three reads are independent, so they are issued together:
 				// httpBatchLink coalesces them into a single round-trip instead
-				// of paying one per read.
-				const [journals, journal, entries] = await Promise.all([
+				// of paying one per read. Only the newest page of entries travels
+				// with them; older pages stream in below the first paint, so no
+				// loading screen is needed.
+				const [journals, journal, firstPage] = await Promise.all([
 					repository.listJournals(),
 					repository.getJournalConfig({ journalId: this.journalId }),
-					repository.listDayRecords({ journalId: this.journalId }),
+					repository.listDayRecords({
+						journalId: this.journalId,
+						limit: FIRST_BATCH_LIMIT,
+					}),
 				]);
+				// A journal switch while this load was in flight owns the view
+				// now; these results are not its list.
+				if (generation !== this.loadGeneration) return;
 				this.journals = journals;
 				this.journal = journal;
-				this.entries = entries;
+				// The store pages newest-first, but the list reads oldest-to-
+				// newest with the most recent entries at the bottom, so the page
+				// is turned around before it lands.
+				this.entries = [...firstPage].reverse();
+				// The entries are in hand, so pull the viewport to their bottom
+				// edge along with the first page; the older pages then stream in
+				// above, each riding that edge as it goes.
+				await this.rideToBottom(generation);
+				if (generation !== this.loadGeneration) return;
+				// Only a full first page can have older entries after it.
+				if (firstPage.length >= FIRST_BATCH_LIMIT) {
+					void this.loadRemainingEntries(
+						this.journalId,
+						firstPage[firstPage.length - 1].fileName,
+						generation,
+					);
+				}
 			} catch (error) {
+				if (generation !== this.loadGeneration) return;
 				this.error = errorMessage(error);
-			} finally {
-				this.loading = false;
+			}
+		},
+		// Streams older entries in above the first page. Pages skip prepareRead
+		// (the first page's converged burst already paid that), and each page
+		// lands as one patch so its rows mount together and the staggered
+		// springs keep their rhythm instead of restarting per row. The cursor is
+		// the oldest row loaded so far; each page walks back from it into the
+		// journal's past.
+		async loadRemainingEntries(
+			journalId: string,
+			cursor: string,
+			generation: number,
+		) {
+			try {
+				while (true) {
+					const page = await repository.listDayRecordsContinued({
+						journalId,
+						cursor,
+						limit: TAIL_BATCH_LIMIT,
+					});
+					// The view switched away while the round trip was in flight;
+					// these rows belong to the previous journal's list.
+					if (generation !== this.loadGeneration) return;
+					const lastFileName = page[page.length - 1]?.fileName;
+					// A page that cannot advance the cursor would repeat forever.
+					if (page.length === 0 || lastFileName === undefined) break;
+					if (lastFileName === cursor) break;
+					// Older rows belong above the loaded ones, so the page runs
+					// back and prepends. While the viewport is following the
+					// list, the recent bottom edge is pulled back into view
+					// after each prepend.
+					const olderFirst = [...page].reverse();
+					this.entries = [...olderFirst, ...(this.entries ?? [])];
+					cursor = lastFileName;
+					await this.rideToBottom(generation);
+					if (generation !== this.loadGeneration) return;
+					// The store fills every page to the limit when rows remain,
+					// so a short page is the end of the journal.
+					if (page.length < TAIL_BATCH_LIMIT) break;
+				}
+			} catch (error) {
+				// The first page is already on screen; losing the tail to a
+				// dropped connection must not replace the list with an error page.
+				if (generation === this.loadGeneration) {
+					toast.error(errorMessage(error));
+				}
 			}
 		},
 		// The select value arrives as reka-ui's loose model value union; coerce
@@ -136,6 +243,36 @@ export default defineComponent({
 			// grid instead of the journal being left behind.
 			this.$router.push({ name: "entries", query: { all: "1" } });
 		},
+		// The scroll container AppLayout puts this view in. Null before mount
+		// or outside the expected layout; callers treat that as "nothing to
+		// follow".
+		scroller(): Element | null {
+			const root = this.$el as Element | null;
+			return root?.closest("main") ?? null;
+		},
+		// Keeps the recent entries in view: when the viewport is following the
+		// list, its bottom edge is pulled back into place once the new rows have
+		// mounted. A no-op once the user is scrolled up into the list, which
+		// leaves their reading position untouched.
+		async rideToBottom(generation: number): Promise<void> {
+			const scrollerEl = this.scrollerEl;
+			if (!this.stickToBottom || scrollerEl === null) return;
+			await this.$nextTick();
+			if (generation !== this.loadGeneration) return;
+			scrollerEl.scrollTop = scrollerEl.scrollHeight;
+		},
+		// The ride to the bottom lands at zero distance, so following survives
+		// the viewport's own scrolling; only a scroll up into the list, past
+		// the threshold, detaches it until the user comes back to the bottom.
+		onScroll() {
+			const scrollerEl = this.scrollerEl;
+			if (scrollerEl === null) return;
+			const distanceFromBottom =
+				scrollerEl.scrollHeight -
+				scrollerEl.scrollTop -
+				scrollerEl.clientHeight;
+			this.stickToBottom = distanceFromBottom <= STICK_TO_BOTTOM_PX;
+		},
 		openForm(entryType: "daily" | "quick") {
 			this.$router.push({
 				name: "journalForm",
@@ -143,18 +280,16 @@ export default defineComponent({
 			});
 		},
 		async deleteEntry(entry: DayRecordListItem) {
-			if (!this.journal) return;
-			this.loading = true;
-			this.error = null;
+			if (!this.journal || !this.entries) return;
 			try {
 				await repository.deleteDayRecord({
 					dayRecordId: entry.id,
 				});
 				this.entries = this.entries.filter((e) => e.id !== entry.id);
 			} catch (error) {
-				this.error = errorMessage(error);
-			} finally {
-				this.loading = false;
+				// The list stays up with the row still in it: a failed delete is
+				// an action failure, not a page failure.
+				toast.error(errorMessage(error));
 			}
 		},
 		// Debug-only: backfills a year of days (today and the preceding ones)
@@ -165,7 +300,13 @@ export default defineComponent({
 			this.seeding = true;
 			this.error = null;
 			try {
-				const existingDates = new Set(this.entries.map((e) => e.date));
+				// The tail pages may still be streaming in; read the journal's
+				// full list so a day that exists but has not arrived yet is
+				// skipped rather than overwritten by seeded data.
+				const current = await repository.listDayRecords({
+					journalId: this.journalId,
+				});
+				const existingDates = new Set(current.map((e) => e.date));
 				const seeded = await seedJournalDays(
 					this.journalId,
 					this.journal,
@@ -258,13 +399,7 @@ export default defineComponent({
 			</div>
 		</header>
 
-		<template v-if="loading">
-			<FadeTransition>
-				<LoadingState text="Loading journal…" />
-			</FadeTransition>
-		</template>
-
-		<template v-else-if="error">
+		<template v-if="error">
 			<FadeTransition>
 				<ErrorState
 					:error="error"
@@ -274,7 +409,10 @@ export default defineComponent({
 			</FadeTransition>
 		</template>
 
-		<template v-else-if="journal">
+		<!-- Entries stay null until the first page lands, so the mode component
+		     mounts once with data in hand: no loading screen, and no empty state
+		     flashing ahead of the rows. -->
+		<template v-else-if="journal && entries">
 			<FadeTransition :key="displayModeId">
 				<component
 					:is="displayMode.component"

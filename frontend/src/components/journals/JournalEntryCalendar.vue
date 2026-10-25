@@ -21,7 +21,8 @@ import type {
 
 // A calendar cell's record and its slot in the entrance stagger. The stagger
 // follows the record's position in the entry list, so the cascade stays in date
-// order across the grid rather than tracking the cell's column.
+// order across the grid rather than tracking the cell's column. Slots count
+// back from the newest record, so the cascade starts at the most recent one.
 interface CalendarCell {
 	entry: DayRecordListItem;
 	index: number;
@@ -168,10 +169,11 @@ export default defineComponent({
 		},
 	},
 	methods: {
-		// The tile's slot in the stagger sequence, routed through the seam's
+		// The tile's slot in the stagger sequence. Entries read oldest first, so
+		// the slot counts back from the newest entry. Routed through the seam's
 		// helper so every grid cascades at the same rhythm.
 		tileTransition(index: number): Transition | undefined {
-			return staggerTransition(index);
+			return staggerTransition(this.entries.length - 1 - index);
 		},
 		openEntry(entry: DayRecordListItem) {
 			this.$router.push({
