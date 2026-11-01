@@ -99,6 +99,7 @@ export function getDayRecordById(input: {
 export function getDayRecord(input: {
 	journalId: string;
 	date: string;
+	id?: string;
 }): Promise<DayRecord> {
 	return withSync(() => client().getDayRecord.query(input));
 }
@@ -131,7 +132,9 @@ export function storeFormEntry(input: {
 }): Promise<DayRecord> {
 	return nativeWrite(
 		() => client().storeFormEntry.mutate(input),
-		() => [dayRecordPathFor(input.journalId, input.date)],
+		(result) => [
+			dayRecordPathFor(input.journalId, result.date, result.id),
+		],
 	);
 }
 

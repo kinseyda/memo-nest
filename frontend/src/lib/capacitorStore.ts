@@ -331,4 +331,25 @@ export const deviceStore: FileStore = {
 			journalIds.map((journalId) => `${journalId}/${configFileName}`),
 		);
 	},
+
+	async scanJournalFileNames(userId, journalId) {
+		// List files in the journal directory (names + envelope headers, no full
+		// payload reads) so lookup can match IDs from filenames.
+		const files = await readDirNames(
+			`${BASE_DIR}/${userId}/${journalId}`,
+			"file",
+			".json",
+		);
+		const result: Record<string, { updatedAt: number; deleted?: boolean; filename: string }> = {};
+		for (const file of files) {
+			const path = `${journalId}/${file}`;
+			// Read just the envelope header — the same content read for one file,
+			// not a full payload scan.
+			const envelope = await readEnvelope(userId, path);
+			if (envelope) {
+				result[path] = { updatedAt: envelope.updatedAt, deleted: envelope.deleted, filename: file };
+			}
+		}
+		return result;
+	},
 };

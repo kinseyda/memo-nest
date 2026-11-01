@@ -13,10 +13,16 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronLeft, ChevronRight, X } from "@lucide/vue";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ChevronLeft, ChevronRight, MoreVertical, Trash2, X } from "@lucide/vue";
 import EntryFieldRow from "../journals/EntryFieldRow.vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
-import LoadingState from "@/components/LoadingState.vue";
+import { Spinner } from "@/components/ui/spinner";
 import ErrorState from "@/components/ErrorState.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import PageTransition from "@/components/PageTransition.vue";
@@ -39,12 +45,18 @@ export default defineComponent({
 		AlertDialogFooter,
 		AlertDialogHeader,
 		AlertDialogTitle,
+		DropdownMenu,
+		DropdownMenuContent,
+		DropdownMenuItem,
+		DropdownMenuTrigger,
 		ChevronLeft,
 		ChevronRight,
+		MoreVertical,
+		Trash2,
 		X,
 		EntryFieldRow,
 		FloatingActionButton,
-		LoadingState,
+		Spinner,
 		ErrorState,
 		EmptyState,
 		PageTransition,
@@ -106,19 +118,25 @@ export default defineComponent({
 			this.deleteOpen = false;
 			this.error = null;
 			try {
-				// journalId scopes the lookup to the journal being browsed, so
-				// the server reads one journal's records instead of all of them.
-				// The list rides along with it: the reads are independent, so
-				// httpBatchLink sends them in one round-trip.
-				const [result, entries] = await Promise.all([
-					repository.getDayRecordById({
-						dayRecordId: this.dayRecordId,
+				const entries = await repository.listDayRecords({
+					journalId: this.journalId,
+				});
+				const entry = entries.find((e) => e.id === this.dayRecordId);
+				if (!entry) {
+					throw new Error(
+						`No entry found with id ${this.dayRecordId} in journal ${this.journalId}`,
+					);
+				}
+				const [record, journal] = await Promise.all([
+					repository.getDayRecord({
 						journalId: this.journalId,
+						date: entry.date,
+						id: entry.id,
 					}),
-					repository.listDayRecords({ journalId: this.journalId }),
+					repository.getJournalConfig({ journalId: this.journalId }),
 				]);
-				this.record = result.record;
-				this.journal = result.journal;
+				this.record = record;
+				this.journal = journal;
 				this.entries = entries;
 			} catch (error) {
 				this.error = errorMessage(error);
@@ -179,9 +197,7 @@ export default defineComponent({
 <template>
 	<PageTransition class="page">
 		<template v-if="loading">
-			<FadeTransition>
-				<LoadingState text="Loading entry…" />
-			</FadeTransition>
+			<div></div>
 		</template>
 
 		<template v-else-if="error">
@@ -200,31 +216,59 @@ export default defineComponent({
 			     its 4rem height) so the last content can always be scrolled clear
 			     of it instead of being permanently covered. -->
 			<div class="flex flex-col gap-4 pb-24">
-			<div class="row-between">
+			<div class="row-between items-center gap-2">
 				<Button
 					variant="outline"
+					size="icon"
+					class="shrink-0"
 					:disabled="!previousRecord"
+					aria-label="Previous entry"
 					@click="openRecord(previousRecord)"
 				>
 					<ChevronLeft class="size-4" />
-					Previous
 				</Button>
+				<div class="relative flex min-w-0 flex-1 items-center justify-center">
+					<!-- text-xs (1rem line box) above text-sm (1.25rem line box)
+					     sums to the 2.25rem height of the icon buttons beside
+					     them, so the row stays one button tall. -->
+					<div class="flex flex-col items-center">
+						<h2 class="heading text-xs text-muted-foreground">{{ journal.name }}</h2>
+						<div class="relative">
+							<span class="text-sm font-bold">{{ record.date }}</span>
+							<DropdownMenu>
+								<DropdownMenuTrigger as-child>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										class="absolute left-full ml-1 top-1/2 -translate-y-1/2"
+										aria-label="Entry actions"
+										@click.stop
+										@keydown.stop
+									>
+										<MoreVertical class="size-3" />
+									</Button>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="center">
+									<DropdownMenuItem variant="destructive" @click="askDelete">
+										<Trash2 />
+										Delete
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</div>
+					</div>
+				</div>
 				<Button
 					variant="outline"
+					size="icon"
+					class="shrink-0"
 					:disabled="!nextRecord"
+					aria-label="Next entry"
 					@click="openRecord(nextRecord)"
 				>
-					Next
 					<ChevronRight class="size-4" />
 				</Button>
 			</div>
-
-			<div class="row-between">
-				<h2 class="heading">{{ journal.name }}</h2>
-				<Button variant="destructive" @click="askDelete"> Delete </Button>
-			</div>
-
-			<p class="muted">Date: {{ record.date }}</p>
 
 			<div class="flex flex-col gap-3">
 				<h3 class="heading">Daily Form</h3>
@@ -276,6 +320,9 @@ export default defineComponent({
 			>
 				<X class="size-8" />
 			</FloatingActionButton>
+			<div v-if="loading" class="fixed inset-x-0 inset-y-0 z-50 flex items-center justify-center md:pl-(--sidebar-width)">
+				<Spinner class="size-6" />
+			</div>
 		</template>
 
 		<AlertDialog :open="deleteOpen" @update:open="closeDelete">

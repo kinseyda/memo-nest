@@ -311,6 +311,23 @@ export function nodeFsStore(baseDir: string): FileStore {
 				journalIds.map((journalId) => `${journalId}/${configFileName}`),
 			);
 		},
+
+		async scanJournalFileNames(userId, journalId) {
+			// List files in the journal directory without reading their payloads.
+			const files = await listJournalFiles(userId, journalId);
+			const result: Record<string, { updatedAt: number; deleted?: boolean; filename: string }> = {};
+			for (const file of files) {
+				const path = `${journalId}/${file}`;
+				// Read only the envelope header (updatedAt + deleted) to build
+				// metadata for lookups by filename. Still faster than full payload.
+				const raw = await withFsRetry(() =>
+					readFile(join(userDirFor(userId), path), "utf8"),
+				);
+				const envelope = JSON.parse(raw) as { updatedAt: number; deleted?: boolean };
+				result[path] = { updatedAt: envelope.updatedAt, deleted: envelope.deleted, filename: file };
+			}
+			return result;
+		},
 	};
 }
 

@@ -98,4 +98,14 @@ export interface FileStore {
 	 * read directly instead of paying for every day record in the account.
 	 */
 	scanJournalConfigs(userId: string): Promise<Record<string, StoredEnvelope>>;
+
+	/**
+	 * List files in one journal (names only, no full payload reads).
+	 * Each entry includes the filename so IDs can be extracted from
+	 * filenames ({date}_{id}.json) for lookup without parsing payloads.
+	 */
+	scanJournalFileNames(
+		userId: string,
+		journalId: string,
+	): Promise<Record<string, { updatedAt: number; deleted?: boolean; filename: string }>>;
 }

@@ -9,11 +9,15 @@
 /** Path-safe character class plus length bound used for journal ids. */
 export const journalIdPattern = "[a-zA-Z0-9_-]{1,64}";
 
-/** The allowed filenames under a journal: its config or a date-keyed record. */
-export const journalFileNamePattern = "config\\.json|\\d{4}-\\d{2}-\\d{2}\\.json";
+/** The allowed filenames under a journal: its config or a date-keyed record.
+ * The date-keyed record format: {date}_{uuid}.json (where uuid matches node's
+crypto.randomUUID pattern, which is [a-f0-9-]+).
+ */
+export const journalFileNamePattern =
+	"config\\.json|\\d{4}-\\d{2}-\\d{2}_[a-f0-9-]+\\.json";
 
 /** Matches a journal-relative logical path ({journalId}/config.json or
- * {journalId}/{date}.json) with journal ids restricted to path-safe chars.
+ * {journalId}/{date}_{id}.json) with journal ids restricted to path-safe chars.
  * Capture groups: 1 = journalId, 2 = filename. */
 export const journalPathPattern = new RegExp(
 	`^(${journalIdPattern})\/(${journalFileNamePattern})$`,
@@ -25,6 +29,10 @@ export function configPathFor(journalId: string): string {
 	return `${journalId}/${configFileName}`;
 }
 
-export function dayRecordPathFor(journalId: string, date: string): string {
-	return `${journalId}/${date}.json`;
+export function dayRecordPathFor(
+	journalId: string,
+	date: string,
+	id: string,
+): string {
+	return `${journalId}/${date}_${id}.json`;
 }

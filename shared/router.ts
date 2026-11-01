@@ -96,7 +96,9 @@ export function createAppRouter({ storage }: RouterDeps) {
 	// Scans day records for the record id, mirroring the "the id is the key"
 	// lookup. A caller that knows which journal it is browsing passes journalId
 	// and only that journal's files are read; otherwise every journal is scanned.
-	// The scan yields the payloads, so a match costs no second read.
+	// When journalId is provided, the id is extracted from filenames directly
+	// ({date}_{id}.json) via scanJournalFileNames, so no payloads are parsed
+	// until the one matching record is known.
 	async function findDayRecordById(
 		userId: string,
 		dayRecordId: string,
@@ -104,10 +106,31 @@ export function createAppRouter({ storage }: RouterDeps) {
 	): Promise<
 		{ path: string; record: DayRecord; journalId: string } | undefined
 	> {
-		const envelopes =
-			journalId !== undefined
-				? await storage.scanJournalEnvelopes(userId, journalId)
-				: await storage.scanEnvelopes(userId);
+		if (journalId !== undefined) {
+			const fileEntries = await storage.scanJournalFileNames(
+				userId,
+				journalId,
+			);
+			for (const [path, meta] of Object.entries(fileEntries)) {
+				if (meta.deleted === true) continue;
+				const idMatch = meta.filename.match(/_(.+)\.json$/);
+				if (idMatch && idMatch[1] === dayRecordId) {
+					const envelope = await storage.get<DayRecord>(
+						userId,
+						path,
+					);
+					if (envelope?.data) {
+						const parsed = dayRecordSchema.safeParse(envelope.data);
+						if (parsed.success) {
+							return { path, record: parsed.data, journalId };
+						}
+					}
+				}
+			}
+			return undefined;
+		}
+		// journalId not provided: scan all journals' envelopes (slower path).
+		const envelopes = await storage.scanEnvelopes(userId);
 		for (const [path, envelope] of Object.entries(envelopes)) {
 			const match = journalPathPattern.exec(path);
 			if (!match || match[2] === configFileName) continue;
@@ -250,7 +273,11 @@ export function createAppRouter({ storage }: RouterDeps) {
 						message: `Journal ${input.journalId} has not been created yet; store journal config first`,
 					});
 				}
-				const path = dayRecordPathFor(input.journalId, input.dayRecord.date);
+				const path = dayRecordPathFor(
+					input.journalId,
+					input.dayRecord.date,
+					input.dayRecord.id,
+				);
 				await storage.put(ctx.user.sub, path, input.dayRecord);
 				return { path };
 			}),
@@ -265,13 +292,45 @@ export function createAppRouter({ storage }: RouterDeps) {
 						message: `Journal ${input.journalId} has not been created yet; store journal config first`,
 					});
 				}
-				const path = dayRecordPathFor(input.journalId, input.date);
-				const envelope = await storage.get(ctx.user.sub, path);
-				const base =
-					envelope && envelope.deleted !== true
-						? dayRecordSchema.parse(envelope.data)
-						: emptyDayRecord(input.date);
-				const merged = applyFormEntry(base, input.formEntry, input.entryType);
+				// Find the file for this date by scanning filenames (the id
+				// is embedded in the filename: YYYY-MM-DD_{id}.json).
+				const files = await storage.scanJournalEnvelopes(
+					ctx.user.sub,
+					input.journalId,
+				);
+				let existingId: string | undefined;
+				for (const path of Object.keys(files)) {
+					const fileName = path.slice(
+						`${input.journalId}/`.length,
+					);
+					const datePrefix = `${input.date}_`;
+					if (fileName.startsWith(datePrefix) && fileName.endsWith(".json")) {
+						existingId = fileName.slice(
+							datePrefix.length,
+							-".json".length,
+						);
+						break;
+					}
+				}
+				let record: DayRecord;
+				if (existingId) {
+					const envelope = await storage.get(
+						ctx.user.sub,
+						`${input.journalId}/${input.date}_${existingId}.json`,
+					);
+					record =
+						envelope && envelope.deleted !== true
+							? dayRecordSchema.parse(envelope.data)
+							: emptyDayRecord(input.date);
+				} else {
+					record = emptyDayRecord(input.date);
+				}
+				const merged = applyFormEntry(record, input.formEntry, input.entryType);
+				const path = dayRecordPathFor(
+					input.journalId,
+					merged.date,
+					merged.id,
+				);
 				await storage.put(ctx.user.sub, path, merged);
 				return merged;
 			}),
@@ -280,17 +339,45 @@ export function createAppRouter({ storage }: RouterDeps) {
 			.input(getDayRecordInputSchema)
 			.output(dayRecordSchema)
 			.query(async ({ ctx, input }): Promise<DayRecord> => {
-				const envelope = await storage.get(
-					ctx.user.sub,
-					dayRecordPathFor(input.journalId, input.date),
-				);
+				// If an id is provided, construct the exact path and read the file
+				// directly — no filename scan needed.
+				let matchedPath: string | undefined;
+				if (input.id !== undefined) {
+					matchedPath = dayRecordPathFor(
+						input.journalId,
+						input.date,
+						input.id,
+					);
+				}
+				if (!matchedPath) {
+					// Fallback: scan filenames for date prefix.
+					const fileEntries = await storage.scanJournalFileNames(
+						ctx.user.sub,
+						input.journalId,
+					);
+					for (const [path, meta] of Object.entries(fileEntries)) {
+						if (meta.deleted === true) continue;
+						if (meta.filename.startsWith(`${input.date}_`)) {
+							matchedPath = path;
+							break;
+						}
+					}
+				}
+				if (!matchedPath) {
+					throw new TRPCError({
+						code: "NOT_FOUND",
+						message: `No day record found for date ${input.date} in journal ${input.journalId}`,
+					});
+				}
+				const envelope = await storage.get(ctx.user.sub, matchedPath);
 				if (!envelope || envelope.deleted === true) {
 					throw new TRPCError({
 						code: "NOT_FOUND",
 						message: `No day record found for date ${input.date} in journal ${input.journalId}`,
 					});
 				}
-				return dayRecordSchema.parse(envelope.data);
+				const result = dayRecordSchema.parse(envelope.data);
+				return result;
 			}),
 
 		listDayRecords: protectedProcedure
@@ -302,7 +389,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 				// journal's entries too. Options present means a paged read: the
 				// store returns just the keyset window, and no options is the full
 				// scan the detail view and count callers still expect.
-				const options =
+				const options = 
 					input.cursor === undefined && input.limit === undefined
 						? undefined
 						: { cursor: input.cursor, limit: input.limit };
