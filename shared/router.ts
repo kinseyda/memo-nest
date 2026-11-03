@@ -325,7 +325,7 @@ export function createAppRouter({ storage }: RouterDeps) {
 				} else {
 					record = emptyDayRecord(input.date);
 				}
-				const merged = applyFormEntry(record, input.formEntry, input.entryType);
+				const merged = applyFormEntry(record, input);
 				const path = dayRecordPathFor(
 					input.journalId,
 					merged.date,

@@ -54,9 +54,10 @@ the store exactly like the server scopes `data/<userId>/...`.
 
 ## Data model
 
-All entities carry a UUID `id`. Field values keep a **snapshot of their field
-configuration** (`fieldConfig`), so a journal is readable even after the form
-was later re-configured.
+All entities carry a UUID `id`. Each form entry stores the **complete form
+configuration it was submitted with**, so a journal stays readable even after
+the form is later re-configured. Submissions reference their field by id rather
+than duplicating its configuration.
 
 ```
 JournalConfiguration
@@ -79,9 +80,13 @@ FormFieldConfiguration (discriminated by type)
 DayRecord                   (one JSON file per day)
 ├─ date                    "YYYY-MM-DD"
 ├─ dailyFormEntry?         FormEntry (absent until the first daily entry is
-│                          stored; editing today replaces it by id)
-└─ quickFormEntries        FormEntry[] (append-only by id)
-    FormEntry ── submissions: FieldSubmission[] { id, fieldConfig, value }
+│                          stored; editing today replaces it)
+└─ quickFormEntries        QuickFormEntry[] (a new id appends; an existing id
+                           is replaced in place so an edit updates that entry)
+    QuickFormEntry = FormEntry + time "HH:mm:ss" (local capture time)
+    FormEntry ── formConfiguration: FormConfiguration (the layout captured
+    │            when the entry was submitted)
+    └─ submissions: FieldSubmission[] { id, fieldId, value }
 ```
 
 ### Logical paths
@@ -116,7 +121,10 @@ interface FileStore {
 	applyRemote(userId, path, incoming): Promise<ApplyRemoteResult>; // LWW
 	scan(userId): Promise<Record<string, ScanEntry>>; // derived manifest
 	scanEnvelopes(userId): Promise<Record<string, StoredEnvelope>>; // manifest with payloads
-	scanJournalEnvelopes(userId, journalId): Promise<Record<string, StoredEnvelope>>; // one journal
+	scanJournalEnvelopes(
+		userId,
+		journalId,
+	): Promise<Record<string, StoredEnvelope>>; // one journal
 	scanJournalConfigs(userId): Promise<Record<string, StoredEnvelope>>; // configs only
 }
 ```

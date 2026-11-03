@@ -34,6 +34,19 @@ export function isLongForm(
 	return field.type === FieldType.Markdown;
 }
 
+// A submitted answer stores only its field id; the entry's form snapshot is
+// the source of the field's label, type and options.
+export function findFormField(
+	form: FormConfiguration,
+	fieldId: string,
+): FormFieldConfiguration | null {
+	for (const group of form.groups) {
+		const field = group.fields.find((candidate) => candidate.id === fieldId);
+		if (field) return field;
+	}
+	return null;
+}
+
 // Mood fields default to a 1–5 slider; the editor lets users change max.
 export const MOOD_MAX_DEFAULT = 5;
 const MOOD_MAX_MIN = 2;
@@ -107,6 +120,45 @@ export function hydrateOptions(
 			}
 		}
 	}
+}
+
+// A detached copy of a form layout. Entries record one at submission time, and
+// the store is plain JSON, so a JSON round-trip is the copy.
+export function snapshotFormConfiguration(
+	form: FormConfiguration,
+): FormConfiguration {
+	return JSON.parse(JSON.stringify(form)) as FormConfiguration;
+}
+
+// A stable fingerprint of a field's configuration, independent of property
+// order, so a stored snapshot can be compared with its live definition.
+function fieldSignature(field: FormFieldConfiguration): string {
+	return JSON.stringify(
+		Object.keys(field)
+			.sort()
+			.map((key) => [key, (field as unknown as Record<string, unknown>)[key]]),
+	);
+}
+
+// Whether the journal's form changed since an entry was submitted: a group or
+// field was added, removed, renamed, reordered or reconfigured. Group ids and
+// the form id are internal, so a reused layout under a new id is not a visible
+// change.
+export function formConfigurationsDiffer(
+	current: FormConfiguration,
+	submitted: FormConfiguration,
+): boolean {
+	if (current.groups.length !== submitted.groups.length) return true;
+	return current.groups.some((group, index) => {
+		const submittedGroup = submitted.groups[index];
+		if (group.name !== submittedGroup.name) return true;
+		if (group.fields.length !== submittedGroup.fields.length) return true;
+		return group.fields.some(
+			(field, fieldIndex) =>
+				fieldSignature(field) !==
+				fieldSignature(submittedGroup.fields[fieldIndex]),
+		);
+	});
 }
 
 export function validateForm(form: FormConfiguration): string | null {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FieldType, JournalListItem } from "./types.js";
 import { journalFileNamePattern, journalIdPattern } from "./paths.js";
+import { timeOfDayPattern } from "./time.js";
 import type { ScanEntry } from "./fileStore.js";
 
 // Journal ids are embedded in the FileStore's logical paths, so they may only
@@ -111,21 +112,32 @@ export const journalConfigSchema = z.object({
 
 const fieldSubmissionSchema = z.object({
 	id: z.string(),
-	fieldConfig: formFieldConfigurationSchema,
+	fieldId: z.string(),
 	value: z.union([z.string(), z.boolean(), z.array(z.string())]),
 });
 
 export const formEntrySchema = z.object({
 	id: z.string(),
 	formId: z.string(),
+	formConfiguration: formConfigurationSchema,
 	submissions: z.array(fieldSubmissionSchema),
+});
+
+const timeOfDaySchema = z
+	.string()
+	.regex(new RegExp(`^${timeOfDayPattern}$`), "time must be HH:mm:ss");
+
+// A quick entry carries the local clock time it was captured at; second
+// precision, with the day record's date supplying the calendar day.
+export const quickFormEntrySchema = formEntrySchema.extend({
+	time: timeOfDaySchema,
 });
 
 export const dayRecordSchema = z.object({
 	id: z.string(),
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 	dailyFormEntry: formEntrySchema.optional(),
-	quickFormEntries: z.array(formEntrySchema),
+	quickFormEntries: z.array(quickFormEntrySchema),
 });
 
 // Day record ids are unique across the account, so a lookup that does not know
@@ -153,12 +165,21 @@ export const journalExistsByNameInputSchema = z.object({
 	name: z.string().min(1, "name must not be empty"),
 });
 
-export const storeFormEntryInputSchema = z.object({
+const formEntryTargetSchema = z.object({
 	journalId: journalIdSchema,
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-	formEntry: formEntrySchema,
-	entryType: z.enum(["daily", "quick"]),
 });
+
+export const storeFormEntryInputSchema = z.discriminatedUnion("entryType", [
+	formEntryTargetSchema.extend({
+		entryType: z.literal("daily"),
+		formEntry: formEntrySchema,
+	}),
+	formEntryTargetSchema.extend({
+		entryType: z.literal("quick"),
+		formEntry: quickFormEntrySchema,
+	}),
+]);
 
 export const storeDayRecordInputSchema = z.object({
 	journalId: journalIdSchema,

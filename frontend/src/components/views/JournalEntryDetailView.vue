@@ -19,7 +19,14 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronLeft, ChevronRight, MoreVertical, Trash2, X } from "@lucide/vue";
+import {
+	ChevronLeft,
+	ChevronRight,
+	MoreVertical,
+	Pencil,
+	Trash2,
+	X,
+} from "@lucide/vue";
 import EntryFieldRow from "../journals/EntryFieldRow.vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import { Spinner } from "@/components/ui/spinner";
@@ -31,6 +38,7 @@ import type {
 	DayRecord,
 	DayRecordListItem,
 	JournalConfiguration,
+	QuickFormEntry,
 } from "@shared/types";
 
 export default defineComponent({
@@ -52,6 +60,7 @@ export default defineComponent({
 		ChevronLeft,
 		ChevronRight,
 		MoreVertical,
+		Pencil,
 		Trash2,
 		X,
 		EntryFieldRow,
@@ -165,6 +174,31 @@ export default defineComponent({
 					: { name: "entries", query: { all: "1" } },
 			);
 		},
+		editDailyEntry() {
+			if (!this.record) return;
+			this.$router.push({
+				name: "journalForm",
+				params: {
+					journalId: this.journalId,
+					entryType: "daily",
+					date: this.record.date,
+				},
+			});
+		},
+		editQuickEntry(entry: QuickFormEntry) {
+			if (!this.record) return;
+			// The form reloads this quick entry by id and replaces it in place
+			// when the edited values are submitted.
+			this.$router.push({
+				name: "journalForm",
+				params: {
+					journalId: this.journalId,
+					entryType: "quick",
+					date: this.record.date,
+				},
+				query: { quickEntryId: entry.id },
+			});
+		},
 		askDelete() {
 			this.deleteOpen = true;
 		},
@@ -275,9 +309,20 @@ export default defineComponent({
 				<EmptyState v-if="!record.dailyFormEntry" text="No daily entry yet." />
 				<FadeTransition v-else>
 					<div class="panel flex flex-col gap-8">
+						<div class="flex justify-end">
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label="Edit daily entry"
+								@click="editDailyEntry"
+							>
+								<Pencil class="size-4" />
+							</Button>
+						</div>
 						<EntryFieldRow
 							v-for="submission in record.dailyFormEntry.submissions"
 							:key="submission.id"
+							:form-configuration="record.dailyFormEntry.formConfiguration"
 							:submission="submission"
 						/>
 					</div>
@@ -295,9 +340,21 @@ export default defineComponent({
 						:index="index"
 					>
 						<div class="panel flex flex-col gap-8">
+							<div class="row-between gap-2">
+								<p class="eyebrow">{{ entry.time }}</p>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									:aria-label="`Edit entry from ${entry.time}`"
+									@click="editQuickEntry(entry)"
+								>
+									<Pencil class="size-4" />
+								</Button>
+							</div>
 							<EntryFieldRow
 								v-for="submission in entry.submissions"
 								:key="submission.id"
+								:form-configuration="entry.formConfiguration"
 								:submission="submission"
 							/>
 						</div>

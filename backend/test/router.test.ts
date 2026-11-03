@@ -8,6 +8,7 @@ import {
 	FieldType,
 	type FieldSubmission,
 	type PillBoxFieldConfiguration,
+	type TextFieldConfiguration,
 } from "../../shared/types.js";
 
 let tempDir: string | undefined;
@@ -244,6 +245,7 @@ describe("appRouter via caller", () => {
 		const formEntry = {
 			id: "daily-1",
 			formId: "daily-form",
+			formConfiguration: { id: "daily-form", groups: [] },
 			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 		};
 		const result = await caller.storeFormEntry({
@@ -296,10 +298,14 @@ describe("appRouter via caller", () => {
 			formEntry: {
 				id: "daily-1",
 				formId: "daily-form-config",
+				formConfiguration: {
+					id: "daily-form-config",
+					groups: [{ id: "group-1", name: "Today", fields: [pillBoxField] }],
+				},
 				submissions: [
 					{
 						id: "v1",
-						fieldConfig: pillBoxField,
+						fieldId: pillBoxField.id,
 						value: ["Admin", "Exercise"],
 					},
 				],
@@ -327,6 +333,7 @@ describe("appRouter via caller", () => {
 		const original = {
 			id: "daily-1",
 			formId: "daily-form",
+			formConfiguration: { id: "daily-form", groups: [] },
 			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 		};
 		await caller.storeFormEntry({
@@ -339,6 +346,7 @@ describe("appRouter via caller", () => {
 		const replacement = {
 			id: "daily-2",
 			formId: "daily-form",
+			formConfiguration: { id: "daily-form", groups: [] },
 			submissions: [fieldSubmissionFixture("v3", "mood", "tired")],
 		};
 		const result = await caller.storeFormEntry({
@@ -364,6 +372,8 @@ describe("appRouter via caller", () => {
 		const first = {
 			id: "quick-1",
 			formId: "quick-form",
+			formConfiguration: { id: "quick-form", groups: [] },
+			time: "09:15:30",
 			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
 		};
 		await caller.storeFormEntry({
@@ -376,6 +386,8 @@ describe("appRouter via caller", () => {
 		const second = {
 			id: "quick-2",
 			formId: "quick-form",
+			formConfiguration: { id: "quick-form", groups: [] },
+			time: "17:45:05",
 			submissions: [fieldSubmissionFixture("v2", "hungry", "true")],
 		};
 		const result = await caller.storeFormEntry({
@@ -386,6 +398,67 @@ describe("appRouter via caller", () => {
 		});
 
 		expect(result.quickFormEntries).toEqual([first, second]);
+	});
+
+	it("storeFormEntry rejects a quick entry without a second-precision time", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		await expect(
+			caller.storeFormEntry({
+				journalId,
+				date: "2026-09-01",
+				entryType: "quick",
+				formEntry: {
+					id: "quick-1",
+					formId: "quick-form",
+					formConfiguration: { id: "quick-form", groups: [] },
+					time: "9:15",
+					submissions: [],
+				},
+			}),
+		).rejects.toMatchObject({ code: "BAD_REQUEST" });
+	});
+
+	it("storeFormEntry replaces a quick entry when its id already exists", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+
+		const entry = {
+			id: "quick-1",
+			formId: "quick-form",
+			formConfiguration: { id: "quick-form", groups: [] },
+			time: "12:00:00",
+			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
+		};
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: entry,
+			entryType: "quick",
+		});
+		const edited = {
+			...entry,
+			submissions: [fieldSubmissionFixture("v1", "tired", "true")],
+		};
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			formEntry: edited,
+			entryType: "quick",
+		});
+
+		expect(result.quickFormEntries).toEqual([edited]);
 	});
 
 	it("storeFormEntry does not duplicate a replayed quick entry", async () => {
@@ -400,6 +473,8 @@ describe("appRouter via caller", () => {
 		const entry = {
 			id: "quick-1",
 			formId: "quick-form",
+			formConfiguration: { id: "quick-form", groups: [] },
+			time: "12:00:00",
 			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
 		};
 		await caller.storeFormEntry({
@@ -430,6 +505,7 @@ describe("appRouter via caller", () => {
 		const entry = {
 			id: "daily-1",
 			formId: "daily-form",
+			formConfiguration: { id: "daily-form", groups: [] },
 			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 		};
 		const first = await caller.storeFormEntry({
@@ -639,10 +715,24 @@ describe("appRouter via caller", () => {
 				dailyFormEntry: {
 					id: "daily-summary",
 					formId: "daily-form",
+					formConfiguration: {
+						id: "daily-form",
+						groups: [
+							{
+								id: "group-1",
+								name: "Today",
+								fields: [
+									textFieldFixture("notes"),
+									textFieldFixture("mood", true),
+									textFieldFixture("tired", true),
+								],
+							},
+						],
+					},
 					submissions: [
 						fieldSubmissionFixture("v1", "notes", "climbed a hill"),
-						fieldSubmissionFixture("v2", "mood", "great", true),
-						fieldSubmissionFixture("v3", "tired", "false", true),
+						fieldSubmissionFixture("v2", "mood", "great"),
+						fieldSubmissionFixture("v3", "tired", "false"),
 					],
 				},
 			},
@@ -804,12 +894,15 @@ const dayRecordFixture = (date: string) => ({
 	dailyFormEntry: {
 		id: "daily-1",
 		formId: "daily-form",
+		formConfiguration: { id: "daily-form", groups: [] },
 		submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 	},
 	quickFormEntries: [
 		{
 			id: "quick-1",
 			formId: "quick-form",
+			formConfiguration: { id: "quick-form", groups: [] },
+			time: "12:34:56",
 			submissions: [fieldSubmissionFixture("v2", "tired", "false")],
 		},
 	],
@@ -819,15 +912,19 @@ const fieldSubmissionFixture = (
 	id: string,
 	fieldId: string,
 	value: string,
-	summary = false,
 ): FieldSubmission => ({
 	id,
-	fieldConfig: {
-		id: fieldId,
-		name: `Field ${fieldId}`,
-		label: `Field ${fieldId}`,
-		summary,
-		type: FieldType.Text,
-	},
+	fieldId,
 	value,
+});
+
+const textFieldFixture = (
+	id: string,
+	summary = false,
+): TextFieldConfiguration => ({
+	id,
+	name: `Field ${id}`,
+	label: `Field ${id}`,
+	summary,
+	type: FieldType.Text,
 });

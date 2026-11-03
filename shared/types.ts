@@ -23,7 +23,7 @@ export interface DayRecord extends Entity {
 	// The single daily form submission for this day; absent until the first
 	// daily entry is stored.
 	dailyFormEntry?: FormEntry;
-	quickFormEntries: FormEntry[];
+	quickFormEntries: QuickFormEntry[];
 }
 
 // The list-row shape returned by `listDayRecords`: one entry per day, cheap to
@@ -111,15 +111,25 @@ export type FormFieldConfiguration =
 
 export interface FormEntry extends Entity {
 	formId: string;
+	// The complete form layout the entry was submitted with. The entry stays
+	// readable as the journal's configuration evolves, and the editor can reopen
+	// the submission against the form it answered.
+	formConfiguration: FormConfiguration;
 	submissions: FieldSubmission[];
 }
 
-// One submitted answer: the stored value plus a deliberate snapshot of the
-// field's configuration at submission time. The copy makes each record
-// self-contained — it stays renderable (label, options, mood scale) even when
-// the journal configuration changes later, and it works fully offline.
+// A quick entry is a form entry plus the local clock time it was captured at
+// (HH:mm:ss, to the nearest second). The day record's date supplies the
+// calendar day.
+export interface QuickFormEntry extends FormEntry {
+	time: string;
+}
+
+// One submitted answer: the field it answers and the stored value. The entry's
+// formConfiguration snapshot is the single source of the field's label, type
+// and options.
 export interface FieldSubmission extends Entity {
-	fieldConfig: FormFieldConfiguration;
+	fieldId: string;
 	// Per-type stored value: text/number/mood/markdown as text, booleans
 	// natively, and multiselect/pill box answers as their selected option list.
 	value: string | boolean | string[];

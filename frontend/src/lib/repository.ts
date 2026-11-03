@@ -14,6 +14,7 @@ import type {
 	FormEntry,
 	JournalConfiguration,
 	JournalListItem,
+	QuickFormEntry,
 } from "@shared/types";
 
 // Two deployments, one interface:
@@ -124,12 +125,21 @@ export function storeDayRecord(input: {
 	);
 }
 
-export function storeFormEntry(input: {
-	journalId: string;
-	date: string;
-	entryType: "daily" | "quick";
-	formEntry: FormEntry;
-}): Promise<DayRecord> {
+export type StoreFormEntryInput =
+	| {
+			journalId: string;
+			date: string;
+			entryType: "daily";
+			formEntry: FormEntry;
+	  }
+	| {
+			journalId: string;
+			date: string;
+			entryType: "quick";
+			formEntry: QuickFormEntry;
+	  };
+
+export function storeFormEntry(input: StoreFormEntryInput): Promise<DayRecord> {
 	return nativeWrite(
 		() => client().storeFormEntry.mutate(input),
 		(result) => [

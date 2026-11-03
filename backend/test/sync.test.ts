@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAppRouter } from "../../shared/router.js";
 import { nodeFsStore } from "../src/fsStore.js";
-import { FieldType, type FieldSubmission } from "../../shared/types.js";
+import type { FieldSubmission } from "../../shared/types.js";
 
 // Two independent FileStore instances share no disk, simulating a server and an
 // offline-capable device. The device calls the *server's* sync procedures (the
@@ -58,12 +58,15 @@ const dayRecordFixture = (date: string) => ({
 	dailyFormEntry: {
 		id: "daily-1",
 		formId: "daily-form",
+		formConfiguration: { id: "daily-form", groups: [] },
 		submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 	},
 	quickFormEntries: [
 		{
 			id: "quick-1",
 			formId: "quick-form",
+			formConfiguration: { id: "quick-form", groups: [] },
+			time: "12:34:56",
 			submissions: [fieldSubmissionFixture("v2", "tired", "false")],
 		},
 	],
@@ -75,13 +78,7 @@ const fieldSubmissionFixture = (
 	value: string,
 ): FieldSubmission => ({
 	id,
-	fieldConfig: {
-		id: fieldId,
-		name: `Field ${fieldId}`,
-		label: `Field ${fieldId}`,
-		summary: false,
-		type: FieldType.Text,
-	},
+	fieldId,
 	value,
 });
 

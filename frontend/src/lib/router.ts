@@ -65,7 +65,7 @@ export const router = createRouter({
 			props: true,
 		},
 		{
-			path: "/entries/:journalId/form/:entryType",
+			path: "/entries/:journalId/form/:entryType/:date?",
 			name: "journalForm",
 			component: () => import("../components/views/JournalFormView.vue"),
 			props: true,

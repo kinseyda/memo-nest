@@ -3,11 +3,15 @@ import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
-import { hasOptions } from "@/lib/formConfig";
+import {
+	formConfigurationsDiffer,
+	hasOptions,
+	snapshotFormConfiguration,
+} from "@/lib/formConfig";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { Save, X } from "@lucide/vue";
+import { Clock, Save, X } from "@lucide/vue";
 import FormField from "../fields/FormField.vue";
 import type { FieldModelValue } from "../fields";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
@@ -16,12 +20,18 @@ import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
 import { FieldType } from "@shared/types";
+import { formatTimeOfDay } from "@shared/time";
 import type {
 	DayRecord,
 	FormFieldConfiguration,
 	FormConfiguration,
+	FormEntry,
 	JournalConfiguration,
 } from "@shared/types";
+
+// Day records are keyed by YYYY-MM-DD; anything else in the route falls back
+// to today instead of asking the repository for an impossible date.
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export default defineComponent({
 	name: "JournalFormView",
@@ -30,6 +40,7 @@ export default defineComponent({
 		Label,
 		Spinner,
 		FormField,
+		Clock,
 		Save,
 		X,
 		FloatingActionButton,
@@ -41,6 +52,9 @@ export default defineComponent({
 	props: {
 		journalId: { type: String, required: true },
 		entryType: { type: String, required: true },
+		// The day to write, set when editing an existing entry. Absent for a
+		// new entry, which belongs to today.
+		date: { type: String, default: "" },
 	},
 	data() {
 		return {
@@ -49,6 +63,17 @@ export default defineComponent({
 			// bind natively, booleans as booleans, multiselects and pill boxes
 			// as option lists.
 			fieldValues: {} as Record<string, FieldModelValue>,
+			// The clock the quick form will stamp onto its entry. Ticking it
+			// keeps the heading honest while the user fills the form, and the
+			// same value is what submitEntry stores.
+			submissionTime: formatTimeOfDay(),
+			timeTimer: null as ReturnType<typeof setInterval> | null,
+			// The stored entry being edited, kept so the form can offer the
+			// configuration it was submitted with.
+			submittedEntry: null as FormEntry | null,
+			// True while the form shows the configuration captured with the
+			// entry instead of the journal's current one.
+			showHistoricForm: false,
 			loading: false,
 			submitting: false,
 			error: null as string | null,
@@ -64,6 +89,62 @@ export default defineComponent({
 		formEntryType(): "daily" | "quick" {
 			return this.entryType === "daily" ? "daily" : "quick";
 		},
+		// The form layout captured with the entry when it was submitted.
+		historicFormConfiguration(): FormConfiguration | null {
+			return this.submittedEntry?.formConfiguration ?? null;
+		},
+		// Only an existing submission whose form has changed since offers the
+		// history toggle; a new entry has nothing to compare against.
+		canToggleHistoricForm(): boolean {
+			if (!this.formConfiguration || !this.historicFormConfiguration) {
+				return false;
+			}
+			return formConfigurationsDiffer(
+				this.formConfiguration,
+				this.historicFormConfiguration,
+			);
+		},
+		formVersionLabel(): string {
+			return this.showHistoricForm ? "Original" : "Current";
+		},
+		// The fields on screen: the captured form while its history is shown,
+		// otherwise the live journal configuration.
+		activeFormConfiguration(): FormConfiguration | null {
+			return this.showHistoricForm && this.historicFormConfiguration
+				? this.historicFormConfiguration
+				: this.formConfiguration;
+		},
+		// A date parameter means the daily form was opened from an existing
+		// entry. A quick entry is only editable through its explicit query id,
+		// so an untouched "add quick entry" visit stays a new write.
+		isEditingDaily(): boolean {
+			return this.formEntryType === "daily" && DATE_PATTERN.test(this.date);
+		},
+		quickEntryId(): string | null {
+			const id = this.$route.query.quickEntryId;
+			return typeof id === "string" && id !== "" ? id : null;
+		},
+		isEditingQuick(): boolean {
+			return (
+				this.formEntryType === "quick" &&
+				this.quickEntryId !== null &&
+				DATE_PATTERN.test(this.date)
+			);
+		},
+		isEditing(): boolean {
+			return this.isEditingDaily || this.isEditingQuick;
+		},
+		entryDate(): string {
+			return this.isEditing ? this.date : this.todayDateString();
+		},
+		formSubheading(): string {
+			const formKind = this.formEntryType === "daily" ? "Daily" : "Quick";
+			const parts = [`${formKind} form`, this.entryDate];
+			if (this.formEntryType === "quick") {
+				parts.push(this.submissionTime);
+			}
+			return parts.join(" · ");
+		},
 	},
 	watch: {
 		journalId: {
@@ -73,19 +154,33 @@ export default defineComponent({
 			},
 		},
 	},
+	mounted() {
+		this.timeTimer = setInterval(() => {
+			// An edited quick entry keeps the time it was originally captured
+			// at; only a new entry follows the clock.
+			if (!this.isEditingQuick) {
+				this.submissionTime = formatTimeOfDay();
+			}
+		}, 1000);
+	},
+	beforeUnmount() {
+		if (this.timeTimer !== null) clearInterval(this.timeTimer);
+	},
 	methods: {
 		async loadJournal() {
 			this.loading = true;
 			this.journal = null;
 			this.error = null;
 			this.fieldValues = {};
+			this.submittedEntry = null;
+			this.showHistoricForm = false;
 			try {
-				// The config and today's existing daily entry are independent
-				// reads, so they are issued together and batched into one
-				// round-trip rather than one after the other.
+				// The config and the target date's existing entry are
+				// independent reads, so they are issued together and batched into
+				// one round-trip rather than one after the other.
 				const [journal] = await Promise.all([
 					repository.getJournalConfig({ journalId: this.journalId }),
-					this.preloadDailyEntry(),
+					this.preloadEntry(),
 				]);
 				this.journal = journal;
 			} catch (error) {
@@ -94,22 +189,51 @@ export default defineComponent({
 				this.loading = false;
 			}
 		},
-		// The daily form is a single entry per day, so when one is already
-		// recorded the fields open editable with its saved responses.
+		async preloadEntry() {
+			if (this.formEntryType === "daily") {
+				await this.preloadDailyEntry();
+				return;
+			}
+			await this.preloadQuickEntry();
+		},
+		// The daily form is a single entry per day, so when the date already
+		// has one the fields open editable with its saved responses.
 		async preloadDailyEntry() {
-			if (this.entryType !== "daily") return;
 			try {
 				const record: DayRecord = await repository.getDayRecord({
 					journalId: this.journalId,
-					date: this.todayDateString(),
+					date: this.entryDate,
 				});
+				this.submittedEntry = record.dailyFormEntry ?? null;
 				for (const submission of record.dailyFormEntry?.submissions ?? []) {
-					this.fieldValues[submission.fieldConfig.id] = submission.value;
+					this.fieldValues[submission.fieldId] = submission.value;
 				}
 			} catch {
 				// No prior submission for today (or it is unreachable):
 				// start from a blank form.
 			}
+		},
+		// An edited quick entry opens with the responses and capture time it
+		// was stored with, which submitEntry then writes back under its id.
+		async preloadQuickEntry() {
+			if (!this.isEditingQuick || this.quickEntryId === null) return;
+			const record: DayRecord = await repository.getDayRecord({
+				journalId: this.journalId,
+				date: this.entryDate,
+			});
+			const entry = record.quickFormEntries.find(
+				(candidate) => candidate.id === this.quickEntryId,
+			);
+			if (!entry) {
+				throw new Error(
+					`Quick entry ${this.quickEntryId} was not found on ${this.entryDate}.`,
+				);
+			}
+			this.submittedEntry = entry;
+			for (const submission of entry.submissions) {
+				this.fieldValues[submission.fieldId] = submission.value;
+			}
+			this.submissionTime = entry.time;
 		},
 		todayDateString(): string {
 			const today = new Date();
@@ -120,6 +244,9 @@ export default defineComponent({
 		},
 		updateFieldValue(fieldId: string, value: FieldModelValue) {
 			this.fieldValues[fieldId] = value;
+		},
+		toggleHistoricForm() {
+			this.showHistoricForm = !this.showHistoricForm;
 		},
 		// Coerce the live value into what a FieldSubmission persists: booleans
 		// and selected option lists stay structured, everything else
@@ -144,34 +271,73 @@ export default defineComponent({
 			this.submitting = true;
 			this.error = null;
 			try {
-				const dateStr = this.todayDateString();
-				const fields =
-					this.formConfiguration?.groups.flatMap((group) => group.fields) ?? [];
+				const dateStr = this.entryDate;
+				const form = this.activeFormConfiguration;
+				if (!form) throw new Error("The journal form is not loaded.");
+				const fields = form.groups.flatMap((group) => group.fields);
 				const submissions = fields.map((field) => ({
 					id: crypto.randomUUID(),
-					// Snapshot the field's current configuration so the
-					// stored value stays displayable even if the journal
-					// configuration changes later.
-					fieldConfig: { ...field },
+					// The entry snapshot above is the single source of field
+					// configuration; the answer only points at its field.
+					fieldId: field.id,
 					value: this.serializeFieldValue(field, this.fieldValues[field.id]),
 				}));
-				await repository.storeFormEntry({
-					journalId: this.journalId,
-					date: dateStr,
-					entryType: this.formEntryType,
-					formEntry: {
-						id: crypto.randomUUID(),
-						formId: this.formConfiguration?.id ?? "",
-						submissions,
-					},
-				});
-				toast.success(
-					`${this.formEntryType === "daily" ? "Daily" : "Quick"} entry added.`,
+				const formEntry = {
+					// Reusing the edited entry's id is what makes the store
+					// replace that quick entry instead of appending a copy.
+					id:
+						this.isEditingQuick && this.quickEntryId
+							? this.quickEntryId
+							: crypto.randomUUID(),
+					formId: form.id,
+					// Record the layout being edited, so reopening the entry later
+					// can show this form again even if the journal configuration
+					// moves on.
+					formConfiguration: snapshotFormConfiguration(form),
+					submissions,
+				};
+				// A quick entry records when it was captured; the day record
+				// supplies the calendar date.
+				const record = await repository.storeFormEntry(
+					this.formEntryType === "quick"
+						? {
+								journalId: this.journalId,
+								date: dateStr,
+								entryType: "quick",
+								formEntry: {
+									...formEntry,
+									time: this.submissionTime,
+								},
+							}
+						: {
+								journalId: this.journalId,
+								date: dateStr,
+								entryType: "daily",
+								formEntry,
+							},
 				);
-				await this.$router.push({
-					name: "journalEntries",
-					params: { journalId: this.journalId },
-				});
+				toast.success(
+					`${this.formEntryType === "daily" ? "Daily" : "Quick"} entry ${
+						this.isEditing ? "updated" : "added"
+					}.`,
+				);
+				// An edit returns to the entry that was open, so the saved
+				// responses are visible immediately; a new entry still lands on
+				// the journal list.
+				await this.$router.push(
+					this.isEditing
+						? {
+								name: "journalEntryDetail",
+								params: {
+									journalId: this.journalId,
+									dayRecordId: record.id,
+								},
+							}
+						: {
+								name: "journalEntries",
+								params: { journalId: this.journalId },
+							},
+				);
 			} catch (error) {
 				this.error = errorMessage(error);
 				toast.error(this.error ?? "Failed to store entry.");
@@ -210,48 +376,70 @@ export default defineComponent({
 
 		<template v-else-if="journal && formConfiguration">
 			<FadeTransition>
-			<!-- pb-24 reserves the band the form FAB occupies (2rem offset plus its
+				<!-- pb-24 reserves the band the form FAB occupies (2rem offset plus its
 			     4rem height) so the last field can always be scrolled clear of it
 			     instead of being permanently covered. -->
-			<form
-				@submit.prevent="submitEntry"
-				class="flex flex-col gap-4 pb-24"
-			>
-			<div>
-				<h2 class="heading">{{ journal.name }}</h2>
-				<p class="muted mt-1">
-					{{ formEntryType === "daily" ? "Daily" : "Quick" }} form
-				</p>
-			</div>
+				<form @submit.prevent="submitEntry" class="flex flex-col gap-4 pb-24">
+					<div class="row-between items-start gap-2">
+						<div class="min-w-0">
+							<h2 class="heading">{{ journal.name }}</h2>
+							<p class="muted mt-1">{{ formSubheading }}</p>
+						</div>
+						<div
+							v-if="canToggleHistoricForm"
+							class="flex shrink-0 items-center gap-2"
+						>
+							<span class="eyebrow">{{ formVersionLabel }}</span>
+							<Button
+								type="button"
+								:variant="showHistoricForm ? 'secondary' : 'outline'"
+								size="icon"
+								:aria-pressed="showHistoricForm"
+								:aria-label="
+									showHistoricForm
+										? 'Show current form'
+										: 'Show form as submitted'
+								"
+								:title="
+									showHistoricForm
+										? 'Show current form'
+										: 'Show form as submitted'
+								"
+								@click="toggleHistoricForm"
+							>
+								<Clock class="size-4" />
+							</Button>
+						</div>
+					</div>
 
-			<div
-				v-for="group in formConfiguration.groups"
-				:key="group.id"
-				class="panel flex flex-col gap-8"
-			>
-				<p class="eyebrow">
-					{{ group.name }}
-				</p>
+					<div
+						v-for="group in activeFormConfiguration?.groups ?? []"
+						:key="group.id"
+						class="panel flex flex-col gap-8"
+					>
+						<p v-if="group.name" class="eyebrow">
+							{{ group.name }}
+						</p>
 
-				<div
-					v-for="field in group.fields"
-					:key="field.id"
-					class="flex flex-col gap-1.5"
-				>
-					<Label :for="field.id">
-						{{ field.label }}
-					</Label>
+						<div
+							v-for="field in group.fields"
+							:key="field.id"
+							class="flex flex-col gap-1.5"
+						>
+							<Label :for="field.id">
+								{{ field.label }}
+							</Label>
 
-					<FormField
-						:id="field.id"
-						:field="field"
-						:model-value="fieldValues[field.id]"
-						@update:model-value="updateFieldValue(field.id, $event)"
-					/>
-				</div>
-			</div>
-		</form>
-		</FadeTransition>
+							<FormField
+								:id="field.id"
+								:field="field"
+								:model-value="fieldValues[field.id]"
+								@update:model-value="updateFieldValue(field.id, $event)"
+							/>
+						</div>
+					</div>
+				</form>
+			</FadeTransition>
 		</template>
 		<!-- Anchored to the layout's content container through PageTransition's
 		     overlay slot, so the button sits outside the animated section whose

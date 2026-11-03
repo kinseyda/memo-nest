@@ -1,5 +1,7 @@
 import * as repository from "@/lib/repository";
+import { snapshotFormConfiguration } from "@/lib/formConfig";
 import { FieldType } from "@shared/types";
+import { formatTimeOfDay } from "@shared/time";
 import type {
 	FormEntry,
 	FormFieldConfiguration,
@@ -45,7 +47,9 @@ const SENTENCES = [
 	"Watched a movie and relaxed in the evening.",
 ];
 
-function randomFieldValue(field: FormFieldConfiguration): string | boolean | string[] {
+function randomFieldValue(
+	field: FormFieldConfiguration,
+): string | boolean | string[] {
 	switch (field.type) {
 		case FieldType.Boolean:
 			return Math.random() < 0.5;
@@ -79,18 +83,30 @@ function randomFieldValue(field: FormFieldConfiguration): string | boolean | str
 }
 
 function buildEntry(form: FormConfiguration): FormEntry {
-	const submissions = form.groups.flatMap((group) => group.fields).map((field) => ({
-		id: crypto.randomUUID(),
-		// Snapshot the field's current configuration just like a real
-		// submission, so the seeded data survives config edits the same way.
-		fieldConfig: { ...field },
-		value: randomFieldValue(field),
-	}));
+	const submissions = form.groups
+		.flatMap((group) => group.fields)
+		.map((field) => ({
+			id: crypto.randomUUID(),
+			fieldId: field.id,
+			value: randomFieldValue(field),
+		}));
 	return {
 		id: crypto.randomUUID(),
 		formId: form.id,
+		formConfiguration: snapshotFormConfiguration(form),
 		submissions,
 	};
+}
+
+function randomTimeOfDay(): string {
+	const at = new Date();
+	at.setHours(
+		randomIntInclusive(0, 23),
+		randomIntInclusive(0, 59),
+		randomIntInclusive(0, 59),
+		0,
+	);
+	return formatTimeOfDay(at);
 }
 
 function dateStringDaysAgo(days: number): string {
@@ -133,7 +149,10 @@ export async function seedJournalDays(
 					journalId,
 					date,
 					entryType: "quick",
-					formEntry: buildEntry(quick),
+					formEntry: {
+						...buildEntry(quick),
+						time: randomTimeOfDay(),
+					},
 				});
 			}
 		}
