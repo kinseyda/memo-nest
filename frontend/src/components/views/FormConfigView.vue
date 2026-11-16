@@ -19,7 +19,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { hydrateOptions, serializeForm, validateForm } from "@/lib/formConfig";
+import {
+	formConfigurationsDiffer,
+	hydrateOptions,
+	serializeForm,
+	snapshotFormConfiguration,
+	validateForm,
+} from "@/lib/formConfig";
 import type {
 	FormConfiguration,
 	JournalConfiguration,
@@ -36,15 +42,19 @@ const FORM_CONFIG_KEYS = {
 
 // The config dialog adapts to the layout with Tailwind's `md` breakpoint:
 // below md (where the nav dock shows) the dialog owns the screen, at md it
-// becomes a centered dialog that clips to the viewport so tall configs scroll
-// inside instead of offscreen.
+// becomes a centered dialog that fills the viewport height less a one-rem
+// gutter on each side. Holding that height keeps the footer in place and
+// leaves the editor's slack below the last control, so short configs don't
+// render as a small dialog that grows as groups are added.
 const CONFIG_DIALOG_CLASS =
-	"m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0 sm:max-w-none md:h-auto md:max-h-[calc(100dvh-2rem)] md:max-w-4xl md:overflow-hidden md:rounded-lg md:border";
+	"m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0 sm:max-w-none md:h-[calc(100dvh-2rem)] md:max-w-4xl md:overflow-hidden md:rounded-lg md:border";
 
 // The dock layout's dialog owns the screen, so its body scrolls instead of the
 // overlay; the sidebar dialog applies the same scrolling to the same body.
+// Equal side padding keeps the scrollbar in its own lane at the far right,
+// clear of the fields, with the same gutter on the left.
 const CONFIG_EDITOR_CLASS =
-	"flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto pb-8 pr-1 md:pb-0 md:pr-0";
+	"flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-8 md:pb-0";
 
 export default defineComponent({
 	name: "FormConfigView",
@@ -73,6 +83,14 @@ export default defineComponent({
 			configOpen: false,
 			dailyForm: null as FormConfiguration | null,
 			quickForm: null as FormConfiguration | null,
+			// The serialized form the server holds, so the footer can tell whether
+			// the draft would change anything (a reorder included).
+			dailySaved: null as FormConfiguration | null,
+			quickSaved: null as FormConfiguration | null,
+			formOptions: [
+				{ value: "daily", label: "Daily" },
+				{ value: "quick", label: "Quick" },
+			] as { value: "daily" | "quick"; label: string }[],
 			// Multiselect field options are typed as a comma/newline separated
 			// string while editing and parsed into options when saving.
 			optionTexts: {} as Record<string, string>,
@@ -84,6 +102,27 @@ export default defineComponent({
 		};
 	},
 	computed: {
+		activeForm(): FormConfiguration | null {
+			if (this.editingForm === "daily") return this.dailyForm;
+			if (this.editingForm === "quick") return this.quickForm;
+			return null;
+		},
+		activeSaved(): FormConfiguration | null {
+			if (this.editingForm === "daily") return this.dailySaved;
+			if (this.editingForm === "quick") return this.quickSaved;
+			return null;
+		},
+		// The serialized draft is exactly what Save writes, so comparing it with
+		// the last saved copy is what tells the footer whether anything changed.
+		formDirty(): boolean {
+			const form = this.activeForm;
+			const saved = this.activeSaved;
+			if (!form || !saved) return false;
+			return formConfigurationsDiffer(
+				serializeForm(form, this.optionTexts),
+				saved,
+			);
+		},
 		configDialogClass() {
 			return CONFIG_DIALOG_CLASS;
 		},
@@ -122,6 +161,14 @@ export default defineComponent({
 			this.configOpen = false;
 			this.resetEditor();
 		},
+		// Switches the dialog between the journal's two forms without closing it.
+		// Both drafts stay loaded, and clearing the error leaves a load or save
+		// failure behind for the editor rather than replacing it for good.
+		selectForm(which: "daily" | "quick") {
+			if (this.saving) return;
+			this.editingForm = which;
+			this.error = null;
+		},
 		// Clears the per-journal editor state so the editor and the error
 		// banner start fresh for the next opened config.
 		resetEditor() {
@@ -129,6 +176,8 @@ export default defineComponent({
 			this.journal = null;
 			this.dailyForm = null;
 			this.quickForm = null;
+			this.dailySaved = null;
+			this.quickSaved = null;
 			this.optionTexts = {};
 			this.editingForm = "";
 			this.configuringId = null;
@@ -160,6 +209,14 @@ export default defineComponent({
 				this.optionTexts = {};
 				hydrateOptions(config.dailyFormConfiguration, this.optionTexts);
 				hydrateOptions(config.quickFormConfiguration, this.optionTexts);
+				// The saved baseline is the serialized form, matching what Save
+				// writes back.
+				this.dailySaved = snapshotFormConfiguration(
+					serializeForm(config.dailyFormConfiguration, this.optionTexts),
+				);
+				this.quickSaved = snapshotFormConfiguration(
+					serializeForm(config.quickFormConfiguration, this.optionTexts),
+				);
 			} catch (error) {
 				this.error = errorMessage(error);
 			} finally {
@@ -193,8 +250,10 @@ export default defineComponent({
 				// option drafts.
 				if (which === "daily") {
 					this.dailyForm = serialized;
+					this.dailySaved = snapshotFormConfiguration(serialized);
 				} else {
 					this.quickForm = serialized;
+					this.quickSaved = snapshotFormConfiguration(serialized);
 				}
 				hydrateOptions(serialized, this.optionTexts);
 				// The list holds only what a journal card renders, so a renamed
@@ -238,7 +297,6 @@ export default defineComponent({
 			:configurable="true"
 			@delete="deleteJournal"
 			@configure-daily="editForm($event, 'daily')"
-			@configure-quick="editForm($event, 'quick')"
 		/>
 
 		<Dialog :open="configOpen" @update:open="closeConfig">
@@ -249,6 +307,34 @@ export default defineComponent({
 						Building the {{ editingForm }} form for "{{ journal.name }}".
 					</DialogDescription>
 				</DialogHeader>
+
+				<!-- Editing both forms from one dialog saves closing it and picking
+				     the other form off the journal card. -->
+				<div
+					v-if="journal && editingForm"
+					class="flex flex-wrap items-center gap-3"
+				>
+					<div
+						role="group"
+						aria-label="Form to configure"
+						class="flex items-center gap-1 rounded-lg bg-muted p-1"
+					>
+						<Button
+							v-for="option in formOptions"
+							:key="option.value"
+							size="sm"
+							:variant="editingForm === option.value ? 'default' : 'ghost'"
+							:aria-pressed="editingForm === option.value"
+							:disabled="saving !== ''"
+							@click="selectForm(option.value)"
+						>
+							{{ option.label }}
+						</Button>
+					</div>
+					<p v-if="formDirty" class="text-xs text-muted-foreground">
+						Unsaved changes
+					</p>
+				</div>
 
 				<template v-if="loadingConfig">
 					<FadeTransition>
@@ -281,7 +367,11 @@ export default defineComponent({
 					v-if="journal && dailyForm && quickForm"
 					class="border-t border-border pt-4"
 				>
-					<Button type="button" :disabled="saving !== ''" @click="saveCurrent">
+					<Button
+						type="button"
+						:disabled="saving !== '' || !formDirty"
+						@click="saveCurrent"
+					>
 						{{ saving ? "Saving…" : "Save" }}
 					</Button>
 				</DialogFooter>

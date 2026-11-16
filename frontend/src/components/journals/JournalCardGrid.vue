@@ -1,6 +1,6 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { MoreVerticalIcon, Trash2Icon } from "@lucide/vue";
+import { MoreVerticalIcon, SquarePenIcon, Trash2Icon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import SelectableCard from "@/components/journals/SelectableCard.vue";
 import LoadingState from "@/components/LoadingState.vue";
@@ -28,6 +28,7 @@ export default defineComponent({
 	components: {
 		Button,
 		MoreVerticalIcon,
+		SquarePenIcon,
 		Trash2Icon,
 		SelectableCard,
 		LoadingState,
@@ -59,8 +60,8 @@ export default defineComponent({
 		// list passes an offline-aware message so an empty device store is not
 		// read as an account with no journals.
 		emptyText: { type: String, default: "No journals yet." },
-		// Show per-form edit buttons on each card. Used on the form
-		// configuration page; the journals page only opens the journal.
+		// Make a card open the journal's form editor rather than the journal.
+		// Used on the form configuration page.
 		configurable: { type: Boolean, default: false },
 		// The journal whose config dialog is open, so its menu can be
 		// disabled while editing.
@@ -74,7 +75,7 @@ export default defineComponent({
 			default: () => ({}),
 		},
 	},
-	emits: ["select", "delete", "configure-daily", "configure-quick"],
+	emits: ["select", "delete", "configure-daily"],
 	data() {
 		// Deleting starts from a menu item, which is gone by the time the
 		// confirmation is answered, so the journal being confirmed is held here
@@ -90,7 +91,13 @@ export default defineComponent({
 		};
 	},
 	methods: {
-		selectJournal(journal: JournalListItem) {
+		// The whole card is the action: it opens the journal, or that journal's
+		// form editor on the configuration page.
+		activate(journal: JournalListItem) {
+			if (this.configurable) {
+				this.$emit("configure-daily", journal);
+				return;
+			}
 			this.$emit("select", journal);
 		},
 		askDelete(journal: JournalListItem) {
@@ -108,12 +115,6 @@ export default defineComponent({
 			this.deleteOpen = false;
 			if (!journal) return;
 			this.$emit("delete", journal);
-		},
-		configureDaily(journal: JournalListItem) {
-			this.$emit("configure-daily", journal);
-		},
-		configureQuick(journal: JournalListItem) {
-			this.$emit("configure-quick", journal);
 		},
 		// The card subtitle, or null when this journal's count is unknown.
 		entryLabel(journal: JournalListItem): string | null {
@@ -139,20 +140,25 @@ export default defineComponent({
 				v-for="(journal, index) in journals"
 				:key="journal.id"
 				as="article"
-				:selectable="!configurable"
 				:entrance-index="index"
 				:aria-label="
-					configurable ? undefined : `Select journal ${journal.name}`
+					configurable
+						? `Configure forms for ${journal.name}`
+						: `Select journal ${journal.name}`
 				"
-				@select="selectJournal(journal)"
+				@select="activate(journal)"
 			>
 				<div class="row-between">
 					<div>
-						<h2 class="heading">{{ journal.name }}</h2>
-						<p
-							v-if="entryLabel(journal)"
-							class="text-sm text-muted-foreground"
-						>
+						<div class="flex items-center gap-2">
+							<SquarePenIcon
+								v-if="configurable"
+								class="size-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>
+							<h2 class="heading">{{ journal.name }}</h2>
+						</div>
+						<p v-if="entryLabel(journal)" class="text-sm text-muted-foreground">
 							{{ entryLabel(journal) }}
 						</p>
 					</div>
@@ -179,27 +185,6 @@ export default defineComponent({
 							</DropdownMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
-				</div>
-
-				<div v-if="configurable" class="mt-3 flex flex-wrap items-center gap-2">
-					<Button
-						variant="outline"
-						size="sm"
-						:disabled="configuringId !== null || deletingId !== null"
-						:aria-label="`Edit daily form for ${journal.name}`"
-						@click="configureDaily(journal)"
-					>
-						Edit daily form
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						:disabled="configuringId !== null || deletingId !== null"
-						:aria-label="`Edit quick form for ${journal.name}`"
-						@click="configureQuick(journal)"
-					>
-						Edit quick form
-					</Button>
 				</div>
 			</SelectableCard>
 		</div>

@@ -135,3 +135,5 @@ Other preferences:
   used, but should never be added to the project without prior confirmation from
   a human reviewer. All new dependencies must be approved by a human reviewer
   before being added to the project.
+- If running commands that modify the system state (e.g. `npm install`, `docker
+  compose up`, etc.), the state should be returned to how you found it.

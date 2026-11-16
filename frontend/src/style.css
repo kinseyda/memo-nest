@@ -567,6 +567,20 @@ html[data-no-motion] *::after {
 		@apply overflow-auto rounded-xl border border-border bg-background p-4 text-xs text-muted-foreground;
 	}
 
+	.drag-ghost {
+		@apply opacity-30;
+	}
+
+	/* sortablejs clones the chosen item for the fallback ghost, so a ring here
+	   would outline both the placeholder and the dragged copy. */
+	.drag-chosen {
+		@apply shadow-lg;
+	}
+
+	.drag-fallback {
+		@apply rounded-md bg-card shadow-2xl;
+	}
+
 	.recovery-code {
 		@apply rounded-md bg-muted px-3 py-1.5 font-mono text-sm text-foreground;
 	}
