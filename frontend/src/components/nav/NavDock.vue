@@ -1,6 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import SyncControl from "@/components/SyncControl.vue";
+import NavActiveHighlight from "@/components/nav/NavActiveHighlight.vue";
 import { MotionSpan, NAV_ACTIVE_SCALE } from "@/lib/motion";
 import { NAV_ITEMS, isNavItemActive, type NavItem } from "@/lib/navigation";
 
@@ -8,6 +9,7 @@ export default defineComponent({
 	name: "NavDock",
 	components: {
 		SyncControl,
+		NavActiveHighlight,
 		MotionSpan,
 	},
 	data() {
@@ -41,15 +43,20 @@ export default defineComponent({
 			<RouterLink
 				v-for="item in menu"
 				:key="item.routeName"
-				class="nav-link flex h-full w-full flex-col items-center gap-1"
-				:class="{ 'bg-accent text-accent-foreground': isActive(item) }"
+				class="nav-link relative flex h-full w-full flex-col items-center gap-1"
+				:class="{ 'text-accent-foreground': isActive(item) }"
 				:aria-current="isActive(item) ? 'page' : undefined"
 				:to="{ name: item.routeName }"
 			>
-				<MotionSpan class="inline-flex" :animate="iconPose(item)">
+				<NavActiveHighlight
+					v-if="isActive(item)"
+					surface="dock"
+					class="rounded-lg bg-accent"
+				/>
+				<MotionSpan class="relative inline-flex" :animate="iconPose(item)">
 					<component :is="item.icon" class="h-8 w-8" />
 				</MotionSpan>
-				<span class="text-xs">
+				<span class="relative text-xs">
 					{{ item.title }}
 				</span>
 			</RouterLink>

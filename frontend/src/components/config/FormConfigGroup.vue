@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import FormConfigFieldRow from "@/components/config/FormConfigFieldRow.vue";
 import SortableList from "@/components/config/SortableList.vue";
+import { HIDDEN, VISIBLE, MotionLi, staggerTransition } from "@/lib/motion";
+import type { Transition } from "@/lib/motion";
 import { FieldType } from "@shared/types";
 import type { FieldGroup, FormFieldConfiguration } from "@shared/types";
 
@@ -18,6 +20,7 @@ export default defineComponent({
 		GripVerticalIcon,
 		Input,
 		Label,
+		MotionLi,
 		PlusIcon,
 		SortableList,
 		Trash2Icon,
@@ -34,6 +37,18 @@ export default defineComponent({
 	},
 	emits: ["remove"],
 	computed: {
+		hidden() {
+			return HIDDEN;
+		},
+		visible() {
+			return VISIBLE;
+		},
+		// A group added from the button below rises into place. Existing groups
+		// keep their keys and so are left alone; the motion seam resolves this
+		// to the instant swap while animations are disabled.
+		entrance(): Transition | undefined {
+			return staggerTransition(0);
+		},
 		groupLabel(): string {
 			return this.group.name.trim();
 		},
@@ -72,7 +87,12 @@ export default defineComponent({
 	<!-- overflow-clip trims the header to the card's rounded corners; clip
 	     rather than hidden, which would turn the card into a scroll container
 	     and stop the header sticking to the dialog body. -->
-	<li class="overflow-clip rounded-lg border border-border bg-muted/40">
+	<MotionLi
+		:initial="hidden"
+		:animate="visible"
+		:transition="entrance"
+		class="overflow-clip rounded-lg border border-border bg-muted/40"
+	>
 		<!-- The header sticks to the top of the scrolling dialog body, so a long
 		     group keeps its name and actions in view while its fields scroll. -->
 		<div
@@ -150,5 +170,5 @@ export default defineComponent({
 				No fields yet. Add a field to start this group.
 			</p>
 		</div>
-	</li>
+	</MotionLi>
 </template>

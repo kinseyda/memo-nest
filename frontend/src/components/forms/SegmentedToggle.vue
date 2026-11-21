@@ -1,6 +1,8 @@
 <script lang="ts">
 import { defineComponent } from "vue";
-import { Motion, THUMB_HIDDEN } from "@/lib/motion";
+import { DEFAULT_TRANSITION, Motion, SLIDE_SPRING } from "@/lib/motion";
+import type { Transition } from "@/lib/motion";
+import { useAnimationsStore } from "@/stores/animations";
 
 export interface SegmentedToggleOption {
 	value: string;
@@ -12,7 +14,9 @@ export interface SegmentedToggleOption {
 // styling the button itself, so switching modes reads as one control moving
 // rather than two buttons repainting. `compact` shrinks it to a
 // toolbar-sized control for use inside a form field, where the full-width
-// default would dominate.
+// default would dominate. `filled` draws the highlight as a solid primary
+// pill inside a bordered track, matching the sign-in view's full-width tab
+// select.
 export default defineComponent({
 	name: "SegmentedToggle",
 	components: { Motion },
@@ -23,6 +27,11 @@ export default defineComponent({
 			required: true,
 		},
 		compact: { type: Boolean, default: false },
+		variant: {
+			type: String as () => "tinted" | "filled",
+			default: "tinted",
+		},
+		disabled: { type: Boolean, default: false },
 	},
 	emits: ["update:modelValue"],
 	data() {
@@ -41,12 +50,30 @@ export default defineComponent({
 		// wide as the buttons need (grid-flow-col places them in a single row
 		// without forcing a column count, so a third option would still fit).
 		groupClass(): string {
-			return this.compact
+			const layout = this.compact
 				? "inline-grid w-auto grid-flow-col"
 				: "grid grid-cols-2";
+			return this.variant === "filled"
+				? `${layout} relative gap-1 rounded-lg border border-border bg-muted/30 p-1`
+				: `${layout} relative gap-2`;
+		},
+		thumbClass(): string {
+			return this.variant === "filled"
+				? "pointer-events-none absolute top-0 left-0 rounded-md bg-primary"
+				: "pointer-events-none absolute top-0 left-0 rounded-lg border border-primary bg-primary/10";
 		},
 		buttonClass(): string {
-			return this.compact ? "px-2.5 py-1 text-xs" : "px-3 py-2 text-sm";
+			const size = this.compact ? "px-2.5 py-1 text-xs" : "px-3 py-2 text-sm";
+			const shape =
+				this.variant === "filled"
+					? "rounded-md"
+					: "rounded-lg border border-transparent";
+			return `relative cursor-pointer font-medium disabled:cursor-not-allowed ${shape} ${size}`;
+		},
+		activeClass(): string {
+			return this.variant === "filled"
+				? "text-primary-foreground"
+				: "text-primary";
 		},
 		thumbPose() {
 			return {
@@ -54,11 +81,30 @@ export default defineComponent({
 				y: this.thumb.y,
 				width: this.thumb.width,
 				height: this.thumb.height,
-				opacity: this.thumbReady ? 1 : 0,
+				opacity: 1,
+				scale: 1,
 			};
 		},
-		thumbHidden() {
-			return THUMB_HIDDEN;
+		// The highlight mounts only once measured, so its entrance starts from
+		// its own measured box growing from the centre. Animating the geometry
+		// from an empty box would grow it out of the track's top-left corner
+		// before it has been placed.
+		thumbInitial() {
+			return { ...this.thumbPose, opacity: 0, scale: 0.9 };
+		},
+		// Only the slide between tabs is quickened; the entrance keeps the shared
+		// default spring. Undefined while animations are disabled so every value
+		// inherits the root zero-duration transition and snaps.
+		thumbTransition(): Transition | undefined {
+			if (useAnimationsStore().disabled) return undefined;
+			return {
+				x: SLIDE_SPRING,
+				y: SLIDE_SPRING,
+				width: SLIDE_SPRING,
+				height: SLIDE_SPRING,
+				opacity: DEFAULT_TRANSITION,
+				scale: DEFAULT_TRANSITION,
+			};
 		},
 	},
 	watch: {
@@ -95,6 +141,7 @@ export default defineComponent({
 			this.thumbReady = true;
 		},
 		select(option: SegmentedToggleOption) {
+			if (this.disabled) return;
 			if (option.value !== this.modelValue) {
 				this.$emit("update:modelValue", option.value);
 			}
@@ -105,24 +152,26 @@ export default defineComponent({
 
 <template>
 	<div>
-		<div ref="track" class="relative gap-2" :class="groupClass">
+		<div ref="track" class="relative" :class="groupClass">
 			<Motion
-				class="pointer-events-none absolute top-0 left-0 rounded-lg border border-primary bg-primary/10"
-				:initial="thumbHidden"
+				v-if="thumbReady"
+				:class="thumbClass"
+				:initial="thumbInitial"
 				:animate="thumbPose"
+				:transition="thumbTransition"
 			/>
 			<button
 				v-for="option in options"
 				:key="option.value"
 				type="button"
-				class="relative cursor-pointer rounded-lg border border-transparent font-medium"
 				:class="[
 					buttonClass,
 					option.value === modelValue
-						? 'text-primary'
+						? activeClass
 						: 'text-muted-foreground hover:text-foreground',
 				]"
 				:aria-pressed="option.value === modelValue"
+				:disabled="disabled"
 				@click="select(option)"
 			>
 				{{ option.label }}

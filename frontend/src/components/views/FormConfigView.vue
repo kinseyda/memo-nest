@@ -4,6 +4,7 @@ import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
+import SegmentedToggle from "@/components/forms/SegmentedToggle.vue";
 import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import LoadingState from "@/components/LoadingState.vue";
@@ -60,6 +61,7 @@ export default defineComponent({
 	name: "FormConfigView",
 	components: {
 		FormConfigEditor,
+		SegmentedToggle,
 		JournalCardGrid,
 		PageHeader,
 		LoadingState,
@@ -168,6 +170,10 @@ export default defineComponent({
 			if (this.saving) return;
 			this.editingForm = which;
 			this.error = null;
+		},
+		// The toggle emits a plain string; only the two form kinds are valid.
+		selectFormValue(value: string) {
+			if (value === "daily" || value === "quick") this.selectForm(value);
 		},
 		// Clears the per-journal editor state so the editor and the error
 		// banner start fresh for the next opened config.
@@ -281,7 +287,10 @@ export default defineComponent({
 </script>
 
 <template>
-	<PageTransition class="page page--wide">
+	<!-- The negative margin pulls the page into the layout's side gutter below
+	     md, where the nav dock means the whole width is available and the
+	     default 1.5rem gutter wastes it; md restores the centred page. -->
+	<PageTransition class="page page--wide -mx-3 md:mx-auto">
 		<header>
 			<PageHeader
 				title="Form configuration"
@@ -310,28 +319,15 @@ export default defineComponent({
 
 				<!-- Editing both forms from one dialog saves closing it and picking
 				     the other form off the journal card. -->
-				<div
-					v-if="journal && editingForm"
-					class="flex flex-wrap items-center gap-3"
-				>
-					<div
-						role="group"
-						aria-label="Form to configure"
-						class="flex items-center gap-1 rounded-lg bg-muted p-1"
-					>
-						<Button
-							v-for="option in formOptions"
-							:key="option.value"
-							size="sm"
-							:variant="editingForm === option.value ? 'default' : 'ghost'"
-							:aria-pressed="editingForm === option.value"
-							:disabled="saving !== ''"
-							@click="selectForm(option.value)"
-						>
-							{{ option.label }}
-						</Button>
-					</div>
-					<p v-if="formDirty" class="text-xs text-muted-foreground">
+				<div v-if="journal && editingForm" class="space-y-2">
+					<SegmentedToggle
+						:model-value="editingForm"
+						:options="formOptions"
+						variant="filled"
+						:disabled="saving !== ''"
+						@update:model-value="selectFormValue"
+					/>
+					<p v-if="formDirty" class="text-center text-xs text-muted-foreground">
 						Unsaved changes
 					</p>
 				</div>

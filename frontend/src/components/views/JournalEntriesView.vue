@@ -334,67 +334,72 @@ export default defineComponent({
 	<PageTransition class="page">
 		<!-- Sticky to the scroller in AppLayout's <main>, so the journal and
 		     display-mode selects stay reachable while the entries scroll
-		     beneath; the opaque background keeps them from showing through. -->
+		     beneath. The controls sit in a card lifted off the list by a border
+		     and shadow, with no backdrop of its own around the card. -->
 		<header
 			v-if="journals.length > 0"
-			class="sticky top-0 z-10 flex w-full flex-nowrap items-start gap-3 bg-background py-4"
+			class="sticky top-0 z-10 w-full py-3"
 		>
-			<Button
-				variant="outline"
-				size="icon"
-				aria-label="Back to journals"
-				@click="backToJournal"
+			<div
+				class="-mx-3 flex flex-nowrap items-start gap-3 rounded-xl border border-border bg-card p-3 shadow-md"
 			>
-				<Library />
-			</Button>
-
-			<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-				<Select :model-value="journalId" @update:model-value="switchJournal">
-					<SelectTrigger class="w-full" aria-label="Journal">
-						<SelectValue placeholder="Select journal" />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem
-							v-for="journal in journals"
-							:key="journal.id"
-							:value="journal.id"
-						>
-							{{ journal.name }}
-						</SelectItem>
-					</SelectContent>
-				</Select>
-			</div>
-
-			<div class="flex min-w-0 flex-1 items-start justify-end gap-3">
 				<Button
-					v-if="debugStore.enabled && journal"
 					variant="outline"
-					class="shrink-0"
-					:disabled="seeding"
-					@click="seedDebugData"
+					size="icon"
+					aria-label="Back to journals"
+					@click="backToJournal"
 				>
-					<Bug class="size-4" />
-					{{ seeding ? "Seeding…" : "Seed a year" }}
+					<Library />
 				</Button>
 
-				<div class="min-w-0 flex-1">
-					<Select
-						:model-value="displayModeId"
-						@update:model-value="changeDisplayMode"
-					>
-						<SelectTrigger class="w-full" aria-label="Display mode">
-							<SelectValue />
+				<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+					<Select :model-value="journalId" @update:model-value="switchJournal">
+						<SelectTrigger class="w-full" aria-label="Journal">
+							<SelectValue placeholder="Select journal" />
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem
-								v-for="mode in displayModes"
-								:key="mode.id"
-								:value="mode.id"
+								v-for="journal in journals"
+								:key="journal.id"
+								:value="journal.id"
 							>
-								{{ mode.label }}
+								{{ journal.name }}
 							</SelectItem>
 						</SelectContent>
 					</Select>
+				</div>
+
+				<div class="flex min-w-0 flex-1 items-start justify-end gap-3">
+					<Button
+						v-if="debugStore.enabled && journal"
+						variant="outline"
+						class="shrink-0"
+						:disabled="seeding"
+						@click="seedDebugData"
+					>
+						<Bug class="size-4" />
+						{{ seeding ? "Seeding…" : "Seed a year" }}
+					</Button>
+
+					<div class="min-w-0 flex-1">
+						<Select
+							:model-value="displayModeId"
+							@update:model-value="changeDisplayMode"
+						>
+							<SelectTrigger class="w-full" aria-label="Display mode">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem
+									v-for="mode in displayModes"
+									:key="mode.id"
+									:value="mode.id"
+								>
+									{{ mode.label }}
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
 				</div>
 			</div>
 		</header>

@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { RouterLink } from "vue-router";
 import AppLogo from "@/components/AppLogo.vue";
 import SyncControl from "@/components/SyncControl.vue";
+import NavActiveHighlight from "@/components/nav/NavActiveHighlight.vue";
 import { MotionSpan, NAV_ACTIVE_SCALE } from "@/lib/motion";
 import { NAV_ITEMS, isNavItemActive, type NavItem } from "@/lib/navigation";
 import {
@@ -22,6 +23,7 @@ export default defineComponent({
 	name: "NavSidebar",
 	components: {
 		AppLogo,
+		NavActiveHighlight,
 		RouterLink,
 		SyncControl,
 		MotionSpan,
@@ -97,14 +99,19 @@ export default defineComponent({
 							:is-active="isActive(item)"
 							:tooltip="item.title"
 							:size="'lg'"
-							class="px-4 py-2 group-data-[collapsible=icon]:px-4! group-data-[collapsible=icon]:py-0! group-data-[collapsible=icon]:gap-0"
+							class="relative overflow-visible px-4 py-2 group-data-[collapsible=icon]:px-4! group-data-[collapsible=icon]:py-0! group-data-[collapsible=icon]:gap-0 data-[active=true]:bg-transparent"
 						>
 							<RouterLink :to="{ name: item.routeName }">
-								<MotionSpan class="inline-flex" :animate="iconPose(item)">
+								<NavActiveHighlight
+									v-if="isActive(item)"
+									surface="sidebar"
+									class="rounded-md bg-sidebar-accent"
+								/>
+								<MotionSpan class="relative inline-flex" :animate="iconPose(item)">
 									<component :is="item.icon" class="size-4" />
 								</MotionSpan>
 								<span
-									class="truncate min-w-0 max-w-48 transition-[max-width,opacity] duration-150 ease-out group-data-[collapsible=icon]:max-w-0 group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:duration-0 group-data-[collapsible=icon]:delay-0"
+									class="relative truncate min-w-0 max-w-48 transition-[max-width,opacity] duration-150 ease-out group-data-[collapsible=icon]:max-w-0 group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:duration-0 group-data-[collapsible=icon]:delay-0"
 									>{{ item.title }}</span
 								>
 							</RouterLink>

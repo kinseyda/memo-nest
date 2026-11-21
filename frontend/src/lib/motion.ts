@@ -27,6 +27,16 @@ export const DEFAULT_TRANSITION: Transition = {
 	damping: 20,
 };
 
+// A highlight sliding between options (the segmented toggle's pill and the
+// nav items' active pill). Twice the default spring's frequency (stiffness x4, damping x2) keeps the
+// default's damping ratio and therefore its shape, but lands the pill in half
+// the time.
+export const SLIDE_SPRING: Transition = {
+	type: "spring",
+	stiffness: 800,
+	damping: 40,
+};
+
 // Spring for scaling a surface that paints a box-shadow. A box-shadow scales
 // with the transform, so an overshooting spring (the default does) visibly
 // enlarges the shadow past its resting size mid-animation. Damping at or above
@@ -119,10 +129,6 @@ export const SYNC_PULSE_TRANSITION: Transition = {
 	duration: 1,
 	ease: "easeInOut",
 };
-
-// The segmented toggle's highlight starts transparent so it does not flash at
-// the wrong place before its first measurement.
-export const THUMB_HIDDEN: Pose = { opacity: 0 };
 
 // Transition applied to an item in a sequence. Staggering is disabled, so
 // every entry fades in as it mounts with no per-slot delay. The slot is

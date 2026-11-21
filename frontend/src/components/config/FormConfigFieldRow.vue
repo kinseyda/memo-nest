@@ -14,6 +14,8 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { hasOptions, moodScale } from "@/lib/formConfig";
+import { HIDDEN, VISIBLE, MotionLi, staggerTransition } from "@/lib/motion";
+import type { Transition } from "@/lib/motion";
 import { FieldType } from "@shared/types";
 import type { FormFieldConfiguration } from "@shared/types";
 
@@ -25,6 +27,7 @@ export default defineComponent({
 		GripVerticalIcon,
 		Input,
 		Label,
+		MotionLi,
 		Select,
 		SelectContent,
 		SelectItem,
@@ -66,6 +69,18 @@ export default defineComponent({
 		};
 	},
 	computed: {
+		hidden() {
+			return HIDDEN;
+		},
+		visible() {
+			return VISIBLE;
+		},
+		// A field added from its group's header rises into place. Rows already
+		// in the list keep their keys and so are left alone; the motion seam
+		// resolves this to the instant swap while animations are disabled.
+		entrance(): Transition | undefined {
+			return staggerTransition(0);
+		},
 		fieldLabel(): string {
 			return this.field.name.trim();
 		},
@@ -101,7 +116,10 @@ export default defineComponent({
 </script>
 
 <template>
-	<li
+	<MotionLi
+		:initial="hidden"
+		:animate="visible"
+		:transition="entrance"
 		class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-2 py-4 pr-2 md:flex md:flex-wrap"
 	>
 		<button v-bind="grip" class="row-span-2 shrink-0">
@@ -168,7 +186,7 @@ export default defineComponent({
 
 		<div
 			v-if="hasOptions(field)"
-			class="col-span-2 ml-10 flex w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-md bg-muted p-2"
+			class="col-span-2 ml-10 flex w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-md bg-muted p-2 text-right"
 		>
 			<Label
 				:for="`field-options-${field.id}`"
@@ -187,7 +205,7 @@ export default defineComponent({
 
 		<div
 			v-if="field.type === FieldType.Mood"
-			class="col-span-2 ml-10 flex w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-md bg-muted p-2"
+			class="col-span-2 ml-10 flex w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-md bg-muted p-2 text-right"
 		>
 			<Label
 				:for="`field-scale-${field.id}`"
@@ -208,5 +226,5 @@ export default defineComponent({
 				1–{{ moodScale(field) }}
 			</span>
 		</div>
-	</li>
+	</MotionLi>
 </template>
