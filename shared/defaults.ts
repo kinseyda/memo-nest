@@ -3,6 +3,7 @@ import { FieldType, FormConfiguration, JournalConfiguration } from "./types.js";
 export function createDefaultDayformConfiguration(): FormConfiguration {
 	return {
 		id: crypto.randomUUID(),
+		name: "Daily Reflection",
 		groups: [
 			{
 				id: crypto.randomUUID(),
@@ -85,6 +86,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 export function createDefaultQuickformConfiguration(): FormConfiguration {
 	return {
 		id: crypto.randomUUID(),
+		name: "Quick Entry",
 		groups: [
 			{
 				id: crypto.randomUUID(),
@@ -130,7 +132,7 @@ export function createDefaultJournal(): JournalConfiguration {
 	return {
 		id: crypto.randomUUID(),
 		name: "Default Journal",
-		dailyFormConfiguration: createDefaultDayformConfiguration(),
-		quickFormConfiguration: createDefaultQuickformConfiguration(),
+		dailyForms: [createDefaultDayformConfiguration()],
+		quickForms: [createDefaultQuickformConfiguration()],
 	};
 }

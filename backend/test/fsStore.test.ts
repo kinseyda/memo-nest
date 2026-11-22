@@ -24,15 +24,24 @@ const makeStore = async () => {
 const journalConfig = (id: string, name: string) => ({
 	id,
 	name,
-	dailyFormConfiguration: { id: "daily", groups: [] },
-	quickFormConfiguration: { id: "quick", groups: [] },
+	dailyForms: [{ id: "daily", name: "Daily", groups: [] }],
+	quickForms: [{ id: "quick", name: "Quick", groups: [] }],
 });
 
 const dayRecord = (id: string, date: string) => ({
 	id,
 	date,
+	dailyFormEntries: [],
 	quickFormEntries: [],
 });
+
+// Day record ids are UUIDs embedded in their filenames; fixed values keep the
+// expected paths deterministic and readable.
+const idFor = (date: string) =>
+	`00000000-0000-4000-8000-${date.replace(/-/g, "")}`;
+const recordPathFor = (journalId: string, date: string) =>
+	dayRecordPathFor(journalId, date, idFor(date));
+const recordFile = (date: string) => `${date}_${idFor(date)}.json`;
 
 describe("nodeFsStore scans", () => {
 	// The journals screens list configurations, and listing them must not depend
@@ -52,12 +61,12 @@ describe("nodeFsStore scans", () => {
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-01"),
+			recordPathFor("journal-1", "2026-09-01"),
 			dayRecord("r1", "2026-09-01"),
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-02"),
+			recordPathFor("journal-1", "2026-09-02"),
 			dayRecord("r2", "2026-09-02"),
 		);
 
@@ -119,7 +128,7 @@ describe("nodeFsStore scans", () => {
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-01"),
+			recordPathFor("journal-1", "2026-09-01"),
 			dayRecord("r1", "2026-09-01"),
 		);
 		await store.put(
@@ -129,7 +138,7 @@ describe("nodeFsStore scans", () => {
 		);
 
 		expect(Object.keys(await store.scan(userId)).sort()).toEqual([
-			"journal-1/2026-09-01.json",
+			`journal-1/${recordFile("2026-09-01")}`,
 			"journal-1/config.json",
 			"journal-2/config.json",
 		]);
@@ -144,7 +153,7 @@ describe("nodeFsStore scans", () => {
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-01"),
+			recordPathFor("journal-1", "2026-09-01"),
 			dayRecord("r1", "2026-09-01"),
 		);
 		await store.tombstone(userId, "journal-2/config.json");
@@ -167,7 +176,7 @@ describe("nodeFsStore scans", () => {
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-01"),
+			recordPathFor("journal-1", "2026-09-01"),
 			dayRecord("r1", "2026-09-01"),
 		);
 		await store.put(
@@ -177,7 +186,7 @@ describe("nodeFsStore scans", () => {
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-2", "2026-09-02"),
+			recordPathFor("journal-2", "2026-09-02"),
 			dayRecord("r2", "2026-09-02"),
 		);
 
@@ -187,7 +196,7 @@ describe("nodeFsStore scans", () => {
 			"journal-1/config.json": expect.objectContaining({
 				data: expect.objectContaining({ name: "One" }),
 			}),
-			"journal-1/2026-09-01.json": expect.objectContaining({
+			[`journal-1/${recordFile("2026-09-01")}`]: expect.objectContaining({
 				data: expect.objectContaining({ date: "2026-09-01" }),
 			}),
 		});
@@ -214,18 +223,18 @@ describe("nodeFsStore scans", () => {
 		for (const date of ["2026-09-01", "2026-09-02", "2026-09-03"]) {
 			await store.put(
 				userId,
-				dayRecordPathFor("journal-1", date),
+				recordPathFor("journal-1", date),
 				dayRecord(`r-${date}`, date),
 			);
 		}
 
 		const envelopes = await store.scanJournalEnvelopes(userId, "journal-1", {
-			cursor: "2026-09-03.json",
+			cursor: recordFile("2026-09-03"),
 			limit: 10,
 		});
 		expect(Object.keys(envelopes)).toEqual([
-			"journal-1/2026-09-02.json",
-			"journal-1/2026-09-01.json",
+			`journal-1/${recordFile("2026-09-02")}`,
+			`journal-1/${recordFile("2026-09-01")}`,
 		]);
 
 		// Without a cursor the window starts at the newest entry.
@@ -233,8 +242,8 @@ describe("nodeFsStore scans", () => {
 			limit: 2,
 		});
 		expect(Object.keys(fromNewest)).toEqual([
-			"journal-1/2026-09-03.json",
-			"journal-1/2026-09-02.json",
+			`journal-1/${recordFile("2026-09-03")}`,
+			`journal-1/${recordFile("2026-09-02")}`,
 		]);
 	});
 
@@ -250,23 +259,23 @@ describe("nodeFsStore scans", () => {
 		]) {
 			await store.put(
 				userId,
-				dayRecordPathFor("journal-1", date),
+				recordPathFor("journal-1", date),
 				dayRecord(`r-${date}`, date),
 			);
 		}
-		await store.tombstone(userId, dayRecordPathFor("journal-1", "2026-09-04"));
+		await store.tombstone(userId, recordPathFor("journal-1", "2026-09-04"));
 
 		const envelopes = await store.scanJournalEnvelopes(userId, "journal-1", {
-			cursor: "2026-09-05.json",
+			cursor: recordFile("2026-09-05"),
 			limit: 3,
 		});
 		// The tombstone reads but does not count toward the limit, so the scan
 		// runs one file beyond the three positions the page spans.
 		expect(Object.keys(envelopes)).toEqual([
-			"journal-1/2026-09-04.json",
-			"journal-1/2026-09-03.json",
-			"journal-1/2026-09-02.json",
-			"journal-1/2026-09-01.json",
+			`journal-1/${recordFile("2026-09-04")}`,
+			`journal-1/${recordFile("2026-09-03")}`,
+			`journal-1/${recordFile("2026-09-02")}`,
+			`journal-1/${recordFile("2026-09-01")}`,
 		]);
 	});
 

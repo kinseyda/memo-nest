@@ -34,8 +34,12 @@ curl -X POST http://localhost:3000/trpc/listJournals \
 			{
 				"id": "9f2b...",
 				"name": "Daily health",
-				"dailyFormConfiguration": { "id": "...", "groups": [] },
-				"quickFormConfiguration": { "id": "...", "groups": [] }
+				"dailyForms": [
+					{ "id": "...", "name": "Morning check-in", "groups": [] }
+				],
+				"quickForms": [
+					{ "id": "...", "name": "Quick capture", "groups": [] }
+				]
 			}
 		]
 	}
@@ -77,9 +81,9 @@ OpenAPI spec.
 | Procedure          | Kind     | Notes                                                                                                                                                                                                                                                                                                                |
 | ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storeDayRecord`   | mutation | Replace a whole day record. Returns `{ path }`.                                                                                                                                                                                                                                                                      |
-| `storeFormEntry`   | mutation | Merge one form entry into the day's record: sets `dailyFormEntry` (absent until first stored; replaced thereafter) or appends a quick entry, replacing the existing entry when its id matches (each carries a `time` of `HH:mm:ss`). Returns the merged record.                                                      |
+| `storeFormEntry`   | mutation | Merge one form entry into the day's record: a daily entry replaces the entry with the same `formId` or appends for a form not yet filled, while a quick entry appends or replaces the existing entry when its id matches (each carries a `time` of `HH:mm:ss`). Returns the merged record. |
 | `getDayRecord`     | query    | One record by journal + date (`YYYY-MM-DD`).                                                                                                                                                                                                                                                                         |
-| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`) for a journal. `summary` is the first submitted field marked `summary` in the journal's form config, or null. Pages with optional `cursor`/`limit` (≤ 500) walk back from the newest entry, newest first; without them the full list comes back oldest first. |
+| `listDayRecords`   | query    | Per-day payloads (`fileName`, `id`, `date`, `summary`, `signal`) for a journal. `summary` is the first submitted field marked `summary` in the day's entries, or null; `signal` is that field's tile reading (`value`/`max`) when it carries a rating scale, else null. Pages with optional `cursor`/`limit` (≤ 500) walk back from the newest entry, newest first; without them the full list comes back oldest first. |
 | `getDayRecordById` | query    | A record plus its journal config, found by the record's **id**. Pass `journalId` to search only that journal; omit it to search every journal.                                                                                                                                                                       |
 | `deleteDayRecord`  | mutation | Tombstones the day's record. Returns the tombstoned path.                                                                                                                                                                                                                                                            |
 

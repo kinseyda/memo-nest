@@ -75,7 +75,7 @@ export default defineComponent({
 			default: () => ({}),
 		},
 	},
-	emits: ["select", "delete", "configure-daily"],
+	emits: ["select", "delete", "configure"],
 	data() {
 		// Deleting starts from a menu item, which is gone by the time the
 		// confirmation is answered, so the journal being confirmed is held here
@@ -95,7 +95,7 @@ export default defineComponent({
 		// form editor on the configuration page.
 		activate(journal: JournalListItem) {
 			if (this.configurable) {
-				this.$emit("configure-daily", journal);
+				this.$emit("configure", journal);
 				return;
 			}
 			this.$emit("select", journal);

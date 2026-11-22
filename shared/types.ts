@@ -4,11 +4,12 @@ export interface Entity {
 // The journal entity: its display name plus the templates that define what a
 // day record's forms look like. Despite the "Configuration" name, it describes
 // the whole journal (there is no separate journal record — day records hold the
-// actual entries).
+// actual entries). A journal holds any number of daily and quick forms; each
+// form's name labels it wherever the user has to choose one.
 export interface JournalConfiguration extends Entity {
 	name: string;
-	dailyFormConfiguration: FormConfiguration;
-	quickFormConfiguration: FormConfiguration;
+	dailyForms: FormConfiguration[];
+	quickForms: FormConfiguration[];
 }
 
 // The list-row shape returned by `listJournals`: just what a journal card needs.
@@ -20,10 +21,18 @@ export interface JournalListItem extends Entity {
 
 export interface DayRecord extends Entity {
 	date: string; // YYYY-MM-DD
-	// The single daily form submission for this day; absent until the first
-	// daily entry is stored.
-	dailyFormEntry?: FormEntry;
+	// One daily submission per (day, form): a second entry for the same form
+	// replaces the first, while entries for other forms accumulate.
+	dailyFormEntries: FormEntry[];
 	quickFormEntries: QuickFormEntry[];
+}
+
+// Numeric reading that shades a list tile, separate from the summary text.
+// Only fields with a rating scale produce one today, so tiles render without
+// knowing which field type it came from.
+export interface EntrySignal {
+	value: number;
+	max: number;
 }
 
 // The list-row shape returned by `listDayRecords`: one entry per day, cheap to
@@ -34,9 +43,14 @@ export interface DayRecordListItem {
 	date: string; // YYYY-MM-DD
 	// The first submitted field marked `summary`, or null when none is set.
 	summary: string | null;
+	// The tile signal of that summary field, or null when it carries none.
+	// Tiles colour each entry against the form it actually answered.
+	signal: EntrySignal | null;
 }
 
 export interface FormConfiguration extends Entity {
+	// Label shown in the chooser, the form subheading and the configurator.
+	name: string;
 	groups: FieldGroup[];
 }
 

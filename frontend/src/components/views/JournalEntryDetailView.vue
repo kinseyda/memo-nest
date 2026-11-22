@@ -34,9 +34,11 @@ import ErrorState from "@/components/ErrorState.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
+import { findJournalForm } from "@shared/forms";
 import type {
 	DayRecord,
 	DayRecordListItem,
+	FormEntry,
 	JournalConfiguration,
 	QuickFormEntry,
 } from "@shared/types";
@@ -174,13 +176,14 @@ export default defineComponent({
 					: { name: "entries", query: { all: "1" } },
 			);
 		},
-		editDailyEntry() {
+		editDailyEntry(entry: FormEntry) {
 			if (!this.record) return;
 			this.$router.push({
 				name: "journalForm",
 				params: {
 					journalId: this.journalId,
 					entryType: "daily",
+					formId: entry.formId,
 					date: this.record.date,
 				},
 			});
@@ -194,10 +197,21 @@ export default defineComponent({
 				params: {
 					journalId: this.journalId,
 					entryType: "quick",
+					formId: entry.formId,
 					date: this.record.date,
 				},
 				query: { quickEntryId: entry.id },
 			});
+		},
+		// An entry whose form was deleted stays readable through its snapshot,
+		// but there is no live form to reopen it against.
+		canEditDaily(entry: FormEntry): boolean {
+			return this.journal !== null &&
+				findJournalForm(this.journal, "daily", entry.formId) !== null;
+		},
+		canEditQuick(entry: QuickFormEntry): boolean {
+			return this.journal !== null &&
+				findJournalForm(this.journal, "quick", entry.formId) !== null;
 		},
 		askDelete() {
 			this.deleteOpen = true;
@@ -305,28 +319,41 @@ export default defineComponent({
 			</div>
 
 			<div class="flex flex-col gap-3">
-				<h3 class="heading">Daily Form</h3>
-				<EmptyState v-if="!record.dailyFormEntry" text="No daily entry yet." />
-				<FadeTransition v-else>
-					<div class="panel flex flex-col gap-8">
-						<div class="flex justify-end">
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Edit daily entry"
-								@click="editDailyEntry"
-							>
-								<Pencil class="size-4" />
-							</Button>
+				<h3 class="heading">Daily Forms</h3>
+				<EmptyState
+					v-if="record.dailyFormEntries.length === 0"
+					text="No daily entry yet."
+				/>
+				<div v-else class="flex flex-col gap-3">
+					<FadeTransition
+						v-for="(entry, index) in record.dailyFormEntries"
+						:key="entry.id"
+						:index="index"
+					>
+						<div class="panel flex flex-col gap-8">
+							<div class="row-between gap-2">
+								<p class="eyebrow">
+									{{ entry.formConfiguration.name }}
+								</p>
+								<Button
+									v-if="canEditDaily(entry)"
+									variant="ghost"
+									size="icon-sm"
+									:aria-label="`Edit ${entry.formConfiguration.name}`"
+									@click="editDailyEntry(entry)"
+								>
+									<Pencil class="size-4" />
+								</Button>
+							</div>
+							<EntryFieldRow
+								v-for="submission in entry.submissions"
+								:key="submission.id"
+								:form-configuration="entry.formConfiguration"
+								:submission="submission"
+							/>
 						</div>
-						<EntryFieldRow
-							v-for="submission in record.dailyFormEntry.submissions"
-							:key="submission.id"
-							:form-configuration="record.dailyFormEntry.formConfiguration"
-							:submission="submission"
-						/>
-					</div>
-				</FadeTransition>
+					</FadeTransition>
+				</div>
 
 				<h3 class="heading">Quick Forms</h3>
 				<EmptyState
@@ -341,11 +368,14 @@ export default defineComponent({
 					>
 						<div class="panel flex flex-col gap-8">
 							<div class="row-between gap-2">
-								<p class="eyebrow">{{ entry.time }}</p>
+								<p class="eyebrow">
+									{{ entry.formConfiguration.name }} · {{ entry.time }}
+								</p>
 								<Button
+									v-if="canEditQuick(entry)"
 									variant="ghost"
 									size="icon-sm"
-									:aria-label="`Edit entry from ${entry.time}`"
+									:aria-label="`Edit ${entry.formConfiguration.name} from ${entry.time}`"
 									@click="editQuickEntry(entry)"
 								>
 									<Pencil class="size-4" />

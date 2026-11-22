@@ -15,7 +15,7 @@ import type {
 import {
 	applyFormEntry,
 	emptyDayRecord,
-	recordSummary,
+	recordSummaryReading,
 } from "./dayRecordOps.js";
 import type { FileStore } from "./fileStore.js";
 import { STORE_CONCURRENCY, mapWithConcurrency } from "./concurrency.js";
@@ -410,11 +410,13 @@ export function createAppRouter({ storage }: RouterDeps) {
 					if (envelope.deleted === true) continue;
 					const parsed = dayRecordSchema.safeParse(envelope.data);
 					if (parsed.success) {
+						const reading = recordSummaryReading(parsed.data);
 						results.push({
 							fileName: path.slice(prefix.length),
 							id: parsed.data.id,
 							date: parsed.data.date,
-							summary: recordSummary(parsed.data),
+							summary: reading.summary,
+							signal: reading.signal,
 						});
 					}
 				}

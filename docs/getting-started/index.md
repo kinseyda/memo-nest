@@ -49,8 +49,8 @@ disable seeding with `SEED_DEMO_USER=0` and override the credentials with
    and quick forms some groups and fields: a boolean for "Medication taken",
    a multiselect for "Mood", a number for "Hours slept", etc.
 3. **Entries** tab — the journal appears in the list. Open it: today's square
-   is ready to edit in the grid view; the **+** button opens the daily form or
-   a blank quick form.
+   is ready to edit in the grid view; the **+** button opens the daily form (a
+   chooser appears once the journal has more than one) or a blank quick form.
 4. Try the status pill in the header — it shows the last sync time and forces
    a sync when tapped.
 

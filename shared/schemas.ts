@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FieldType, JournalListItem } from "./types.js";
+import { FieldType, DayRecordListItem, JournalListItem } from "./types.js";
 import { journalFileNamePattern, journalIdPattern } from "./paths.js";
 import { timeOfDayPattern } from "./time.js";
 import type { ScanEntry } from "./fileStore.js";
@@ -100,14 +100,15 @@ const fieldGroupSchema = z.object({
 
 const formConfigurationSchema = z.object({
 	id: z.string(),
+	name: z.string().min(1, "form name must not be empty"),
 	groups: z.array(fieldGroupSchema),
 });
 
 export const journalConfigSchema = z.object({
 	id: z.string(),
 	name: z.string().min(1, "name must not be empty"),
-	dailyFormConfiguration: formConfigurationSchema,
-	quickFormConfiguration: formConfigurationSchema,
+	dailyForms: z.array(formConfigurationSchema),
+	quickForms: z.array(formConfigurationSchema),
 });
 
 const fieldSubmissionSchema = z.object({
@@ -136,7 +137,7 @@ export const quickFormEntrySchema = formEntrySchema.extend({
 export const dayRecordSchema = z.object({
 	id: z.string(),
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-	dailyFormEntry: formEntrySchema.optional(),
+	dailyFormEntries: z.array(formEntrySchema),
 	quickFormEntries: z.array(quickFormEntrySchema),
 });
 
@@ -254,11 +255,17 @@ export const journalListItemSchema: z.ZodType<JournalListItem> = z.object({
 	name: z.string(),
 });
 
-export const dayRecordListItemSchema = z.object({
+export const entrySignalSchema = z.object({
+	value: z.number(),
+	max: z.number().int().positive(),
+});
+
+export const dayRecordListItemSchema: z.ZodType<DayRecordListItem> = z.object({
 	fileName: z.string(),
 	id: z.string(),
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 	summary: z.string().nullable(),
+	signal: entrySignalSchema.nullable(),
 });
 
 // The journal a record id belongs to. Day record ids are unique across the

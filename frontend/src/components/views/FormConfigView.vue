@@ -1,6 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
+import { Plus, Trash2 } from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
@@ -12,6 +13,15 @@ import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import {
 	Dialog,
 	DialogContent,
@@ -32,14 +42,6 @@ import type {
 	JournalConfiguration,
 	JournalListItem,
 } from "@shared/types";
-
-// The JournalConfiguration property each editor writes back to, keyed by the
-// editor selection so a schema rename fails at compile time instead of
-// silently building an unknown key.
-const FORM_CONFIG_KEYS = {
-	daily: "dailyFormConfiguration",
-	quick: "quickFormConfiguration",
-} as const satisfies Record<"daily" | "quick", keyof JournalConfiguration>;
 
 // The config dialog adapts to the layout with Tailwind's `md` breakpoint:
 // below md (where the nav dock shows) the dialog owns the screen, at md it
@@ -69,6 +71,15 @@ export default defineComponent({
 		PageTransition,
 		FadeTransition,
 		Button,
+		Input,
+		Label,
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger,
+		SelectValue,
+		Plus,
+		Trash2,
 		Dialog,
 		DialogContent,
 		DialogDescription,
@@ -83,12 +94,15 @@ export default defineComponent({
 			configuringId: null as string | null,
 			editingForm: "" as "" | "daily" | "quick",
 			configOpen: false,
-			dailyForm: null as FormConfiguration | null,
-			quickForm: null as FormConfiguration | null,
-			// The serialized form the server holds, so the footer can tell whether
-			// the draft would change anything (a reorder included).
-			dailySaved: null as FormConfiguration | null,
-			quickSaved: null as FormConfiguration | null,
+			// Drafts for every form of each kind stay loaded while the dialog is
+			// open, so switching the form or the kind never loses edits.
+			dailyForms: [] as FormConfiguration[],
+			quickForms: [] as FormConfiguration[],
+			// The serialized forms the server holds, so the footer can tell
+			// whether the draft would change anything (a reorder included).
+			dailySaved: [] as FormConfiguration[],
+			quickSaved: [] as FormConfiguration[],
+			selectedFormId: null as string | null,
 			formOptions: [
 				{ value: "daily", label: "Daily" },
 				{ value: "quick", label: "Quick" },
@@ -104,26 +118,40 @@ export default defineComponent({
 		};
 	},
 	computed: {
-		activeForm(): FormConfiguration | null {
-			if (this.editingForm === "daily") return this.dailyForm;
-			if (this.editingForm === "quick") return this.quickForm;
-			return null;
+		activeForms(): FormConfiguration[] {
+			if (this.editingForm === "daily") return this.dailyForms;
+			if (this.editingForm === "quick") return this.quickForms;
+			return [];
 		},
-		activeSaved(): FormConfiguration | null {
+		activeSavedForms(): FormConfiguration[] {
 			if (this.editingForm === "daily") return this.dailySaved;
 			if (this.editingForm === "quick") return this.quickSaved;
-			return null;
+			return [];
 		},
-		// The serialized draft is exactly what Save writes, so comparing it with
-		// the last saved copy is what tells the footer whether anything changed.
-		formDirty(): boolean {
-			const form = this.activeForm;
-			const saved = this.activeSaved;
-			if (!form || !saved) return false;
-			return formConfigurationsDiffer(
-				serializeForm(form, this.optionTexts),
-				saved,
+		activeForm(): FormConfiguration | null {
+			return (
+				this.activeForms.find((form) => form.id === this.selectedFormId) ??
+				null
 			);
+		},
+		// The serialized drafts are exactly what Save writes, so comparing the
+		// kind's whole list with the last saved copy is what tells the footer
+		// whether anything changed. Comparing the list (not just the selected
+		// form) is what makes an added or deleted form dirty too.
+		formDirty(): boolean {
+			const current = this.activeForms;
+			const saved = this.activeSavedForms;
+			if (current.length !== saved.length) return true;
+			return current.some((form, index) => {
+				const savedForm = saved[index];
+				return (
+					savedForm === undefined ||
+					formConfigurationsDiffer(
+						serializeForm(form, this.optionTexts),
+						savedForm,
+					)
+				);
+			});
 		},
 		configDialogClass() {
 			return CONFIG_DIALOG_CLASS;
@@ -147,8 +175,8 @@ export default defineComponent({
 				this.loadingJournals = false;
 			}
 		},
-		// Opens the config dialog for a single form, chosen on the journal
-		// card, so the daily and quick forms are edited one at a time.
+		// Opens the config dialog on the journal card's daily form; the form
+		// selector inside then reaches every other form.
 		editForm(journal: JournalListItem, which: "daily" | "quick") {
 			this.resetEditor();
 			this.configuringId = journal.id;
@@ -163,27 +191,57 @@ export default defineComponent({
 			this.configOpen = false;
 			this.resetEditor();
 		},
-		// Switches the dialog between the journal's two forms without closing it.
-		// Both drafts stay loaded, and clearing the error leaves a load or save
-		// failure behind for the editor rather than replacing it for good.
+		// Switches the dialog between the journal's daily and quick forms
+		// without closing it. Both drafts stay loaded, and clearing the error
+		// leaves a load or save failure behind for the editor rather than
+		// replacing it for good.
 		selectForm(which: "daily" | "quick") {
 			if (this.saving) return;
 			this.editingForm = which;
+			this.selectedFormId = this.activeForms[0]?.id ?? null;
 			this.error = null;
 		},
 		// The toggle emits a plain string; only the two form kinds are valid.
 		selectFormValue(value: string) {
 			if (value === "daily" || value === "quick") this.selectForm(value);
 		},
+		selectFormById(value: unknown) {
+			if (typeof value === "string") this.selectedFormId = value;
+		},
+		// A new form starts blank with one empty group and stays unsaved until
+		// Save writes it into the journal.
+		addForm() {
+			if (!this.editingForm) return;
+			const form: FormConfiguration = {
+				id: crypto.randomUUID(),
+				name: "New form",
+				groups: [{ id: crypto.randomUUID(), name: "", fields: [] }],
+			};
+			this.activeForms.push(form);
+			this.selectedFormId = form.id;
+		},
+		// Removing a form never touches entries: each entry keeps the snapshot
+		// it was submitted with. The last form of a kind cannot be deleted so
+		// the entries screen always has something to open.
+		deleteForm() {
+			const form = this.activeForm;
+			if (!form || this.activeForms.length <= 1) return;
+			const index = this.activeForms.findIndex(
+				(candidate) => candidate.id === form.id,
+			);
+			if (index !== -1) this.activeForms.splice(index, 1);
+			this.selectedFormId = this.activeForms[0]?.id ?? null;
+		},
 		// Clears the per-journal editor state so the editor and the error
 		// banner start fresh for the next opened config.
 		resetEditor() {
 			this.error = null;
 			this.journal = null;
-			this.dailyForm = null;
-			this.quickForm = null;
-			this.dailySaved = null;
-			this.quickSaved = null;
+			this.dailyForms = [];
+			this.quickForms = [];
+			this.dailySaved = [];
+			this.quickSaved = [];
+			this.selectedFormId = null;
 			this.optionTexts = {};
 			this.editingForm = "";
 			this.configuringId = null;
@@ -210,19 +268,21 @@ export default defineComponent({
 			try {
 				const config = await repository.getJournalConfig({ journalId });
 				this.journal = config;
-				this.dailyForm = config.dailyFormConfiguration;
-				this.quickForm = config.quickFormConfiguration;
+				this.dailyForms = config.dailyForms;
+				this.quickForms = config.quickForms;
 				this.optionTexts = {};
-				hydrateOptions(config.dailyFormConfiguration, this.optionTexts);
-				hydrateOptions(config.quickFormConfiguration, this.optionTexts);
+				for (const form of [...config.dailyForms, ...config.quickForms]) {
+					hydrateOptions(form, this.optionTexts);
+				}
 				// The saved baseline is the serialized form, matching what Save
 				// writes back.
-				this.dailySaved = snapshotFormConfiguration(
-					serializeForm(config.dailyFormConfiguration, this.optionTexts),
+				this.dailySaved = config.dailyForms.map((form) =>
+					snapshotFormConfiguration(serializeForm(form, this.optionTexts)),
 				);
-				this.quickSaved = snapshotFormConfiguration(
-					serializeForm(config.quickFormConfiguration, this.optionTexts),
+				this.quickSaved = config.quickForms.map((form) =>
+					snapshotFormConfiguration(serializeForm(form, this.optionTexts)),
 				);
+				this.selectedFormId = this.activeForms[0]?.id ?? null;
 			} catch (error) {
 				this.error = errorMessage(error);
 			} finally {
@@ -231,42 +291,60 @@ export default defineComponent({
 		},
 		async saveForm(which: "daily" | "quick") {
 			if (!this.journal) return;
-			const form = which === "daily" ? this.dailyForm : this.quickForm;
-			if (!form) return;
-			const validationError = validateForm(form);
-			if (validationError) {
-				toast.error(validationError);
-				return;
+			if (!this.activeForm) return;
+			// Every form of the kind is written together, so every draft is
+			// validated before anything is persisted. The offending form is
+			// selected so the error points at what needs fixing.
+			const drafts = which === "daily" ? this.dailyForms : this.quickForms;
+			for (const draft of drafts) {
+				const validationError = validateForm(draft);
+				if (validationError) {
+					this.selectedFormId = draft.id;
+					toast.error(validationError);
+					return;
+				}
 			}
 			this.saving = which;
 			this.error = null;
 			try {
-				const serialized = serializeForm(form, this.optionTexts);
-				const key = FORM_CONFIG_KEYS[which];
-				const updated: JournalConfiguration = {
-					...this.journal,
-					[key]: serialized,
-				};
+				// Serialize the whole kind, so a save never persists another form's
+				// half-edited option drafts or untrimmed names.
+				const forms = drafts.map((draft) =>
+					serializeForm(draft, this.optionTexts),
+				);
+				const updated: JournalConfiguration =
+					which === "daily"
+						? { ...this.journal, dailyForms: forms }
+						: { ...this.journal, quickForms: forms };
 				await repository.storeJournalConfig({
 					journalId: this.journal.id,
 					config: updated,
 				});
 				this.journal = updated;
-				// Reflect the normalized (trimmed) state in the editor and its
-				// option drafts.
+				// The whole saved list is the new baseline, matching what was
+				// written. Reflect the normalized (trimmed) state in the editor and
+				// its option drafts.
+				const savedForms = forms.map((saved) =>
+					snapshotFormConfiguration(saved),
+				);
 				if (which === "daily") {
-					this.dailyForm = serialized;
-					this.dailySaved = snapshotFormConfiguration(serialized);
+					this.dailyForms = forms;
+					this.dailySaved = savedForms;
 				} else {
-					this.quickForm = serialized;
-					this.quickSaved = snapshotFormConfiguration(serialized);
+					this.quickForms = forms;
+					this.quickSaved = savedForms;
 				}
-				hydrateOptions(serialized, this.optionTexts);
+				for (const saved of forms) hydrateOptions(saved, this.optionTexts);
 				// The list holds only what a journal card renders, so a renamed
 				// journal is reflected there by id and name alone.
-				const index = this.journals.findIndex((j) => j.id === updated.id);
-				if (index !== -1) {
-					this.journals[index] = { id: updated.id, name: updated.name };
+				const journalIndex = this.journals.findIndex(
+					(journal) => journal.id === updated.id,
+				);
+				if (journalIndex !== -1) {
+					this.journals[journalIndex] = {
+						id: updated.id,
+						name: updated.name,
+					};
 				}
 				toast.success(`${which === "daily" ? "Daily" : "Quick"} form saved.`);
 			} catch (error) {
@@ -305,20 +383,20 @@ export default defineComponent({
 			:configuring-id="configuringId"
 			:configurable="true"
 			@delete="deleteJournal"
-			@configure-daily="editForm($event, 'daily')"
+			@configure="editForm($event, 'daily')"
 		/>
 
 		<Dialog :open="configOpen" @update:open="closeConfig">
 			<DialogContent :class="configDialogClass">
 				<DialogHeader>
-					<DialogTitle>Configure {{ editingForm }} form</DialogTitle>
-					<DialogDescription v-if="journal && editingForm">
-						Building the {{ editingForm }} form for "{{ journal.name }}".
+					<DialogTitle>Configure forms</DialogTitle>
+					<DialogDescription v-if="journal">
+						Building the daily and quick forms for "{{ journal.name }}".
 					</DialogDescription>
 				</DialogHeader>
 
-				<!-- Editing both forms from one dialog saves closing it and picking
-				     the other form off the journal card. -->
+				<!-- Editing both kinds from one dialog saves closing it and
+				     picking the other form off the journal card. -->
 				<div v-if="journal && editingForm" class="space-y-2">
 					<SegmentedToggle
 						:model-value="editingForm"
@@ -327,6 +405,44 @@ export default defineComponent({
 						:disabled="saving !== ''"
 						@update:model-value="selectFormValue"
 					/>
+					<div class="flex items-center gap-2">
+						<Select
+							:model-value="selectedFormId ?? undefined"
+							@update:model-value="selectFormById"
+						>
+							<SelectTrigger class="min-w-0 flex-1" aria-label="Form">
+								<SelectValue placeholder="Select form" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem
+									v-for="form in activeForms"
+									:key="form.id"
+									:value="form.id"
+								>
+									{{ form.name }}
+								</SelectItem>
+							</SelectContent>
+						</Select>
+						<Button
+							type="button"
+							variant="outline"
+							:disabled="saving !== ''"
+							@click="addForm"
+						>
+							<Plus />
+							New form
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							aria-label="Delete form"
+							:disabled="saving !== '' || activeForms.length <= 1"
+							@click="deleteForm"
+						>
+							<Trash2 />
+						</Button>
+					</div>
 					<p v-if="formDirty" class="text-center text-xs text-muted-foreground">
 						Unsaved changes
 					</p>
@@ -344,23 +460,22 @@ export default defineComponent({
 					</FadeTransition>
 				</template>
 
-				<template v-else-if="journal && dailyForm && quickForm">
+				<template v-else-if="journal && activeForm">
+					<div class="flex flex-col gap-1.5">
+						<Label for="form-name">Form name</Label>
+						<Input id="form-name" v-model="activeForm.name" maxlength="60" />
+					</div>
 					<FadeTransition :class="configEditorClass">
 						<FormConfigEditor
-							v-if="editingForm === 'daily'"
-							:form="dailyForm"
-							:option-texts="optionTexts"
-						/>
-						<FormConfigEditor
-							v-else
-							:form="quickForm"
+							:key="activeForm.id"
+							:form="activeForm"
 							:option-texts="optionTexts"
 						/>
 					</FadeTransition>
 				</template>
 
 				<DialogFooter
-					v-if="journal && dailyForm && quickForm"
+					v-if="journal && activeForm"
 					class="border-t border-border pt-4"
 				>
 					<Button

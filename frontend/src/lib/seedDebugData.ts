@@ -130,19 +130,21 @@ export async function seedJournalDays(
 		const date = dateStringDaysAgo(daysAgo);
 		if (existingDates.has(date)) continue;
 
-		const daily = journal.dailyFormConfiguration;
-		if (daily.groups.some((group) => group.fields.length > 0)) {
-			await repository.storeFormEntry({
-				journalId,
-				date,
-				entryType: "daily",
-				formEntry: buildEntry(daily),
-			});
+		// Every daily form gets its own entry for the day.
+		for (const daily of journal.dailyForms) {
+			if (daily.groups.some((group) => group.fields.length > 0)) {
+				await repository.storeFormEntry({
+					journalId,
+					date,
+					entryType: "daily",
+					formEntry: buildEntry(daily),
+				});
+			}
 		}
 
 		// A few random quick captures make the day feel lived-in.
-		const quick = journal.quickFormConfiguration;
-		if (quick.groups.some((group) => group.fields.length > 0)) {
+		for (const quick of journal.quickForms) {
+			if (!quick.groups.some((group) => group.fields.length > 0)) continue;
 			const quickCount = randomIntInclusive(0, 2);
 			for (let i = 0; i < quickCount; i++) {
 				await repository.storeFormEntry({

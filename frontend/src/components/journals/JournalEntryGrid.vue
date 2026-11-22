@@ -2,7 +2,11 @@
 import { defineComponent } from "vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { Button } from "@/components/ui/button";
-import { moodColor } from "@/lib/moodColor";
+import {
+	entryTileBackgroundClass,
+	entryTileLabel,
+	entryTileStyle,
+} from "@/lib/entryTile";
 import {
 	MotionLi,
 	HIDDEN,
@@ -12,11 +16,9 @@ import {
 	staggerTransition,
 } from "@/lib/motion";
 import type { Transition } from "@/lib/motion";
-import { FieldType } from "@shared/types";
 import type {
 	DayRecordListItem,
 	JournalConfiguration,
-	MoodFieldConfiguration,
 } from "@shared/types";
 
 export default defineComponent({
@@ -51,26 +53,6 @@ export default defineComponent({
 		tileHover() {
 			return SELECT_HOVER;
 		},
-		// The journal's summary field, when it is a mood field. The tile derives
-		// its colour from the entry's summary value, so it needs the scale that
-		// value was rated against. Scanned daily form first, then quick, to match
-		// the order recordSummary picks the summary field in; a non-mood summary
-		// field means no tile is mood-coloured.
-		summaryMoodField(): MoodFieldConfiguration | null {
-			const forms = [
-				this.journal.dailyFormConfiguration,
-				this.journal.quickFormConfiguration,
-			];
-			for (const form of forms) {
-				for (const group of form.groups) {
-					for (const field of group.fields) {
-						if (field.summary !== true) continue;
-						return field.type === FieldType.Mood ? field : null;
-					}
-				}
-			}
-			return null;
-		},
 	},
 	methods: {
 		// The tile's slot in the stagger sequence. Entries read oldest first, so
@@ -87,42 +69,16 @@ export default defineComponent({
 				params: { journalId: this.journal.id, dayRecordId: entry.id },
 			});
 		},
-		// The entry's mood rating when its summary field is a mood field and the
-		// summary value is a usable number, else null. A blank or non-numeric
-		// summary carries no rating, mirroring MoodField's unanswered handling.
-		entryMood(entry: DayRecordListItem): number | null {
-			const field = this.summaryMoodField;
-			if (!field || entry.summary === null) return null;
-			const text = entry.summary.trim();
-			if (text === "") return null;
-			const value = Number(text);
-			if (!Number.isFinite(value)) return null;
-			return Math.min(Math.max(1, value), field.max);
-		},
-		// The tile carries no text; a mood summary shades it, everything else
-		// falls back to the theme's muted surface. The colour rides as a custom
-		// property so the tile's rest and hover states share one value.
+		// Tile presentation lives in lib/entryTile so the grid and calendar
+		// cannot drift apart.
 		tileStyle(entry: DayRecordListItem): Record<string, string> {
-			const field = this.summaryMoodField;
-			const mood = this.entryMood(entry);
-			if (!field || mood === null) return {};
-			return { "--tile-bg": moodColor(mood, field.max) };
+			return entryTileStyle(entry);
 		},
-		// The tile keeps its shade on hover, so the ghost variant's solid accent
-		// hover is replaced by the tile's own colour; the hover cue is the scale
-		// grow on the wrapper instead.
 		tileBackgroundClass(entry: DayRecordListItem): string {
-			return this.entryMood(entry) === null
-				? "bg-muted/40 hover:bg-muted/40 dark:hover:bg-muted/40"
-				: "bg-(--tile-bg) hover:bg-(--tile-bg) dark:hover:bg-(--tile-bg)";
+			return entryTileBackgroundClass(entry);
 		},
-		// The colour alone is not announced by a screen reader, so the mood
-		// reading is carried in the label.
 		tileLabel(entry: DayRecordListItem): string {
-			const field = this.summaryMoodField;
-			const mood = this.entryMood(entry);
-			if (!field || mood === null) return entry.date;
-			return `${entry.date}, mood ${mood} of ${field.max}`;
+			return entryTileLabel(entry);
 		},
 	},
 });

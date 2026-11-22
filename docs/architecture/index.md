@@ -62,9 +62,10 @@ than duplicating its configuration.
 ```
 JournalConfiguration
 ├─ name
-├─ dailyFormConfiguration   FormConfiguration
-│   └─ groups: FieldGroup[] ── fields: FormFieldConfiguration[]
-└─ quickFormConfiguration   FormConfiguration (same shape)
+├─ dailyForms               FormConfiguration[]
+└─ quickForms               FormConfiguration[] (same shape)
+    FormConfiguration ── name (labels the form in the chooser)
+    └─ groups: FieldGroup[] ── fields: FormFieldConfiguration[]
 
 FormFieldConfiguration (discriminated by type)
 ├─ text         { id, name, label }
@@ -79,8 +80,8 @@ FormFieldConfiguration (discriminated by type)
 
 DayRecord                   (one JSON file per day)
 ├─ date                    "YYYY-MM-DD"
-├─ dailyFormEntry?         FormEntry (absent until the first daily entry is
-│                          stored; editing today replaces it)
+├─ dailyFormEntries        FormEntry[] (one per form: an entry with the same
+│                          formId is replaced, another form's entry appends)
 └─ quickFormEntries        QuickFormEntry[] (a new id appends; an existing id
                            is replaced in place so an edit updates that entry)
     QuickFormEntry = FormEntry + time "HH:mm:ss" (local capture time)

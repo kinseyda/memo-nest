@@ -7,10 +7,10 @@ import { nodeFsStore } from "../src/fsStore.js";
 import {
 	FieldType,
 	type FieldSubmission,
+	type MoodFieldConfiguration,
 	type PillBoxFieldConfiguration,
 	type TextFieldConfiguration,
 } from "../../shared/types.js";
-
 let tempDir: string | undefined;
 
 afterEach(async () => {
@@ -37,6 +37,11 @@ const makeCaller = (user: typeof demoUser | null = demoUser) =>
 	}).createCaller({ user });
 
 const journalId = "journal-1";
+
+// Day record ids are UUIDs embedded in their filenames; a date-derived value
+// keeps the expected paths deterministic.
+const idForDate = (date: string) =>
+	`00000000-0000-4000-8000-${date.replace(/-/g, "")}`;
 
 describe("appRouter via caller", () => {
 	it("greeting falls back to world without a name", async () => {
@@ -121,7 +126,9 @@ describe("appRouter via caller", () => {
 		});
 		const { path } = await caller.storeDayRecord({ journalId, dayRecord });
 
-		expect(path).toBe(`${journalId}/2026-09-01.json`);
+		expect(path).toBe(
+			`${journalId}/2026-09-01_${dayRecord.id}.json`,
+		);
 		const onDisk = JSON.parse(
 			await readFile(join(tempDir, "user-123", path), "utf8"),
 		) as { updatedAt: number; data?: unknown; deleted?: boolean };
@@ -245,7 +252,7 @@ describe("appRouter via caller", () => {
 		const formEntry = {
 			id: "daily-1",
 			formId: "daily-form",
-			formConfiguration: { id: "daily-form", groups: [] },
+			formConfiguration: { id: "daily-form", name: "Daily", groups: [] },
 			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 		};
 		const result = await caller.storeFormEntry({
@@ -258,7 +265,7 @@ describe("appRouter via caller", () => {
 		expect(result).toMatchObject({
 			id: expect.any(String),
 			date: "2026-09-01",
-			dailyFormEntry: formEntry,
+			dailyFormEntries: [formEntry],
 			quickFormEntries: [],
 		});
 	});
@@ -279,17 +286,20 @@ describe("appRouter via caller", () => {
 			journalId,
 			config: {
 				...journalConfigFixture("Travel Diary"),
-				dailyFormConfiguration: {
-					id: "daily-form-config",
-					groups: [{ id: "group-1", name: "Today", fields: [pillBoxField] }],
-				},
+				dailyForms: [
+					{
+						id: "daily-form-config",
+						name: "Daily",
+						groups: [
+							{ id: "group-1", name: "Today", fields: [pillBoxField] },
+						],
+					},
+				],
 			},
 		});
 
 		const stored = await caller.getJournalConfig({ journalId });
-		expect(stored.dailyFormConfiguration.groups[0].fields).toEqual([
-			pillBoxField,
-		]);
+		expect(stored.dailyForms[0].groups[0].fields).toEqual([pillBoxField]);
 
 		await caller.storeFormEntry({
 			journalId,
@@ -300,6 +310,7 @@ describe("appRouter via caller", () => {
 				formId: "daily-form-config",
 				formConfiguration: {
 					id: "daily-form-config",
+					name: "Daily",
 					groups: [{ id: "group-1", name: "Today", fields: [pillBoxField] }],
 				},
 				submissions: [
@@ -313,7 +324,7 @@ describe("appRouter via caller", () => {
 		});
 
 		const record = await caller.getDayRecord({ journalId, date: "2026-09-01" });
-		expect(record.dailyFormEntry?.submissions[0].value).toEqual([
+		expect(record.dailyFormEntries[0].submissions[0].value).toEqual([
 			"Admin",
 			"Exercise",
 		]);
@@ -333,7 +344,7 @@ describe("appRouter via caller", () => {
 		const original = {
 			id: "daily-1",
 			formId: "daily-form",
-			formConfiguration: { id: "daily-form", groups: [] },
+			formConfiguration: { id: "daily-form", name: "Daily", groups: [] },
 			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 		};
 		await caller.storeFormEntry({
@@ -346,7 +357,7 @@ describe("appRouter via caller", () => {
 		const replacement = {
 			id: "daily-2",
 			formId: "daily-form",
-			formConfiguration: { id: "daily-form", groups: [] },
+			formConfiguration: { id: "daily-form", name: "Daily", groups: [] },
 			submissions: [fieldSubmissionFixture("v3", "mood", "tired")],
 		};
 		const result = await caller.storeFormEntry({
@@ -356,7 +367,7 @@ describe("appRouter via caller", () => {
 			entryType: "daily",
 		});
 
-		expect(result.dailyFormEntry).toEqual(replacement);
+		expect(result.dailyFormEntries).toEqual([replacement]);
 		expect(result.quickFormEntries).toHaveLength(0);
 	});
 
@@ -372,7 +383,7 @@ describe("appRouter via caller", () => {
 		const first = {
 			id: "quick-1",
 			formId: "quick-form",
-			formConfiguration: { id: "quick-form", groups: [] },
+			formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 			time: "09:15:30",
 			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
 		};
@@ -386,7 +397,7 @@ describe("appRouter via caller", () => {
 		const second = {
 			id: "quick-2",
 			formId: "quick-form",
-			formConfiguration: { id: "quick-form", groups: [] },
+			formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 			time: "17:45:05",
 			submissions: [fieldSubmissionFixture("v2", "hungry", "true")],
 		};
@@ -417,7 +428,7 @@ describe("appRouter via caller", () => {
 				formEntry: {
 					id: "quick-1",
 					formId: "quick-form",
-					formConfiguration: { id: "quick-form", groups: [] },
+					formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 					time: "9:15",
 					submissions: [],
 				},
@@ -437,7 +448,7 @@ describe("appRouter via caller", () => {
 		const entry = {
 			id: "quick-1",
 			formId: "quick-form",
-			formConfiguration: { id: "quick-form", groups: [] },
+			formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 			time: "12:00:00",
 			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
 		};
@@ -473,7 +484,7 @@ describe("appRouter via caller", () => {
 		const entry = {
 			id: "quick-1",
 			formId: "quick-form",
-			formConfiguration: { id: "quick-form", groups: [] },
+			formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 			time: "12:00:00",
 			submissions: [fieldSubmissionFixture("v1", "tired", "false")],
 		};
@@ -505,7 +516,7 @@ describe("appRouter via caller", () => {
 		const entry = {
 			id: "daily-1",
 			formId: "daily-form",
-			formConfiguration: { id: "daily-form", groups: [] },
+			formConfiguration: { id: "daily-form", name: "Daily", groups: [] },
 			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 		};
 		const first = await caller.storeFormEntry({
@@ -521,7 +532,7 @@ describe("appRouter via caller", () => {
 			entryType: "daily",
 		});
 
-		expect(second.dailyFormEntry).toEqual(entry);
+		expect(second.dailyFormEntries).toEqual([entry]);
 		// The replayed identical entry is a no-op, so the day record generated on
 		// first creation is preserved rather than replaced.
 		expect(second.id).toBe(first.id);
@@ -712,37 +723,42 @@ describe("appRouter via caller", () => {
 			journalId,
 			dayRecord: {
 				...dayRecordFixture("2026-09-01"),
-				dailyFormEntry: {
-					id: "daily-summary",
-					formId: "daily-form",
-					formConfiguration: {
-						id: "daily-form",
-						groups: [
-							{
-								id: "group-1",
-								name: "Today",
-								fields: [
-									textFieldFixture("notes"),
-									textFieldFixture("mood", true),
-									textFieldFixture("tired", true),
-								],
-							},
+				dailyFormEntries: [
+					{
+						id: "daily-summary",
+						formId: "daily-form",
+						formConfiguration: {
+							id: "daily-form",
+							name: "Daily",
+							groups: [
+								{
+									id: "group-1",
+									name: "Today",
+									fields: [
+										textFieldFixture("notes"),
+										textFieldFixture("mood", true),
+										textFieldFixture("tired", true),
+									],
+								},
+							],
+						},
+						submissions: [
+							fieldSubmissionFixture("v1", "notes", "climbed a hill"),
+							fieldSubmissionFixture("v2", "mood", "great"),
+							fieldSubmissionFixture("v3", "tired", "false"),
 						],
 					},
-					submissions: [
-						fieldSubmissionFixture("v1", "notes", "climbed a hill"),
-						fieldSubmissionFixture("v2", "mood", "great"),
-						fieldSubmissionFixture("v3", "tired", "false"),
-					],
-				},
+				],
 			},
 		});
 
 		await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
 			expect.objectContaining({
-				id: "record-1",
+				id: idForDate("2026-09-01"),
 				date: "2026-09-01",
 				summary: "great",
+				// The summary field is text, so it carries no tile signal.
+				signal: null,
 			}),
 		);
 	});
@@ -761,7 +777,10 @@ describe("appRouter via caller", () => {
 		});
 
 		await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
-			expect.objectContaining({ id: "record-1", summary: null }),
+			expect.objectContaining({
+				id: idForDate("2026-09-01"),
+				summary: null,
+			}),
 		);
 	});
 
@@ -787,7 +806,7 @@ describe("appRouter via caller", () => {
 		for (const date of dates) {
 			await caller.storeDayRecord({
 				journalId,
-				dayRecord: { ...dayRecordFixture(date), id: `record-${date}` },
+				dayRecord: dayRecordFixture(date),
 			});
 		}
 
@@ -842,10 +861,10 @@ describe("appRouter via caller", () => {
 		for (const date of dates) {
 			await caller.storeDayRecord({
 				journalId,
-				dayRecord: { ...dayRecordFixture(date), id: `record-${date}` },
+				dayRecord: dayRecordFixture(date),
 			});
 		}
-		await caller.deleteDayRecord({ dayRecordId: "record-2026-09-04" });
+		await caller.deleteDayRecord({ dayRecordId: idForDate("2026-09-04") });
 
 		// The tombstone is read but not counted toward the limit, so the first
 		// page is full and simply skips the deleted day.
@@ -873,39 +892,186 @@ describe("appRouter via caller", () => {
 			caller.listDayRecords({ journalId, limit: 501 }),
 		).rejects.toMatchObject({ code: "BAD_REQUEST" });
 	});
+
+	it("stores one daily entry per form", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: {
+				...journalConfigFixture("Travel Diary"),
+				dailyForms: [
+					{ id: "daily-a", name: "Morning", groups: [] },
+					{ id: "daily-b", name: "Evening", groups: [] },
+				],
+			},
+		});
+
+		const morning = dailyEntryFixture("daily-a", "Morning");
+		const evening = dailyEntryFixture("daily-b", "Evening");
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			entryType: "daily",
+			formEntry: morning,
+		});
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			entryType: "daily",
+			formEntry: evening,
+		});
+
+		expect(result.dailyFormEntries).toEqual([morning, evening]);
+	});
+
+	it("replaces only the matching form's daily entry", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: {
+				...journalConfigFixture("Travel Diary"),
+				dailyForms: [
+					{ id: "daily-a", name: "Morning", groups: [] },
+					{ id: "daily-b", name: "Evening", groups: [] },
+				],
+			},
+		});
+
+		const morning = dailyEntryFixture("daily-a", "Morning");
+		const evening = dailyEntryFixture("daily-b", "Evening");
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			entryType: "daily",
+			formEntry: morning,
+		});
+		await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			entryType: "daily",
+			formEntry: evening,
+		});
+		const edited = dailyEntryFixture("daily-a", "Morning", "daily-a-edited");
+		const result = await caller.storeFormEntry({
+			journalId,
+			date: "2026-09-01",
+			entryType: "daily",
+			formEntry: edited,
+		});
+
+		expect(result.dailyFormEntries).toEqual([edited, evening]);
+	});
+
+	it("summarises across daily forms and reports that field's tile signal", async () => {
+		tempDir = await mkdtemp(join(tmpdir(), "memonest-router-"));
+		const caller = makeCaller(demoUser);
+		const moodField: MoodFieldConfiguration = {
+			id: "mood",
+			name: "Mood",
+			label: "Mood",
+			summary: true,
+			type: FieldType.Mood,
+			max: 10,
+		};
+
+		await caller.storeJournalConfig({
+			journalId,
+			config: journalConfigFixture("Travel Diary"),
+		});
+		await caller.storeDayRecord({
+			journalId,
+			dayRecord: {
+				id: idForDate("2026-09-01"),
+				date: "2026-09-01",
+				dailyFormEntries: [
+					{
+						id: "daily-a",
+						formId: "daily-a",
+						formConfiguration: {
+							id: "daily-a",
+							name: "Morning",
+							groups: [
+								{
+									id: "group-1",
+									name: "Today",
+									fields: [textFieldFixture("notes")],
+								},
+							],
+						},
+						submissions: [fieldSubmissionFixture("v1", "notes", "calm")],
+					},
+					{
+						id: "daily-b",
+						formId: "daily-b",
+						formConfiguration: {
+							id: "daily-b",
+							name: "Evening",
+							groups: [
+								{
+									id: "group-2",
+									name: "Today",
+									fields: [moodField],
+								},
+							],
+						},
+						submissions: [fieldSubmissionFixture("v2", "mood", "7")],
+					},
+				],
+				quickFormEntries: [],
+			},
+		});
+
+		await expect(caller.listDayRecords({ journalId })).resolves.toContainEqual(
+			expect.objectContaining({
+				summary: "7",
+				signal: { value: 7, max: 10 },
+			}),
+		);
+	});
 });
 
 const journalConfigFixture = (name: string) => ({
 	id: "config-1",
 	name,
-	dailyFormConfiguration: {
-		id: "daily-form-config",
-		groups: [],
-	},
-	quickFormConfiguration: {
-		id: "quick-form-config",
-		groups: [],
-	},
+	dailyForms: [{ id: "daily-form-config", name: "Daily", groups: [] }],
+	quickForms: [{ id: "quick-form-config", name: "Quick", groups: [] }],
 });
 
 const dayRecordFixture = (date: string) => ({
-	id: "record-1",
+	id: idForDate(date),
 	date,
-	dailyFormEntry: {
-		id: "daily-1",
-		formId: "daily-form",
-		formConfiguration: { id: "daily-form", groups: [] },
-		submissions: [fieldSubmissionFixture("v1", "mood", "great")],
-	},
+	dailyFormEntries: [
+		{
+			id: "daily-1",
+			formId: "daily-form",
+			formConfiguration: { id: "daily-form", name: "Daily", groups: [] },
+			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
+		},
+	],
 	quickFormEntries: [
 		{
 			id: "quick-1",
 			formId: "quick-form",
-			formConfiguration: { id: "quick-form", groups: [] },
+			formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 			time: "12:34:56",
 			submissions: [fieldSubmissionFixture("v2", "tired", "false")],
 		},
 	],
+});
+
+const dailyEntryFixture = (
+	formId: string,
+	formName: string,
+	id = `${formId}-entry`,
+) => ({
+	id,
+	formId,
+	formConfiguration: { id: formId, name: formName, groups: [] },
+	submissions: [fieldSubmissionFixture("v1", "mood", "great")],
 });
 
 const fieldSubmissionFixture = (

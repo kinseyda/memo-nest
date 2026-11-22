@@ -20,6 +20,7 @@ import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
 import { FieldType } from "@shared/types";
+import { findJournalForm, formsFor } from "@shared/forms";
 import { formatTimeOfDay } from "@shared/time";
 import type {
 	DayRecord,
@@ -52,6 +53,9 @@ export default defineComponent({
 	props: {
 		journalId: { type: String, required: true },
 		entryType: { type: String, required: true },
+		// The form being answered. Links always pass it; a route that omits it
+		// resolves to the journal's only form of that kind.
+		formId: { type: String, default: "" },
 		// The day to write, set when editing an existing entry. Absent for a
 		// new entry, which belongs to today.
 		date: { type: String, default: "" },
@@ -80,14 +84,21 @@ export default defineComponent({
 		};
 	},
 	computed: {
-		formConfiguration(): FormConfiguration | null {
-			if (!this.journal) return null;
-			return this.entryType === "daily"
-				? this.journal.dailyFormConfiguration
-				: this.journal.quickFormConfiguration;
-		},
 		formEntryType(): "daily" | "quick" {
 			return this.entryType === "daily" ? "daily" : "quick";
+		},
+		// The form named by the route, or the journal's only form of this kind
+		// when the route omits the id. Null when the form was deleted or the
+		// route needs a choice the URL did not make.
+		formConfiguration(): FormConfiguration | null {
+			if (!this.journal) return null;
+			const formId =
+				this.formId !== ""
+					? this.formId
+					: formsFor(this.journal, this.formEntryType).length === 1
+						? formsFor(this.journal, this.formEntryType)[0].id
+						: "";
+			return findJournalForm(this.journal, this.formEntryType, formId);
 		},
 		// The form layout captured with the entry when it was submitted.
 		historicFormConfiguration(): FormConfiguration | null {
@@ -139,7 +150,10 @@ export default defineComponent({
 		},
 		formSubheading(): string {
 			const formKind = this.formEntryType === "daily" ? "Daily" : "Quick";
-			const parts = [`${formKind} form`, this.entryDate];
+			const parts = [`${formKind} form`];
+			const name = this.formConfiguration?.name;
+			if (name) parts.push(name);
+			parts.push(this.entryDate);
 			if (this.formEntryType === "quick") {
 				parts.push(this.submissionTime);
 			}
@@ -175,14 +189,22 @@ export default defineComponent({
 			this.submittedEntry = null;
 			this.showHistoricForm = false;
 			try {
-				// The config and the target date's existing entry are
-				// independent reads, so they are issued together and batched into
-				// one round-trip rather than one after the other.
-				const [journal] = await Promise.all([
-					repository.getJournalConfig({ journalId: this.journalId }),
-					this.preloadEntry(),
-				]);
-				this.journal = journal;
+				// The form has to be resolved from the config before the target
+				// date's entry can be looked up in it.
+				this.journal = await repository.getJournalConfig({
+					journalId: this.journalId,
+				});
+				if (!this.formConfiguration) {
+					const forms = formsFor(this.journal, this.formEntryType);
+					this.error =
+						this.formId !== ""
+							? `Form ${this.formId} no longer exists in this journal.`
+							: forms.length === 0
+								? `This journal has no ${this.formEntryType} forms.`
+								: "Open this form from the journal.";
+					return;
+				}
+				await this.preloadEntry();
 			} catch (error) {
 				this.error = errorMessage(error);
 			} finally {
@@ -196,21 +218,24 @@ export default defineComponent({
 			}
 			await this.preloadQuickEntry();
 		},
-		// The daily form is a single entry per day, so when the date already
-		// has one the fields open editable with its saved responses.
+		// Daily entries are one per (day, form), so when this form already has
+		// one on the target date the fields open editable with its responses.
 		async preloadDailyEntry() {
 			try {
 				const record: DayRecord = await repository.getDayRecord({
 					journalId: this.journalId,
 					date: this.entryDate,
 				});
-				this.submittedEntry = record.dailyFormEntry ?? null;
-				for (const submission of record.dailyFormEntry?.submissions ?? []) {
+				const entry = record.dailyFormEntries.find(
+					(candidate) => candidate.formId === this.formConfiguration?.id,
+				);
+				this.submittedEntry = entry ?? null;
+				for (const submission of entry?.submissions ?? []) {
 					this.fieldValues[submission.fieldId] = submission.value;
 				}
 			} catch {
-				// No prior submission for today (or it is unreachable):
-				// start from a blank form.
+				// No prior submission for this form and date (or it is
+				// unreachable): start from a blank form.
 			}
 		},
 		// An edited quick entry opens with the responses and capture time it

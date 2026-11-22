@@ -1,11 +1,13 @@
+import { FieldType } from "./types.js";
 import type { DayRecord, FormEntry, QuickFormEntry } from "./types.js";
 
 // Canonical day-record merge logic, shared by the backend router and the
 // frontend's offline cache/replay so there is exactly one implementation.
-// Entries are merged by id: a daily entry replaces the record's single daily
-// slot, while a quick entry replaces the existing entry with the same id or
-// appends when that id is new. A retried or replayed write therefore updates
-// in place instead of duplicating a quick entry.
+// Daily entries are keyed by form id: a write replaces the entry for its form,
+// or appends when that form has not been filled yet. Quick entries are merged
+// by entry id, so an edit updates in place while a new capture appends. A
+// retried or replayed write therefore updates in place instead of duplicating
+// an entry.
 
 // What a write contributes: the daily form has no capture time, while a quick
 // entry carries its own.
@@ -17,8 +19,8 @@ export function emptyDayRecord(date: string): DayRecord {
 	return {
 		id: crypto.randomUUID(),
 		date,
-		// No dailyFormEntry yet: it only exists once the first daily entry is
-		// stored (applyFormEntry sets it).
+		// No daily entries yet: they only exist once a form is filled in.
+		dailyFormEntries: [],
 		quickFormEntries: [],
 	};
 }
@@ -28,8 +30,19 @@ export function applyFormEntry(
 	write: FormEntryWrite,
 ): DayRecord {
 	if (write.entryType === "daily") {
-		if (base.dailyFormEntry?.id === write.formEntry.id) return base;
-		return { ...base, dailyFormEntry: write.formEntry };
+		const index = base.dailyFormEntries.findIndex(
+			(existing) => existing.formId === write.formEntry.formId,
+		);
+		if (index === -1) {
+			return {
+				...base,
+				dailyFormEntries: [...base.dailyFormEntries, write.formEntry],
+			};
+		}
+		if (base.dailyFormEntries[index].id === write.formEntry.id) return base;
+		const dailyFormEntries = [...base.dailyFormEntries];
+		dailyFormEntries[index] = write.formEntry;
+		return { ...base, dailyFormEntries };
 	}
 	const index = base.quickFormEntries.findIndex(
 		(existing) => existing.id === write.formEntry.id,
@@ -45,14 +58,19 @@ export function applyFormEntry(
 	return { ...base, quickFormEntries };
 }
 
-// The value of the first submitted field marked `summary`, or null when the
-// record has no such field. Submissions are scanned in a stable order: the
-// daily form first (if present), then each quick form in the order recorded.
-export function recordSummary(record: DayRecord): string | null {
-	const entries = [
-		...(record.dailyFormEntry ? [record.dailyFormEntry] : []),
-		...record.quickFormEntries,
-	];
+// The list-row reading of a record: the text of the first submitted field
+// marked `summary`, plus the tile signal of that same field when it carries
+// a rating scale.
+export interface RecordSummary {
+	summary: string | null;
+	signal: { value: number; max: number } | null;
+}
+
+// Submissions are scanned in a stable order: each daily form in the order
+// recorded, then each quick form. The reading comes from the entry's own
+// snapshot, so the signal follows the form the entry answered.
+export function recordSummaryReading(record: DayRecord): RecordSummary {
+	const entries = [...record.dailyFormEntries, ...record.quickFormEntries];
 	for (const entry of entries) {
 		// Field configuration lives once on the entry snapshot, so resolve each
 		// answer's field before checking whether it is the summary.
@@ -62,14 +80,39 @@ export function recordSummary(record: DayRecord): string | null {
 				.map((field) => [field.id, field] as const),
 		);
 		for (const submission of entry.submissions) {
-			if (fields.get(submission.fieldId)?.summary === true) {
+			const field = fields.get(submission.fieldId);
+			if (field?.summary !== true) continue;
+			return {
 				// Summaries render as one list line: selected options join into a
 				// comma-separated list, everything else stringifies.
-				return Array.isArray(submission.value)
+				summary: Array.isArray(submission.value)
 					? submission.value.join(", ")
-					: String(submission.value);
-			}
+					: String(submission.value),
+				// The numeric reading is resolved here so tiles consume it
+				// directly instead of re-parsing the summary text. Only
+				// scaled fields produce one; anything unparseable carries
+				// no signal, matching an unanswered field.
+				signal:
+					field.type === FieldType.Mood &&
+					typeof submission.value === "string"
+						? toSignal(submission.value, field.max)
+						: null,
+			};
 		}
 	}
-	return null;
+	return { summary: null, signal: null };
+}
+
+// Parses a stored rating against its scale, clamped into range. Blank or
+// non-numeric answers carry no signal.
+function toSignal(value: string, max: number): { value: number; max: number } | null {
+	const text = value.trim();
+	if (text === "") return null;
+	const parsed = Number(text);
+	if (!Number.isFinite(parsed)) return null;
+	return { value: Math.min(Math.max(1, parsed), max), max };
+}
+
+export function recordSummary(record: DayRecord): string | null {
+	return recordSummaryReading(record).summary;
 }

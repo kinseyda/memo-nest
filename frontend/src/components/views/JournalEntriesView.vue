@@ -9,6 +9,7 @@ import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
 import { Bug, Library, Sun, Zap } from "@lucide/vue";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
+import FormPickerSheet from "../journals/FormPickerSheet.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
@@ -24,8 +25,10 @@ import {
 	DISPLAY_MODE_PREF_KEY,
 	resolveDisplayMode,
 } from "../journals/displayModes";
+import { formsFor } from "@shared/forms";
 import type {
 	DayRecordListItem,
+	FormConfiguration,
 	JournalConfiguration,
 	JournalListItem,
 } from "@shared/types";
@@ -58,6 +61,7 @@ export default defineComponent({
 		Zap,
 		Bug,
 		FloatingActionButton,
+		FormPickerSheet,
 		ErrorState,
 		PageTransition,
 		FadeTransition,
@@ -88,6 +92,14 @@ export default defineComponent({
 			error: null as string | null,
 			displayModeId: DISPLAY_MODES[0].id,
 			debugStore: useDebugModeStore(),
+			// The multi-form chooser. It is only populated when the tapped kind
+			// has more than one form, so the single-form path stays one tap.
+			pickerOpen: false,
+			pickerType: "daily" as "daily" | "quick",
+			pickerForms: [] as FormConfiguration[],
+			// Daily forms that already have an entry today, shown as "Filled" in
+			// the chooser so selecting one edits it instead of starting blank.
+			pickerFilledFormIds: [] as string[],
 		};
 	},
 	computed: {
@@ -132,6 +144,7 @@ export default defineComponent({
 			this.journal = null;
 			this.entries = null;
 			this.error = null;
+			this.pickerOpen = false;
 			// A fresh load follows the list from its first page.
 			this.stickToBottom = true;
 			try {
@@ -273,11 +286,89 @@ export default defineComponent({
 				scrollerEl.clientHeight;
 			this.stickToBottom = distanceFromBottom <= STICK_TO_BOTTOM_PX;
 		},
+		// The Sun/Zap buttons keep their meaning: one form of that kind opens
+		// immediately, several open the chooser, and none offers the configurator
+		// instead of a dead end.
 		openForm(entryType: "daily" | "quick") {
+			if (!this.journal) return;
+			const forms = formsFor(this.journal, entryType);
+			if (forms.length === 0) {
+				toast.error(`No ${entryType} forms in this journal`, {
+					action: {
+						label: "Configure",
+						onClick: () => {
+							void this.$router.push({ name: "config" });
+						},
+					},
+				});
+				return;
+			}
+			if (forms.length === 1) {
+				this.openFormById(entryType, forms[0].id);
+				return;
+			}
+			this.pickerType = entryType;
+			this.pickerForms = forms;
+			this.pickerFilledFormIds = [];
+			this.pickerOpen = true;
+			if (entryType === "daily") void this.loadTodayFilledForms();
+		},
+		// Filled badges are only needed by the chooser, and only for daily forms,
+		// so this read happens when the sheet opens. A failed read just drops the
+		// badges: the rows still open the forms.
+		async loadTodayFilledForms() {
+			try {
+				const record = await repository.getDayRecord({
+					journalId: this.journalId,
+					date: this.todayDateString(),
+				});
+				// The sheet may have been dismissed or reopened for the other kind
+				// while the read was in flight.
+				if (!this.pickerOpen || this.pickerType !== "daily") return;
+				this.pickerFilledFormIds = record.dailyFormEntries.map(
+					(entry) => entry.formId,
+				);
+			} catch {
+				// Badges are an enhancement; an unreachable record leaves them off.
+			}
+		},
+		selectPickerForm(form: FormConfiguration) {
+			this.pickerOpen = false;
+			// An already-filled daily form reopens that entry for editing rather
+			// than starting a second one.
+			if (
+				this.pickerType === "daily" &&
+				this.pickerFilledFormIds.includes(form.id)
+			) {
+				void this.$router.push({
+					name: "journalForm",
+					params: {
+						journalId: this.journalId,
+						entryType: "daily",
+						formId: form.id,
+						date: this.todayDateString(),
+					},
+				});
+				return;
+			}
+			this.openFormById(this.pickerType, form.id);
+		},
+		openFormById(entryType: "daily" | "quick", formId: string) {
 			this.$router.push({
 				name: "journalForm",
-				params: { journalId: this.journalId, entryType },
+				params: { journalId: this.journalId, entryType, formId },
 			});
+		},
+		manageForms() {
+			this.pickerOpen = false;
+			void this.$router.push({ name: "config" });
+		},
+		todayDateString(): string {
+			const today = new Date();
+			const yyyy = today.getFullYear();
+			const mm = String(today.getMonth() + 1).padStart(2, "0");
+			const dd = String(today.getDate()).padStart(2, "0");
+			return `${yyyy}-${mm}-${dd}`;
 		},
 		async deleteEntry(entry: DayRecordListItem) {
 			if (!this.journal || !this.entries) return;
@@ -432,6 +523,15 @@ export default defineComponent({
 		     area, clear of the sidebar and nav dock, and outside the animated
 		     section whose transform would otherwise become their containing
 		     block. Kept visible regardless of load state. -->
+		<FormPickerSheet
+			:open="pickerOpen"
+			:entry-type="pickerType"
+			:forms="pickerForms"
+			:filled-form-ids="pickerFilledFormIds"
+			@update:open="pickerOpen = $event"
+			@select="selectPickerForm"
+			@manage="manageForms"
+		/>
 		<template #overlay>
 			<FloatingActionButton
 				label="Add daily form entry"

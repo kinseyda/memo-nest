@@ -99,6 +99,7 @@ export function serializeForm(
 ): FormConfiguration {
 	return {
 		id: form.id,
+		name: form.name.trim(),
 		groups: form.groups.map((group) => ({
 			id: group.id,
 			name: group.name.trim(),
@@ -140,14 +141,15 @@ function fieldSignature(field: FormFieldConfiguration): string {
 	);
 }
 
-// Whether the journal's form changed since an entry was submitted: a group or
-// field was added, removed, renamed, reordered or reconfigured. Group ids and
-// the form id are internal, so a reused layout under a new id is not a visible
-// change.
+// Whether the journal's form changed since an entry was submitted: the form or
+// one of its groups or fields was added, removed, renamed, reordered or
+// reconfigured. Group ids and the form id are internal, so a reused layout
+// under a new id is not a visible change.
 export function formConfigurationsDiffer(
 	current: FormConfiguration,
 	submitted: FormConfiguration,
 ): boolean {
+	if (current.name.trim() !== submitted.name.trim()) return true;
 	if (current.groups.length !== submitted.groups.length) return true;
 	return current.groups.some((group, index) => {
 		const submittedGroup = submitted.groups[index];
@@ -162,6 +164,7 @@ export function formConfigurationsDiffer(
 }
 
 export function validateForm(form: FormConfiguration): string | null {
+	if (!form.name.trim()) return "Every form needs a name.";
 	if (form.groups.length === 0) {
 		return "Add at least one group before saving.";
 	}

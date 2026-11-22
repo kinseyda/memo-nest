@@ -44,28 +44,32 @@ const makeCallers = async () => {
 };
 
 const journalId = "journal-1";
+// Day record ids are UUIDs embedded in their filenames.
+const recordId = "00000000-0000-4000-8000-000000000001";
 
 const journalConfigFixture = (name = "Travel Diary") => ({
 	id: "config-1",
 	name,
-	dailyFormConfiguration: { id: "daily-form-config", groups: [] },
-	quickFormConfiguration: { id: "quick-form-config", groups: [] },
+	dailyForms: [{ id: "daily-form-config", name: "Daily", groups: [] }],
+	quickForms: [{ id: "quick-form-config", name: "Quick", groups: [] }],
 });
 
 const dayRecordFixture = (date: string) => ({
-	id: "record-1",
+	id: recordId,
 	date,
-	dailyFormEntry: {
-		id: "daily-1",
-		formId: "daily-form",
-		formConfiguration: { id: "daily-form", groups: [] },
-		submissions: [fieldSubmissionFixture("v1", "mood", "great")],
-	},
+	dailyFormEntries: [
+		{
+			id: "daily-1",
+			formId: "daily-form",
+			formConfiguration: { id: "daily-form", name: "Daily", groups: [] },
+			submissions: [fieldSubmissionFixture("v1", "mood", "great")],
+		},
+	],
 	quickFormEntries: [
 		{
 			id: "quick-1",
 			formId: "quick-form",
-			formConfiguration: { id: "quick-form", groups: [] },
+			formConfiguration: { id: "quick-form", name: "Quick", groups: [] },
 			time: "12:34:56",
 			submissions: [fieldSubmissionFixture("v2", "tired", "false")],
 		},
@@ -83,7 +87,7 @@ const fieldSubmissionFixture = (
 });
 
 const configPath = `${journalId}/config.json`;
-const recordPath = `${journalId}/2026-09-01.json`;
+const recordPath = `${journalId}/2026-09-01_${recordId}.json`;
 
 describe("sync procedures", () => {
 	it("mirrors everything to an empty device on first pull", async () => {
@@ -313,7 +317,7 @@ describe("sync procedures", () => {
 			journalId,
 			dayRecord: dayRecordFixture("2026-09-01"),
 		});
-		await server.deleteDayRecord({ dayRecordId: "record-1" });
+		await server.deleteDayRecord({ dayRecordId: recordId });
 		const current = (await server.sync.manifest())[recordPath]!.updatedAt;
 
 		const { results } = await server.sync.push({

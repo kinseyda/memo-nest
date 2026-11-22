@@ -61,15 +61,22 @@ const userId = "user-1";
 const journalConfig = (id: string, name: string) => ({
 	id,
 	name,
-	dailyFormConfiguration: { id: "daily", groups: [] },
-	quickFormConfiguration: { id: "quick", groups: [] },
+	dailyForms: [{ id: "daily", name: "Daily", groups: [] }],
+	quickForms: [{ id: "quick", name: "Quick", groups: [] }],
 });
 
 const dayRecord = (id: string, date: string) => ({
 	id,
 	date,
+	dailyFormEntries: [],
 	quickFormEntries: [],
 });
+
+// Day record filenames embed the record's UUID; a fixed one keeps the expected
+// archive paths deterministic.
+const exportRecordId = "00000000-0000-4000-8000-000000000001";
+const exportRecordPath = (date: string) =>
+	dayRecordPathFor("journal-1", date, exportRecordId);
 
 async function makeStore() {
 	tempDir = await mkdtemp(join(tmpdir(), "memonest-export-"));
@@ -193,7 +200,7 @@ describe("buildExportArchive", () => {
 		);
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-01"),
+			exportRecordPath("2026-09-01"),
 			dayRecord("r1", "2026-09-01"),
 		);
 		await store.put(
@@ -207,7 +214,7 @@ describe("buildExportArchive", () => {
 		);
 
 		expect(files.map((file) => file.path)).toEqual([
-			"memo-nest/journal-1/2026-09-01.json",
+			`memo-nest/journal-1/2026-09-01_${exportRecordId}.json`,
 			"memo-nest/journal-1/config.json",
 			"memo-nest/journal-2/config.json",
 		]);
@@ -234,17 +241,17 @@ describe("buildExportArchive", () => {
 		const store = await makeStore();
 		await store.put(
 			userId,
-			dayRecordPathFor("journal-1", "2026-09-01"),
+			exportRecordPath("2026-09-01"),
 			dayRecord("r1", "2026-09-01"),
 		);
-		await store.tombstone(userId, dayRecordPathFor("journal-1", "2026-09-02"));
+		await store.tombstone(userId, exportRecordPath("2026-09-02"));
 
 		const files = readZip(
 			await buildExportArchive(store, userId, "json-direct"),
 		);
 
 		expect(files.map((file) => file.path)).toEqual([
-			"memo-nest/journal-1/2026-09-01.json",
+			`memo-nest/journal-1/2026-09-01_${exportRecordId}.json`,
 		]);
 	});
 
