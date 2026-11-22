@@ -37,6 +37,7 @@ import {
 	snapshotFormConfiguration,
 	validateForm,
 } from "@/lib/formConfig";
+import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import type {
 	FormConfiguration,
 	JournalConfiguration,
@@ -215,6 +216,7 @@ export default defineComponent({
 			const form: FormConfiguration = {
 				id: crypto.randomUUID(),
 				name: "New form",
+				icon: DEFAULT_FORM_ICON,
 				groups: [{ id: crypto.randomUUID(), name: "", fields: [] }],
 			};
 			this.activeForms.push(form);
@@ -272,6 +274,11 @@ export default defineComponent({
 				this.quickForms = config.quickForms;
 				this.optionTexts = {};
 				for (const form of [...config.dailyForms, ...config.quickForms]) {
+					// Backfill the picker's default so the editor shows the
+					// effective icon for configs written before icons existed.
+					// The saved baseline serializes the same default, so this
+					// alone never marks the form dirty.
+					form.icon ??= DEFAULT_FORM_ICON;
 					hydrateOptions(form, this.optionTexts);
 				}
 				// The saved baseline is the serialized form, matching what Save

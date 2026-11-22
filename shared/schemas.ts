@@ -101,6 +101,7 @@ const fieldGroupSchema = z.object({
 const formConfigurationSchema = z.object({
 	id: z.string(),
 	name: z.string().min(1, "form name must not be empty"),
+	icon: z.string().optional(),
 	groups: z.array(fieldGroupSchema),
 });
 

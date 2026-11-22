@@ -277,6 +277,9 @@
                                         "type": "string",
                                         "minLength": 1
                                       },
+                                      "icon": {
+                                        "type": "string"
+                                      },
                                       "groups": {
                                         "type": "array",
                                         "items": {
@@ -608,6 +611,9 @@
                                       "name": {
                                         "type": "string",
                                         "minLength": 1
+                                      },
+                                      "icon": {
+                                        "type": "string"
                                       },
                                       "groups": {
                                         "type": "array",
@@ -1051,6 +1057,9 @@
                                             "type": "string",
                                             "minLength": 1
                                           },
+                                          "icon": {
+                                            "type": "string"
+                                          },
                                           "groups": {
                                             "type": "array",
                                             "items": {
@@ -1382,6 +1391,9 @@
                                           "name": {
                                             "type": "string",
                                             "minLength": 1
+                                          },
+                                          "icon": {
+                                            "type": "string"
                                           },
                                           "groups": {
                                             "type": "array",
@@ -1730,6 +1742,9 @@
                                         "type": "string",
                                         "minLength": 1
                                       },
+                                      "icon": {
+                                        "type": "string"
+                                      },
                                       "groups": {
                                         "type": "array",
                                         "items": {
@@ -2007,6 +2022,9 @@
                                       "name": {
                                         "type": "string",
                                         "minLength": 1
+                                      },
+                                      "icon": {
+                                        "type": "string"
                                       },
                                       "groups": {
                                         "type": "array",
@@ -2392,6 +2410,9 @@
                                     "type": "string",
                                     "minLength": 1
                                   },
+                                  "icon": {
+                                    "type": "string"
+                                  },
                                   "groups": {
                                     "type": "array",
                                     "items": {
@@ -2669,6 +2690,9 @@
                                   "name": {
                                     "type": "string",
                                     "minLength": 1
+                                  },
+                                  "icon": {
+                                    "type": "string"
                                   },
                                   "groups": {
                                     "type": "array",
@@ -3642,6 +3666,9 @@
                                   "type": "string",
                                   "minLength": 1
                                 },
+                                "icon": {
+                                  "type": "string"
+                                },
                                 "groups": {
                                   "type": "array",
                                   "items": {
@@ -3955,6 +3982,9 @@
                                 "name": {
                                   "type": "string",
                                   "minLength": 1
+                                },
+                                "icon": {
+                                  "type": "string"
                                 },
                                 "groups": {
                                   "type": "array",
@@ -4384,6 +4414,9 @@
                                 "type": "string",
                                 "minLength": 1
                               },
+                              "icon": {
+                                "type": "string"
+                              },
                               "groups": {
                                 "type": "array",
                                 "items": {
@@ -4717,6 +4750,9 @@
                               "name": {
                                 "type": "string",
                                 "minLength": 1
+                              },
+                              "icon": {
+                                "type": "string"
                               },
                               "groups": {
                                 "type": "array",
@@ -5071,6 +5107,9 @@
                                         "type": "string",
                                         "minLength": 1
                                       },
+                                      "icon": {
+                                        "type": "string"
+                                      },
                                       "groups": {
                                         "type": "array",
                                         "items": {
@@ -5402,6 +5441,9 @@
                                       "name": {
                                         "type": "string",
                                         "minLength": 1
+                                      },
+                                      "icon": {
+                                        "type": "string"
                                       },
                                       "groups": {
                                         "type": "array",
@@ -5810,6 +5852,9 @@
                               "type": "string",
                               "minLength": 1
                             },
+                            "icon": {
+                              "type": "string"
+                            },
                             "groups": {
                               "type": "array",
                               "items": {
@@ -6071,6 +6116,9 @@
                             "name": {
                               "type": "string",
                               "minLength": 1
+                            },
+                            "icon": {
+                              "type": "string"
                             },
                             "groups": {
                               "type": "array",

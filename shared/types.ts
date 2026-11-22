@@ -51,6 +51,10 @@ export interface DayRecordListItem {
 export interface FormConfiguration extends Entity {
 	// Label shown in the chooser, the form subheading and the configurator.
 	name: string;
+	// Key into the frontend's curated icon registry. Optional so every form
+	// renders even without an explicit choice; the UI shows the default
+	// icon when the key is missing or unknown.
+	icon?: string;
 	groups: FieldGroup[];
 }
 

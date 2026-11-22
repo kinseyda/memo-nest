@@ -210,9 +210,16 @@ export default defineComponent({
 				:key="week.key"
 				class="mt-2 grid grid-cols-7 gap-2"
 			>
-				<!-- The empty cell keeps its grid track so the records around a
-				     missed day stay in their own weekday columns. -->
-				<template v-for="(cell, column) in week.cells" :key="column">
+												<!-- The empty cell keeps its grid track so the records around a
+			     missed day stay in their own weekday columns. Each branch is
+			     keyed by its own identity (entry id vs. week + column) so a
+			     placeholder turning into a tile unmounts and remounts instead
+			     of patching a plain div into a motion component in place,
+			     which leaves the patcher with a null element. -->
+				<template
+					v-for="(cell, column) in week.cells"
+					:key="cell ? cell.entry.id : `empty-${week.key}-${column}`"
+				>
 					<div v-if="!cell" aria-hidden="true" class="aspect-square"></div>
 					<MotionDiv
 						v-else

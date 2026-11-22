@@ -7,11 +7,11 @@ import {
 	Sheet,
 	SheetContent,
 	SheetDescription,
-	SheetFooter,
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
 import type { FormConfiguration } from "@shared/types";
+import FormIcon from "@/components/FormIcon.vue";
 
 // The chooser shown only when a journal has more than one form of a kind. It
 // starts from the bottom edge so every row sits within thumb reach; picking a
@@ -21,10 +21,10 @@ export default defineComponent({
 	components: {
 		Button,
 		Check,
+		FormIcon,
 		Sheet,
 		SheetContent,
 		SheetDescription,
-		SheetFooter,
 		SheetHeader,
 		SheetTitle,
 	},
@@ -45,7 +45,7 @@ export default defineComponent({
 			default: () => [],
 		},
 	},
-	emits: ["update:open", "select", "manage"],
+	emits: ["update:open", "select"],
 	computed: {
 		title(): string {
 			return this.entryType === "daily"
@@ -64,9 +64,6 @@ export default defineComponent({
 		},
 		choose(form: FormConfiguration) {
 			this.$emit("select", form);
-		},
-		manage() {
-			this.$emit("manage");
 		},
 	},
 });
@@ -90,7 +87,10 @@ export default defineComponent({
 					class="h-auto w-full justify-between py-3"
 					@click="choose(form)"
 				>
-					<span class="truncate">{{ form.name }}</span>
+					<span class="flex min-w-0 items-center gap-3">
+						<FormIcon :icon="form.icon" class="size-5 shrink-0" />
+						<span class="truncate">{{ form.name }}</span>
+					</span>
 					<span
 						v-if="isFilled(form)"
 						class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
@@ -101,11 +101,6 @@ export default defineComponent({
 				</Button>
 			</div>
 
-			<SheetFooter class="border-t border-border">
-				<Button variant="ghost" class="w-full" @click="manage">
-					Manage forms
-				</Button>
-			</SheetFooter>
 		</SheetContent>
 	</Sheet>
 </template>

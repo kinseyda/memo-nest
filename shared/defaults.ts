@@ -4,6 +4,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 	return {
 		id: crypto.randomUUID(),
 		name: "Daily Reflection",
+		icon: "sunrise",
 		groups: [
 			{
 				id: crypto.randomUUID(),
@@ -87,6 +88,7 @@ export function createDefaultQuickformConfiguration(): FormConfiguration {
 	return {
 		id: crypto.randomUUID(),
 		name: "Quick Entry",
+		icon: "zap",
 		groups: [
 			{
 				id: crypto.randomUUID(),

@@ -7,9 +7,15 @@ import { getPref, setPref } from "@/lib/preferences";
 import { seedJournalDays } from "@/lib/seedDebugData";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
-import { Bug, Library, Sun, Zap } from "@lucide/vue";
+import { Bug, Library, Sun, X, Zap } from "@lucide/vue";
+import {
+	AnimatePresence,
+	MotionSpan,
+	SETTLE_SPRING,
+	animatedTransition,
+	exitTransition,
+} from "@/lib/motion";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
-import FormPickerSheet from "../journals/FormPickerSheet.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
@@ -25,6 +31,11 @@ import {
 	DISPLAY_MODE_PREF_KEY,
 	resolveDisplayMode,
 } from "../journals/displayModes";
+import {
+	FORM_SELECTION_MECHANISMS,
+	FORM_SELECTION_PREF_KEY,
+	resolveFormSelection,
+} from "../journals/formSelection";
 import { formsFor } from "@shared/forms";
 import type {
 	DayRecordListItem,
@@ -58,10 +69,12 @@ export default defineComponent({
 		SelectValue,
 		Library,
 		Sun,
+		X,
 		Zap,
 		Bug,
+		AnimatePresence,
+		MotionSpan,
 		FloatingActionButton,
-		FormPickerSheet,
 		ErrorState,
 		PageTransition,
 		FadeTransition,
@@ -91,6 +104,7 @@ export default defineComponent({
 			seeding: false,
 			error: null as string | null,
 			displayModeId: DISPLAY_MODES[0].id,
+			formSelectionId: FORM_SELECTION_MECHANISMS[0].id,
 			debugStore: useDebugModeStore(),
 			// The multi-form chooser. It is only populated when the tapped kind
 			// has more than one form, so the single-form path stays one tap.
@@ -109,6 +123,29 @@ export default defineComponent({
 		displayMode() {
 			return resolveDisplayMode(this.displayModeId);
 		},
+		formSelection() {
+			return resolveFormSelection(this.formSelectionId);
+		},
+		// The entry buttons morph between their glyph and the close glyph:
+		// the outgoing icon spins out while fading, the incoming one spins
+		// in from the other direction while fading back up, the two
+		// crossfading at the same time rather than one after the other.
+		fabIconHidden() {
+			return { opacity: 0, rotate: -90 };
+		},
+		fabIconVisible() {
+			return { opacity: 1, rotate: 0 };
+		},
+		fabIconExit() {
+			return {
+				opacity: 0,
+				rotate: 90,
+				transition: exitTransition(),
+			};
+		},
+		fabIconTransition() {
+			return animatedTransition(SETTLE_SPRING);
+		},
 	},
 	watch: {
 		journalId: {
@@ -120,6 +157,7 @@ export default defineComponent({
 	},
 	mounted() {
 		void this.restoreDisplayMode();
+		void this.restoreFormSelection();
 		// The scroller belongs to AppLayout and outlives this view, so the
 		// follow state has to be maintained from scroll events here.
 		this.scrollerEl = this.scroller();
@@ -137,6 +175,13 @@ export default defineComponent({
 			this.displayModeId = await getPref(
 				DISPLAY_MODE_PREF_KEY,
 				DISPLAY_MODES[0].id,
+			);
+		},
+		// Restore the persisted form selection mechanism the user last picked.
+		async restoreFormSelection() {
+			this.formSelectionId = await getPref(
+				FORM_SELECTION_PREF_KEY,
+				FORM_SELECTION_MECHANISMS[0].id,
 			);
 		},
 		async loadJournal() {
@@ -286,6 +331,35 @@ export default defineComponent({
 				scrollerEl.clientHeight;
 			this.stickToBottom = distanceFromBottom <= STICK_TO_BOTTOM_PX;
 		},
+		// The entry buttons route through here so the radial mechanism can turn
+		// the pressed button into the chooser's dismiss control: while its arc
+		// is open, tapping that button again dismisses instead of reopening.
+		// The sheet keeps its own dismiss, so its buttons never change.
+		onFabButton(entryType: "daily" | "quick") {
+			if (this.fabShowsClose(entryType)) {
+				this.pickerOpen = false;
+				return;
+			}
+			this.openForm(entryType);
+		},
+		// Whether the entry button currently doubles as the radial chooser's
+		// dismiss control: the radial mechanism is active and its arc, opened
+		// from this button, is on screen.
+		fabShowsClose(entryType: "daily" | "quick"): boolean {
+			return (
+				this.formSelection.id === "radial" &&
+				this.pickerOpen &&
+				this.pickerType === entryType
+			);
+		},
+		// The accessible name follows the visible glyph: the add-entry action,
+		// or dismissing the radial chooser while it shows the close icon.
+		fabLabel(entryType: "daily" | "quick"): string {
+			if (this.fabShowsClose(entryType)) return "Close form picker";
+			return entryType === "daily"
+				? "Add daily form entry"
+				: "Add quick form entry";
+		},
 		// The Sun/Zap buttons keep their meaning: one form of that kind opens
 		// immediately, several open the chooser, and none offers the configurator
 		// instead of a dead end.
@@ -314,7 +388,7 @@ export default defineComponent({
 			if (entryType === "daily") void this.loadTodayFilledForms();
 		},
 		// Filled badges are only needed by the chooser, and only for daily forms,
-		// so this read happens when the sheet opens. A failed read just drops the
+		// so this read happens when the chooser opens. A failed read just drops the
 		// badges: the rows still open the forms.
 		async loadTodayFilledForms() {
 			try {
@@ -322,7 +396,7 @@ export default defineComponent({
 					journalId: this.journalId,
 					date: this.todayDateString(),
 				});
-				// The sheet may have been dismissed or reopened for the other kind
+									// The chooser may have been dismissed or reopened for the other kind
 				// while the read was in flight.
 				if (!this.pickerOpen || this.pickerType !== "daily") return;
 				this.pickerFilledFormIds = record.dailyFormEntries.map(
@@ -358,10 +432,6 @@ export default defineComponent({
 				name: "journalForm",
 				params: { journalId: this.journalId, entryType, formId },
 			});
-		},
-		manageForms() {
-			this.pickerOpen = false;
-			void this.$router.push({ name: "config" });
 		},
 		todayDateString(): string {
 			const today = new Date();
@@ -518,33 +588,62 @@ export default defineComponent({
 				/>
 			</FadeTransition>
 		</template>
-		<!-- Anchored to the layout's content container (SidebarInset) through
-		     PageTransition's overlay slot, so the buttons stay inside the view
-		     area, clear of the sidebar and nav dock, and outside the animated
-		     section whose transform would otherwise become their containing
-		     block. Kept visible regardless of load state. -->
-		<FormPickerSheet
-			:open="pickerOpen"
-			:entry-type="pickerType"
-			:forms="pickerForms"
-			:filled-form-ids="pickerFilledFormIds"
-			@update:open="pickerOpen = $event"
-			@select="selectPickerForm"
-			@manage="manageForms"
-		/>
+			<!-- Anchored to the layout's content container (SidebarInset) through
+	     PageTransition's overlay slot, so the buttons stay inside the view
+	     area, clear of the sidebar and nav dock, and outside the animated
+	     section whose transform would otherwise become their containing
+	     block. Kept visible regardless of load state. -->
 		<template #overlay>
+			<!-- The multi-form chooser, resolved from the stored form selection
+		     mechanism so future mechanisms plug in through the registry without
+		     touching this view. It lives beside the buttons (rather than above
+		     them) so anchored mechanisms like the radial arc share the buttons'
+		     containing block; portalled ones like the sheet are unaffected. -->
+			<component
+				:is="formSelection.component"
+				:open="pickerOpen"
+				:entry-type="pickerType"
+				:forms="pickerForms"
+				:filled-form-ids="pickerFilledFormIds"
+				@update:open="pickerOpen = $event"
+				@select="selectPickerForm"
+			/>
 			<FloatingActionButton
-				label="Add daily form entry"
+				:label="fabLabel('daily')"
 				position="left"
-				@click="openForm('daily')"
+				@click="onFabButton('daily')"
 			>
-				<Sun class="size-8" />
+				<AnimatePresence mode="popLayout" :initial="false">
+					<MotionSpan
+						:key="fabShowsClose('daily') ? 'close' : 'daily'"
+						class="flex items-center justify-center"
+						:initial="fabIconHidden"
+						:animate="fabIconVisible"
+						:exit="fabIconExit"
+						:transition="fabIconTransition"
+					>
+						<X v-if="fabShowsClose('daily')" class="size-8" />
+						<Sun v-else class="size-8" />
+					</MotionSpan>
+				</AnimatePresence>
 			</FloatingActionButton>
 			<FloatingActionButton
-				label="Add quick form entry"
-				@click="openForm('quick')"
+				:label="fabLabel('quick')"
+				@click="onFabButton('quick')"
 			>
-				<Zap class="size-8" />
+				<AnimatePresence mode="popLayout" :initial="false">
+					<MotionSpan
+						:key="fabShowsClose('quick') ? 'close' : 'quick'"
+						class="flex items-center justify-center"
+						:initial="fabIconHidden"
+						:animate="fabIconVisible"
+						:exit="fabIconExit"
+						:transition="fabIconTransition"
+					>
+						<X v-if="fabShowsClose('quick')" class="size-8" />
+						<Zap v-else class="size-8" />
+					</MotionSpan>
+				</AnimatePresence>
 			</FloatingActionButton>
 		</template>
 	</PageTransition>

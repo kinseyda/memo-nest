@@ -1,3 +1,4 @@
+import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import {
 	FieldType,
 	type FormConfiguration,
@@ -100,6 +101,7 @@ export function serializeForm(
 	return {
 		id: form.id,
 		name: form.name.trim(),
+		icon: form.icon ?? DEFAULT_FORM_ICON,
 		groups: form.groups.map((group) => ({
 			id: group.id,
 			name: group.name.trim(),
@@ -150,6 +152,7 @@ export function formConfigurationsDiffer(
 	submitted: FormConfiguration,
 ): boolean {
 	if (current.name.trim() !== submitted.name.trim()) return true;
+	if ((current.icon ?? "") !== (submitted.icon ?? "")) return true;
 	if (current.groups.length !== submitted.groups.length) return true;
 	return current.groups.some((group, index) => {
 		const submittedGroup = submitted.groups[index];
