@@ -84,16 +84,19 @@ export const FORM_ICONS: FormIconEntry[] = [
 	{ key: "wallet", label: "Wallet", component: Wallet },
 ];
 
-const FORM_ICON_COMPONENTS: Record<string, Component> = Object.fromEntries(
-	FORM_ICONS.map((entry) => [entry.key, entry.component]),
-);
+// The registry entry for a stored key, falling back to the default entry when
+// the key is missing or unknown. The list always holds the default, so the
+// last lookup only covers a registry edited down to nothing.
+export function resolveFormIconEntry(icon: string | undefined): FormIconEntry {
+	return (
+		FORM_ICONS.find((entry) => entry.key === icon) ??
+		FORM_ICONS.find((entry) => entry.key === DEFAULT_FORM_ICON) ??
+		FORM_ICONS[0]
+	);
+}
 
 // The rendered icon for a stored key, falling back to the default when the
 // key is missing or unknown.
 export function resolveFormIcon(icon: string | undefined): Component {
-	if (icon !== undefined) {
-		const component = FORM_ICON_COMPONENTS[icon];
-		if (component !== undefined) return component;
-	}
-	return FORM_ICON_COMPONENTS[DEFAULT_FORM_ICON] as Component;
+	return resolveFormIconEntry(icon).component;
 }

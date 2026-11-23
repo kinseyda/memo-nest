@@ -3,7 +3,6 @@ import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
-	type MarkdownFieldConfiguration,
 	type MultiselectFieldConfiguration,
 	type PillBoxFieldConfiguration,
 } from "@shared/types";
@@ -25,14 +24,6 @@ export function hasOptions(
 	return (
 		field.type === FieldType.Multiselect || field.type === FieldType.PillBox
 	);
-}
-
-// The types whose answer is a document rather than a compact value, so its
-// read-only row needs the full width instead of the fixed value column.
-export function isLongForm(
-	field: FormFieldConfiguration,
-): field is MarkdownFieldConfiguration {
-	return field.type === FieldType.Markdown;
 }
 
 // A submitted answer stores only its field id; the entry's form snapshot is

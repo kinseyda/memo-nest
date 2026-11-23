@@ -61,7 +61,7 @@ export default defineComponent({
 <template>
 	<div
 		v-if="readonly"
-		class="flex w-52 flex-wrap items-center justify-end gap-1"
+		class="flex w-full flex-wrap items-center justify-start gap-1"
 	>
 		<Badge
 			v-for="option in selected"

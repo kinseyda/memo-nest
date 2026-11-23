@@ -111,7 +111,7 @@ Component naming follows one scheme so unrelated pieces don't collide:
 - Entry rows lists end in `EntryList` (e.g. `JournalEntryList` in
   `components/journals/`).
 
-Other preferences:
+### Other preferences:
 
 - Be opinionated, follow existing patterns in the repository first and industry
   standards second. Do not introduce new patterns or libraries without prior
@@ -120,7 +120,7 @@ Other preferences:
   propose this to the human user before continuing.
 - TypeScript everywhere; follow existing code style and patterns.
 - Code comments should be clear and concise, and should describe the "why"
-  behind code decisions, not the "what". 
+  behind code decisions, not the "what".
 - Commit messages should be clear and concise, and should describe the "what" of
   the change, not the "why". Use imperative mood ("Add feature" not "Added
   feature").
@@ -137,3 +137,11 @@ Other preferences:
   before being added to the project.
 - If running commands that modify the system state (e.g. `npm install`, `docker
   compose up`, etc.), the state should be returned to how you found it.
+- The working tree is the human user's to manage. Do not commit, stage, unstage,
+  amend, reset, rebase, tag, or push unless the user explicitly asks for that
+  exact action.
+- Asking for a **commit message** is a request for text only, not for a commit:
+  write the message and show it in the reply, leaving the index and working tree
+  untouched. Only wording such as "commit this", "commit these changes", or an
+  explicit `git commit` authorizes creating a commit, and only an explicit push
+  request authorizes pushing.

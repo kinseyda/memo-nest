@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
-import { Plus, Trash2 } from "@lucide/vue";
+import { ChevronDown, Plus, Trash2 } from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
@@ -23,6 +23,14 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -38,6 +46,7 @@ import {
 	validateForm,
 } from "@/lib/formConfig";
 import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
+import { FORM_PRESETS, getFormPreset } from "@/lib/formPresets";
 import type {
 	FormConfiguration,
 	JournalConfiguration,
@@ -81,6 +90,13 @@ export default defineComponent({
 		SelectValue,
 		Plus,
 		Trash2,
+		ChevronDown,
+		DropdownMenu,
+		DropdownMenuContent,
+		DropdownMenuItem,
+		DropdownMenuLabel,
+		DropdownMenuSeparator,
+		DropdownMenuTrigger,
 		Dialog,
 		DialogContent,
 		DialogDescription,
@@ -160,6 +176,12 @@ export default defineComponent({
 		configEditorClass() {
 			return CONFIG_EDITOR_CLASS;
 		},
+		// Each form kind offers its own preset list: daily presets are
+		// reflective layouts, quick presets are short captures.
+		formPresets() {
+			if (!this.editingForm) return FORM_PRESETS;
+			return FORM_PRESETS.filter((preset) => preset.kind === this.editingForm);
+		},
 	},
 	mounted() {
 		this.loadJournals();
@@ -211,16 +233,41 @@ export default defineComponent({
 		},
 		// A new form starts blank with one empty group and stays unsaved until
 		// Save writes it into the journal.
-		addForm() {
+		addBlankForm() {
 			if (!this.editingForm) return;
 			const form: FormConfiguration = {
 				id: crypto.randomUUID(),
-				name: "New form",
+				name: this.uniqueFormName("New form"),
 				icon: DEFAULT_FORM_ICON,
 				groups: [{ id: crypto.randomUUID(), name: "", fields: [] }],
 			};
 			this.activeForms.push(form);
 			this.selectedFormId = form.id;
+		},
+		// Adds a baked-in preset layout to the kind being edited. The preset
+		// build already carries fresh ids; only the name is de-duplicated
+		// with a numeric suffix so adding the same preset twice stays valid.
+		addPresetForm(key: string) {
+			if (!this.editingForm) return;
+			const preset = getFormPreset(key);
+			if (!preset) return;
+			const form = preset.build();
+			form.name = this.uniqueFormName(form.name);
+			this.activeForms.push(form);
+			hydrateOptions(form, this.optionTexts);
+			this.selectedFormId = form.id;
+		},
+		// Suffix numbers keep preset and blank names unique within the kind
+		// being edited ("Gratitude Practice", "Gratitude Practice 2", …).
+		uniqueFormName(base: string): string {
+			const taken = new Set(
+				this.activeForms.map((form) => form.name.trim().toLowerCase()),
+			);
+			const clean = base.trim() || "New form";
+			if (!taken.has(clean.toLowerCase())) return clean;
+			let counter = 2;
+			while (taken.has(`${clean} ${counter}`.toLowerCase())) counter += 1;
+			return `${clean} ${counter}`;
 		},
 		// Removing a form never touches entries: each entry keeps the snapshot
 		// it was submitted with. The last form of a kind cannot be deleted so
@@ -430,15 +477,35 @@ export default defineComponent({
 								</SelectItem>
 							</SelectContent>
 						</Select>
-						<Button
-							type="button"
-							variant="outline"
-							:disabled="saving !== ''"
-							@click="addForm"
-						>
-							<Plus />
-							New form
-						</Button>
+						<DropdownMenu>
+							<DropdownMenuTrigger as-child>
+								<Button
+									type="button"
+									variant="outline"
+									:disabled="saving !== ''"
+									aria-label="Add form"
+								>
+									<Plus />
+									New form
+									<ChevronDown />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" class="min-w-56">
+								<DropdownMenuItem @click="addBlankForm">
+									Blank form
+								</DropdownMenuItem>
+								<DropdownMenuSeparator />
+								<DropdownMenuLabel>Start from preset</DropdownMenuLabel>
+								<DropdownMenuItem
+									v-for="preset in formPresets"
+									:key="preset.key"
+									:title="preset.description"
+									@click="addPresetForm(preset.key)"
+								>
+									{{ preset.name }}
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 						<Button
 							type="button"
 							variant="outline"

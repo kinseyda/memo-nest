@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getBackendUrl, signInErrorText, signInUser } from "@/lib/auth";
-import { ensureServerUrl } from "@/lib/serverConfig";
+import { ensureServerUrl, showServerChangedNotice } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -132,6 +132,9 @@ export default defineComponent({
 		// A device nearly always has the one user, so the offline form reopens
 		// on the name they gave it rather than an empty field.
 		this.localName = await getLastLocalName();
+		// A server-address switch restarts the app onto this form; name the
+		// new host so the blank form does not read as a failed sign-in.
+		await showServerChangedNotice();
 	},
 	methods: {
 		setMode(mode: "online" | "offline") {

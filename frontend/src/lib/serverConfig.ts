@@ -1,6 +1,12 @@
 import { getBackendUrl, setBackendUrl } from "./auth";
 import { isNative } from "./platform";
-import { getServerUrlSetting, saveServerUrlSetting } from "./preferences";
+import {
+	getPref,
+	getServerUrlSetting,
+	removePref,
+	saveServerUrlSetting,
+	setPref,
+} from "./preferences";
 import { toast } from "vue-sonner";
 
 // On web the app always talks to the same instance that served the page, so
@@ -13,6 +19,17 @@ const SERVER_URL_PATTERN = /^https?:\/\/[^/]+/i;
 // How long the reconnect notice stays up before the page restarts. Long enough
 // to read on a phone, short enough not to feel like a hang.
 const RELOAD_NOTICE_MS = 1_200;
+
+// How long to wait after asking the WebView to reload before concluding the
+// restart never happened. A reload unloads the page (killing its timers), so
+// this only fires when the call was swallowed and the user would otherwise be
+// left on a re-enabled form with no explanation.
+const RELOAD_WATCHDOG_MS = 3_000;
+
+// One-shot notice consumed by the sign-in screen after a server-switch
+// restart, so the reopened form says what happened instead of looking like a
+// failed attempt.
+const SERVER_CHANGED_KEY = "serverJustChanged";
 
 function normalizeServerUrl(url: string): string {
 	return url.trim().replace(/\/+$/, "");
@@ -47,15 +64,56 @@ export async function saveServerUrlForNextBoot(
 		};
 	}
 	await saveServerUrlSetting(next);
+	await setPref(SERVER_CHANGED_KEY, next).catch(() => {});
 	// SuperTokens freezes apiDomain when the recipe initialises, so a new host
 	// can only take effect from a fresh page. Announce the restart before it
 	// happens: the submit ends here without an error, so without a message the
 	// button just springs back and the reload looks like a dead button. The
 	// short pause gives the toast a frame to paint before the page unloads.
-	toast.info(`Reconnecting to ${next}…`);
+	// The toast names the next step because the restart drops the user back on
+	// this same form, where they sign in against the new host.
+	toast.info(`Connecting to ${next}. Sign in again when the app reopens.`);
 	await new Promise((resolve) => setTimeout(resolve, RELOAD_NOTICE_MS));
-	location.reload();
+	try {
+		location.reload();
+	} catch {
+		toast.error(`Could not restart. Reopen the app, then sign in to ${next}.`);
+		return { reload: true };
+	}
+	// A reload unloads the page and kills its timers, so this only fires when
+	// the call was swallowed: without it the button just re-enables with no
+	// failure message, which is indistinguishable from a silent login failure.
+	setTimeout(() => {
+		toast.error(`The app did not restart. Reopen it, then sign in to ${next}.`);
+	}, RELOAD_WATCHDOG_MS);
 	return { reload: true };
+}
+
+// Reads and clears the one-shot notice, returning the new host or null when no
+// switch happened.
+async function takeServerChangedNotice(): Promise<string | null> {
+	const next = await getPref<string | null>(SERVER_CHANGED_KEY, null).catch(
+		() => null,
+	);
+	if (next === null) return null;
+	await removePref(SERVER_CHANGED_KEY).catch(() => {});
+	return next;
+}
+
+// Announces a server switch on the public screen the restart landed on, so the
+// reopened form says which host it now points at instead of reading as a
+// silent login failure.
+export async function showServerChangedNotice(): Promise<void> {
+	const next = await takeServerChangedNotice();
+	if (next === null) return;
+	toast.info(`Now connecting to ${next}. Please sign in.`);
+}
+
+// Drops a notice no screen will show: a switch made while signed in restarts
+// into the journal, and an unread notice would surface at the next sign-out
+// naming a host the user has long since moved on from.
+export async function discardServerChangedNotice(): Promise<void> {
+	await removePref(SERVER_CHANGED_KEY).catch(() => {});
 }
 
 // Shared by the sign-in and sign-up submit paths. Returns false when the caller

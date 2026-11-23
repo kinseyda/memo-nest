@@ -30,7 +30,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="flex justify-end">
+	<div class="flex justify-start">
 		<Checkbox
 			:id="id"
 			:model-value="checked"

@@ -32,8 +32,12 @@ interface RadialItem {
 }
 
 const OPTION_SIZE_PX = 48;
-const ARC_START_DEG = 85;
-const ARC_SPAN_DEG = 70;
+// The arc spans the quarter from straight up to straight sideways (toward
+// the screen centre), so with two options one sits directly above the
+// trigger and the other directly beside it; more options spread evenly
+// between those cardinals.
+const ARC_START_DEG = 90;
+const ARC_SPAN_DEG = 90;
 const BASE_RADIUS_PX = 100;
 
 export default defineComponent({
@@ -85,7 +89,7 @@ export default defineComponent({
 			const at = (slot: number): { dx: number; dy: number } => {
 				const angle =
 					slots <= 1
-						? 50
+						? 45
 						: ARC_START_DEG - slot * (ARC_SPAN_DEG / (slots - 1));
 				const radians = (angle * Math.PI) / 180;
 				const dx = radius * Math.cos(radians);

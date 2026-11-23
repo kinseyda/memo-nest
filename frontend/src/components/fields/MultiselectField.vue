@@ -67,7 +67,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<p v-if="readonly" class="w-52 text-sm text-foreground">
+	<p v-if="readonly" class="w-full text-left text-sm text-foreground">
 		{{ selected.length > 0 ? selected.join(", ") : "—" }}
 	</p>
 	<Combobox

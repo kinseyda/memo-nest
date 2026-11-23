@@ -148,16 +148,19 @@ export default defineComponent({
 		entryDate(): string {
 			return this.isEditing ? this.date : this.todayDateString();
 		},
+		// The heading names the form being answered, so the subheading pins it to
+		// its journal and day, plus the capture time for a quick entry.
 		formSubheading(): string {
 			const formKind = this.formEntryType === "daily" ? "Daily" : "Quick";
-			const parts = [`${formKind} form`];
-			const name = this.formConfiguration?.name;
-			if (name) parts.push(name);
-			parts.push(this.entryDate);
+			const parts = [
+				this.journal?.name ?? "",
+				`${formKind} form`,
+				this.entryDate,
+			];
 			if (this.formEntryType === "quick") {
 				parts.push(this.submissionTime);
 			}
-			return parts.join(" · ");
+			return parts.filter(Boolean).join(" · ");
 		},
 	},
 	watch: {
@@ -407,7 +410,7 @@ export default defineComponent({
 				<form @submit.prevent="submitEntry" class="flex flex-col gap-4 pb-24">
 					<div class="row-between items-start gap-2">
 						<div class="min-w-0">
-							<h2 class="heading">{{ journal.name }}</h2>
+							<h2 class="heading">{{ formConfiguration.name }}</h2>
 							<p class="muted mt-1">{{ formSubheading }}</p>
 						</div>
 						<div

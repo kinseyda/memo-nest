@@ -1,7 +1,7 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getBackendUrl, signUpErrorText, signUpUser } from "@/lib/auth";
-import { ensureServerUrl } from "@/lib/serverConfig";
+import { ensureServerUrl, showServerChangedNotice } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,11 @@ export default defineComponent({
 			submitting: false,
 			sessionStore: useSessionStore(),
 		};
+	},
+	async mounted() {
+		// A server-address switch restarts the app onto this form; name the
+		// new host so the blank form does not read as a failed sign-in.
+		await showServerChangedNotice();
 	},
 	methods: {
 		async submit() {

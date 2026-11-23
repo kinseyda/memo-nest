@@ -249,7 +249,12 @@ export default defineComponent({
 					toast.error(result.error);
 					return;
 				}
-				toast.success("Server address saved.");
+				// A reload unloads the page, so a success toast here would only
+				// ever be seen when the restart did not happen (alongside the
+				// watchdog error) — saying nothing then keeps the failure clear.
+				if (!result.reload) {
+					toast.success("Server address saved.");
+				}
 			} finally {
 				this.savingServerUrl = false;
 			}

@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { onSessionExpired } from "./lib/auth";
 import { errorMessage } from "./lib/errors";
 import { getMe } from "./lib/repository";
+import { discardServerChangedNotice } from "./lib/serverConfig";
 import { syncEngine } from "./lib/sync";
 import { ensureLocalApi, isNative, setLocalUser } from "./lib/localApi";
 import { saveOfflineAccount, type OfflineAccount } from "./lib/offlineAuth";
@@ -129,6 +130,12 @@ export default defineComponent({
 			// one the user ends up looking at.
 			await this.$router.isReady();
 			this.booted = true;
+			// A server switch made while signed in restarts into the journal,
+			// where no screen shows the switch notice. Drop it here so a later
+			// sign-out does not announce the host from that earlier session.
+			if (this.$route.meta.public !== true) {
+				await discardServerChangedNotice();
+			}
 			const connectivity = useConnectivityStore();
 			await connectivity.start();
 			await syncEngine.restore();
