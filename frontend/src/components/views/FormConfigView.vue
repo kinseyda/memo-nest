@@ -5,6 +5,7 @@ import { ChevronDown, Plus, Trash2 } from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import FormConfigEditor from "../config/FormConfigEditor.vue";
+import FormIconPicker from "@/components/config/FormIconPicker.vue";
 import SegmentedToggle from "@/components/forms/SegmentedToggle.vue";
 import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -69,10 +70,19 @@ const CONFIG_DIALOG_CLASS =
 const CONFIG_EDITOR_CLASS =
 	"flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-8 md:pb-0";
 
+// The config page pulls into the layout's side gutter below md, where the
+// nav dock means the whole width is available and the default 1.5rem gutter
+// wastes it; md restores the centred page. The classes live here because a
+// comment above the tag in the template would give the view a fragment root,
+// and the router's transition cannot animate a view that has no single root
+// element: leaving the screen would blank the app.
+const CONFIG_PAGE_CLASS = "page page--wide -mx-3 md:mx-auto";
+
 export default defineComponent({
 	name: "FormConfigView",
 	components: {
 		FormConfigEditor,
+		FormIconPicker,
 		SegmentedToggle,
 		JournalCardGrid,
 		PageHeader,
@@ -120,6 +130,13 @@ export default defineComponent({
 			dailySaved: [] as FormConfiguration[],
 			quickSaved: [] as FormConfiguration[],
 			selectedFormId: null as string | null,
+			// The dialog's second tab set: the form's name and icon (details)
+			// or the groups and fields that build it (fields).
+			formSection: "details" as "details" | "fields",
+			formSections: [
+				{ value: "details", label: "Details" },
+				{ value: "fields", label: "Fields" },
+			] as { value: "details" | "fields"; label: string }[],
 			formOptions: [
 				{ value: "daily", label: "Daily" },
 				{ value: "quick", label: "Quick" },
@@ -176,6 +193,9 @@ export default defineComponent({
 		configEditorClass() {
 			return CONFIG_EDITOR_CLASS;
 		},
+		configPageClass() {
+			return CONFIG_PAGE_CLASS;
+		},
 		// Each form kind offers its own preset list: daily presets are
 		// reflective layouts, quick presets are short captures.
 		formPresets() {
@@ -230,6 +250,13 @@ export default defineComponent({
 		},
 		selectFormById(value: unknown) {
 			if (typeof value === "string") this.selectedFormId = value;
+		},
+		// The toggle emits a plain string; only the two sections are valid.
+		selectSection(value: string) {
+			if (value === "details" || value === "fields") this.formSection = value;
+		},
+		pickFormIcon(key: string) {
+			if (this.activeForm) this.activeForm.icon = key;
 		},
 		// A new form starts blank with one empty group and stays unsaved until
 		// Save writes it into the journal.
@@ -292,6 +319,7 @@ export default defineComponent({
 			this.quickSaved = [];
 			this.selectedFormId = null;
 			this.optionTexts = {};
+			this.formSection = "details";
 			this.editingForm = "";
 			this.configuringId = null;
 		},
@@ -419,10 +447,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<!-- The negative margin pulls the page into the layout's side gutter below
-	     md, where the nav dock means the whole width is available and the
-	     default 1.5rem gutter wastes it; md restores the centred page. -->
-	<PageTransition class="page page--wide -mx-3 md:mx-auto">
+	<PageTransition :class="configPageClass">
 		<header>
 			<PageHeader
 				title="Form configuration"
@@ -535,12 +560,28 @@ export default defineComponent({
 				</template>
 
 				<template v-else-if="journal && activeForm">
-					<div class="flex flex-col gap-1.5">
-						<Label for="form-name">Form name</Label>
-						<Input id="form-name" v-model="activeForm.name" maxlength="60" />
-					</div>
-					<FadeTransition :class="configEditorClass">
+					<SegmentedToggle
+						:model-value="formSection"
+						:options="formSections"
+						:disabled="saving !== ''"
+						@update:model-value="selectSection"
+					/>
+					<FadeTransition :key="formSection" :class="configEditorClass">
+						<div v-if="formSection === 'details'" class="flex flex-col gap-4">
+							<div class="flex flex-col gap-1.5">
+								<Label for="form-name">Form name</Label>
+								<Input id="form-name" v-model="activeForm.name" maxlength="60" />
+							</div>
+							<div class="flex flex-col gap-1.5">
+								<Label>Form icon</Label>
+								<FormIconPicker
+									:model-value="activeForm.icon"
+									@update:model-value="pickFormIcon"
+								/>
+							</div>
+						</div>
 						<FormConfigEditor
+							v-else
 							:key="activeForm.id"
 							:form="activeForm"
 							:option-texts="optionTexts"

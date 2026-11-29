@@ -18,6 +18,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import FloatingActionButton from "@/components/FloatingActionButton.vue";
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import JournalCardGrid from "../journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
@@ -36,6 +37,7 @@ export default defineComponent({
 		DialogFooter,
 		DialogHeader,
 		DialogTitle,
+		FloatingActionButton,
 		FormFieldGroup,
 		JournalCardGrid,
 		PageHeader,
@@ -174,13 +176,7 @@ export default defineComponent({
 
 <template>
 	<PageTransition class="page">
-		<div class="flex flex-wrap items-start gap-3">
-			<PageHeader title="Journals" :lead="journalCountLead" />
-
-			<Button class="ml-auto" @click="addOpen = true">
-				<PlusIcon />Add journal
-			</Button>
-		</div>
+		<PageHeader title="Journals" :lead="journalCountLead" />
 
 		<JournalCardGrid
 			:journals="journals"
@@ -231,5 +227,14 @@ export default defineComponent({
 				</form>
 			</DialogContent>
 		</Dialog>
+
+		<!-- Anchored to the layout's content container through PageTransition's
+		     overlay slot, so the button sits outside the animated section whose
+		     transform would otherwise become its containing block. -->
+		<template #overlay>
+			<FloatingActionButton label="Add journal" @click="addOpen = true">
+				<PlusIcon class="size-8" />
+			</FloatingActionButton>
+		</template>
 	</PageTransition>
 </template>

@@ -3,9 +3,7 @@ import { defineComponent } from "vue";
 import type { PropType } from "vue";
 import { PlusIcon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import FormConfigGroup from "@/components/config/FormConfigGroup.vue";
-import FormIconPicker from "@/components/config/FormIconPicker.vue";
 import SortableList from "@/components/config/SortableList.vue";
 import type { FieldGroup, FormConfiguration } from "@shared/types";
 
@@ -14,8 +12,6 @@ export default defineComponent({
 	components: {
 		Button,
 		FormConfigGroup,
-		FormIconPicker,
-		Label,
 		PlusIcon,
 		SortableList,
 	},
@@ -33,9 +29,6 @@ export default defineComponent({
 		},
 	},
 	methods: {
-		pickFormIcon(key: string) {
-			this.form.icon = key;
-		},
 		addGroup() {
 			this.form.groups.push({ id: crypto.randomUUID(), name: "", fields: [] });
 		},
@@ -52,13 +45,6 @@ export default defineComponent({
 
 <template>
 	<div class="flex flex-col gap-4">
-		<div class="flex flex-col gap-1.5">
-			<Label>Form icon</Label>
-			<FormIconPicker
-				:model-value="form.icon"
-				@update:model-value="pickFormIcon"
-			/>
-		</div>
 		<SortableList
 			v-if="form.groups.length"
 			:items="form.groups"

@@ -281,7 +281,7 @@ describe("Android build", () => {
 			// is empty on a fresh install. A WebView that swallowed the back key
 			// would strand the user on the journal screen with no way out.
 			await withState(page, "create a journal", async () => {
-				await tapText(page, "Add journal");
+				await tap(page, '[aria-label="Add journal"]');
 				await typeText(page, "#journal-name", "Device test journal");
 				await tapText(page, "Create journal");
 				await page.waitForFunction(
