@@ -1,3 +1,4 @@
+import { optionAnswers, scaleAnswers } from "@shared/answerSet";
 import { FieldType, type FormConfiguration } from "@shared/types";
 
 // A preset form template baked into the app. `build` returns a fresh form
@@ -39,7 +40,7 @@ function moodField(name: string, summary = false) {
 	return {
 		...baseField(name, summary),
 		type: FieldType.Mood as const,
-		max: 5,
+		...scaleAnswers(),
 	};
 }
 
@@ -47,7 +48,7 @@ function multiselectField(name: string, options: string[]) {
 	return {
 		...baseField(name, false),
 		type: FieldType.Multiselect as const,
-		options: [...options],
+		...optionAnswers(options),
 	};
 }
 

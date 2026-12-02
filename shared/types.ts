@@ -73,6 +73,16 @@ export enum FieldType {
 	Markdown = "markdown",
 }
 
+// The answers a field accepts when it is not free-form: a mood field offers a
+// 1..max rating scale, while the multiselect and pill box types offer an
+// explicit option list. Both are one concept — a configured set of acceptable
+// answers — so every consumer narrows on `kind` instead of on the field type.
+// `answerSet()` in answerSet.ts projects a field onto this union; each field
+// stores its set as flat properties so configs stay plain JSON.
+export type AnswerSet =
+	| { kind: "options"; options: string[] }
+	| { kind: "scale"; max: number };
+
 interface BaseFieldConfiguration extends Entity {
 	name: string;
 	label: string;
@@ -95,12 +105,14 @@ export interface BooleanFieldConfiguration extends BaseFieldConfiguration {
 
 export interface MultiselectFieldConfiguration extends BaseFieldConfiguration {
 	type: FieldType.Multiselect;
+	// The option half of the field's AnswerSet.
 	options: string[];
 }
 
 export interface MoodFieldConfiguration extends BaseFieldConfiguration {
 	type: FieldType.Mood;
-	// Top of the mood rating scale (e.g. 5 renders a 1–5 slider).
+	// Top of the mood rating scale (e.g. 5 renders a 1–5 slider), which is the
+	// scale half of the field's AnswerSet.
 	max: number;
 }
 
@@ -108,8 +120,16 @@ export interface MoodFieldConfiguration extends BaseFieldConfiguration {
 // instead of hiding behind a dropdown.
 export interface PillBoxFieldConfiguration extends BaseFieldConfiguration {
 	type: FieldType.PillBox;
+	// The option half of the field's AnswerSet.
 	options: string[];
 }
+
+// The field types that answer from a configured set, so one control can edit
+// them all and one helper can read them.
+export type AnswerSetFieldConfiguration =
+	| MultiselectFieldConfiguration
+	| MoodFieldConfiguration
+	| PillBoxFieldConfiguration;
 
 // Long-form free text written as Markdown source. The source is what gets
 // stored; rendering happens on the client, so a field is just text with a

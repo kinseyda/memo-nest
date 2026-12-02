@@ -13,15 +13,17 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { hasOptions, moodScale } from "@/lib/formConfig";
+import AnswersEditor from "./AnswersEditor.vue";
 import { HIDDEN, VISIBLE, MotionLi, staggerTransition } from "@/lib/motion";
 import type { Transition } from "@/lib/motion";
+import { hasAnswerSet } from "@shared/answerSet";
 import { FieldType } from "@shared/types";
 import type { FormFieldConfiguration } from "@shared/types";
 
 export default defineComponent({
 	name: "FormConfigFieldRow",
 	components: {
+		AnswersEditor,
 		Button,
 		Checkbox,
 		GripVerticalIcon,
@@ -38,7 +40,7 @@ export default defineComponent({
 	props: {
 		// The field lives in the form object edited in place (including a type
 		// switch); option drafts are kept in optionTexts, keyed by field id, and
-		// only folded into options on save.
+		// only folded into the field's answer set on save.
 		field: {
 			type: Object as PropType<FormFieldConfiguration>,
 			required: true,
@@ -55,7 +57,7 @@ export default defineComponent({
 	data() {
 		return {
 			FieldType,
-			moodScale,
+			hasAnswerSet,
 			fieldTypeOptions: [
 				{ value: FieldType.Text, label: "Text" },
 				{ value: FieldType.Number, label: "Number" },
@@ -65,7 +67,6 @@ export default defineComponent({
 				{ value: FieldType.PillBox, label: "Pill box" },
 				{ value: FieldType.Markdown, label: "Markdown" },
 			],
-			hasOptions,
 		};
 	},
 	computed: {
@@ -103,13 +104,6 @@ export default defineComponent({
 			value: boolean | "indeterminate",
 		) {
 			field.summary = value === true;
-		},
-		setMoodScale(field: FormFieldConfiguration, event: Event) {
-			const parsed = Number((event.target as HTMLInputElement).value);
-			if (!Number.isFinite(parsed)) return;
-			// The discriminant switches fields in place, so the mood scale is
-			// written through a permissive cast; serialization normalizes it.
-			(field as { max?: number }).max = parsed;
 		},
 	},
 });
@@ -184,47 +178,10 @@ export default defineComponent({
 			</Button>
 		</div>
 
-		<div
-			v-if="hasOptions(field)"
-			class="col-span-2 ml-10 flex w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-md bg-muted p-2 text-right"
-		>
-			<Label
-				:for="`field-options-${field.id}`"
-				class="w-14 shrink-0 text-xs font-normal text-muted-foreground"
-			>
-				Options
-			</Label>
-			<Input
-				:id="`field-options-${field.id}`"
-				v-model="optionTexts[field.id]"
-				type="text"
-				placeholder="Comma-separated"
-				class="h-9 w-full"
-			/>
-		</div>
-
-		<div
-			v-if="field.type === FieldType.Mood"
-			class="col-span-2 ml-10 flex w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-md bg-muted p-2 text-right"
-		>
-			<Label
-				:for="`field-scale-${field.id}`"
-				class="w-14 shrink-0 text-xs font-normal text-muted-foreground"
-			>
-				Scale
-			</Label>
-			<input
-				:id="`field-scale-${field.id}`"
-				:value="moodScale(field)"
-				type="number"
-				min="2"
-				placeholder="Rating out of"
-				class="input h-9 w-24"
-				@input="setMoodScale(field, $event)"
-			/>
-			<span class="shrink-0 text-xs text-muted-foreground">
-				1–{{ moodScale(field) }}
-			</span>
-		</div>
+		<AnswersEditor
+			v-if="hasAnswerSet(field)"
+			:field="field"
+			:option-texts="optionTexts"
+		/>
 	</MotionLi>
 </template>

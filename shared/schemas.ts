@@ -47,13 +47,20 @@ const booleanFieldSchema = z.object({
 	type: z.literal(FieldType.Boolean),
 });
 
+// A stored field carries its answer set (shared/types.ts) as one flat property:
+// an option list for the selection types, or a rating scale for mood. Both
+// halves are declared once here so the field schemas cannot describe the same
+// concept differently.
+const answerOptionsSchema = z.array(z.string());
+const answerScaleSchema = z.number().int().positive();
+
 const multiselectFieldSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	label: z.string(),
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Multiselect),
-	options: z.array(z.string()),
+	options: answerOptionsSchema,
 });
 
 const moodFieldSchema = z.object({
@@ -62,7 +69,7 @@ const moodFieldSchema = z.object({
 	label: z.string(),
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Mood),
-	max: z.number().int().positive(),
+	max: answerScaleSchema,
 });
 
 const pillBoxFieldSchema = z.object({
@@ -71,7 +78,7 @@ const pillBoxFieldSchema = z.object({
 	label: z.string(),
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.PillBox),
-	options: z.array(z.string()),
+	options: answerOptionsSchema,
 });
 
 const markdownFieldSchema = z.object({

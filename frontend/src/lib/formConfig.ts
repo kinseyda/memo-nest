@@ -1,5 +1,10 @@
 import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import {
+	answerSet,
+	DEFAULT_SCALE_MAX,
+	MIN_SCALE_MAX,
+} from "@shared/answerSet";
+import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
@@ -17,13 +22,12 @@ export function parseOptions(text: string): string[] {
 }
 
 // The types that answer with a selection out of a configured option list, and
-// so need that list edited and rendered in the configurator.
+// so need that list edited and rendered in the configurator. A mood field's
+// answer set is a scale rather than a list, so it is excluded.
 export function hasOptions(
 	field: FormFieldConfiguration,
 ): field is MultiselectFieldConfiguration | PillBoxFieldConfiguration {
-	return (
-		field.type === FieldType.Multiselect || field.type === FieldType.PillBox
-	);
+	return answerSet(field)?.kind === "options";
 }
 
 // A submitted answer stores only its field id; the entry's form snapshot is
@@ -39,21 +43,21 @@ export function findFormField(
 	return null;
 }
 
-// Mood fields default to a 1–5 slider; the editor lets users change max.
-export const MOOD_MAX_DEFAULT = 5;
-const MOOD_MAX_MIN = 2;
-
-// The editor-facing scale: the value the user last typed, with a fresh mood
-// field (or a field switched to mood) falling back to the default.
-export function moodScale(field: FormFieldConfiguration): number {
-	if (field.type !== FieldType.Mood) return MOOD_MAX_DEFAULT;
-	return Number.isFinite(field.max) ? field.max : MOOD_MAX_DEFAULT;
+// The scale a mood field's editor shows: a draft whose scale was cleared, or
+// hand-edited below one step, falls back to the default length so the control
+// always reads a real range.
+export function fieldScale(field: FormFieldConfiguration): number {
+	const answers = answerSet(field);
+	if (answers?.kind !== "scale") return DEFAULT_SCALE_MAX;
+	return Number.isFinite(answers.max) && answers.max >= 1
+		? answers.max
+		: DEFAULT_SCALE_MAX;
 }
 
-// The persisted scale: clamped to a usable minimum so a quirky draft can't
-// serialize into a slider that degrades to a single value.
-export function moodMax(field: FormFieldConfiguration): number {
-	return Math.max(MOOD_MAX_MIN, Math.round(moodScale(field)));
+// The persisted scale: clamped to a usable minimum so a draft cannot serialize
+// into a slider that degrades to a single value.
+function storedScale(field: FormFieldConfiguration): number {
+	return Math.max(MIN_SCALE_MAX, Math.round(fieldScale(field)));
 }
 
 // A field's display label mirrors its single editable name so the rendered
@@ -77,7 +81,7 @@ function serializeField(
 				options: parseOptions(optionsText),
 			};
 		case FieldType.Mood:
-			return { ...base, type: FieldType.Mood, max: moodMax(field) };
+			return { ...base, type: FieldType.Mood, max: storedScale(field) };
 		case FieldType.Markdown:
 			return { ...base, type: FieldType.Markdown };
 		default:
@@ -109,8 +113,9 @@ export function hydrateOptions(
 ): void {
 	for (const group of form.groups) {
 		for (const field of group.fields) {
-			if (hasOptions(field)) {
-				optionTexts[field.id] = field.options.join(", ");
+			const answers = answerSet(field);
+			if (answers?.kind === "options") {
+				optionTexts[field.id] = answers.options.join(", ");
 			}
 		}
 	}
@@ -166,11 +171,12 @@ export function validateForm(form: FormConfiguration): string | null {
 		if (!group.name.trim()) return "Every group needs a name.";
 		for (const field of group.fields) {
 			if (!field.name.trim()) return "Every field needs a name.";
+			const answers = answerSet(field);
 			if (
-				field.type === FieldType.Mood &&
-				(!Number.isInteger(field.max) || field.max < 2)
+				answers?.kind === "scale" &&
+				(!Number.isInteger(answers.max) || answers.max < MIN_SCALE_MAX)
 			) {
-				return `"${field.name.trim()}" needs a rating scale of at least 2.`;
+				return `"${field.name.trim()}" needs a rating scale of at least ${MIN_SCALE_MAX}.`;
 			}
 		}
 	}

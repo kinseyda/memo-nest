@@ -1,3 +1,4 @@
+import { optionAnswers, scaleAnswers } from "./answerSet.js";
 import { FieldType, FormConfiguration, JournalConfiguration } from "./types.js";
 
 export function createDefaultDayformConfiguration(): FormConfiguration {
@@ -16,7 +17,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 						label: "Mood",
 						summary: true,
 						type: FieldType.Mood,
-						max: 5,
+						...scaleAnswers(),
 					},
 					{
 						id: crypto.randomUUID(),
@@ -24,7 +25,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 						label: "Energy Level",
 						summary: false,
 						type: FieldType.Mood,
-						max: 5,
+						...scaleAnswers(),
 					},
 					{
 						id: crypto.randomUUID(),
@@ -32,7 +33,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 						label: "Stress Level",
 						summary: false,
 						type: FieldType.Mood,
-						max: 5,
+						...scaleAnswers(),
 					},
 					{
 						id: crypto.randomUUID(),
@@ -54,7 +55,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 						label: "Water Intake",
 						summary: false,
 						type: FieldType.Multiselect,
-						options: ["Less than 1L", "1–2L", "More than 2L"],
+						...optionAnswers(["Less than 1L", "1–2L", "More than 2L"]),
 					},
 					{
 						id: crypto.randomUUID(),
@@ -62,7 +63,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 						label: "Meals Eaten",
 						summary: false,
 						type: FieldType.Multiselect,
-						options: ["Breakfast", "Lunch", "Dinner", "Snacks"],
+						...optionAnswers(["Breakfast", "Lunch", "Dinner", "Snacks"]),
 					},
 					{
 						id: crypto.randomUUID(),
@@ -100,7 +101,7 @@ export function createDefaultQuickformConfiguration(): FormConfiguration {
 						label: "Mood",
 						summary: true,
 						type: FieldType.Mood,
-						max: 5,
+						...scaleAnswers(),
 					},
 					{
 						id: crypto.randomUUID(),
@@ -122,7 +123,7 @@ export function createDefaultQuickformConfiguration(): FormConfiguration {
 						label: "Tags",
 						summary: false,
 						type: FieldType.Multiselect,
-						options: ["Work", "Health", "Family", "Friends", "Ideas"],
+						...optionAnswers(["Work", "Health", "Family", "Friends", "Ideas"]),
 					},
 				],
 			},
