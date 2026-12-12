@@ -9,9 +9,18 @@ import {
 	snapshotFormConfiguration,
 } from "@/lib/formConfig";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { Clock, Save, X } from "@lucide/vue";
+import { CalendarClock, Clock, Save, X } from "@lucide/vue";
 import FormField from "../fields/FormField.vue";
 import type { FieldModelValue } from "../fields";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
@@ -34,13 +43,32 @@ import type {
 // to today instead of asking the repository for an impossible date.
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+// The picker's clock value, which the quick entry stamp extends with seconds.
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function todayDateString(): string {
+	const today = new Date();
+	const yyyy = today.getFullYear();
+	const mm = String(today.getMonth() + 1).padStart(2, "0");
+	const dd = String(today.getDate()).padStart(2, "0");
+	return `${yyyy}-${mm}-${dd}`;
+}
+
 export default defineComponent({
 	name: "JournalFormView",
 	components: {
 		Button,
+		Dialog,
+		DialogContent,
+		DialogDescription,
+		DialogFooter,
+		DialogHeader,
+		DialogTitle,
+		Input,
 		Label,
 		Spinner,
 		FormField,
+		CalendarClock,
 		Clock,
 		Save,
 		X,
@@ -57,12 +85,18 @@ export default defineComponent({
 		// resolves to the journal's only form of that kind.
 		formId: { type: String, default: "" },
 		// The day to write, set when editing an existing entry. Absent for a
-		// new entry, which belongs to today.
+		// new entry, which starts on today and can be moved back in the form.
 		date: { type: String, default: "" },
 	},
 	data() {
 		return {
 			journal: null as JournalConfiguration | null,
+			// The day the answers will be filed under. The picker moves it back
+			// from today; the route's date seeds it when an existing entry is
+			// opened.
+			entryDateValue: DATE_PATTERN.test(this.date)
+				? this.date
+				: todayDateString(),
 			// Live form state keyed by field id: text binds as text, numbers
 			// bind natively, booleans as booleans, multiselects and pill boxes
 			// as option lists.
@@ -72,6 +106,18 @@ export default defineComponent({
 			// same value is what submitEntry stores.
 			submissionTime: formatTimeOfDay(),
 			timeTimer: null as ReturnType<typeof setInterval> | null,
+			// True once the user has picked a moment by hand. The clock then
+			// stops following the wall clock, so the picked value is not
+			// overwritten a second later; "Use now"/"Use today" clears it.
+			clockLocked: false,
+			// The picker's drafts. They only reach the entry on apply, so
+			// dismissing the dialog leaves the date and time untouched.
+			pickerOpen: false,
+			draftDate: "",
+			draftTime: "",
+			// True while the newly picked day's entry is being read, so a save
+			// cannot land with answers that belong to the previous day.
+			switchingDate: false,
 			// The stored entry being edited, kept so the form can offer the
 			// configuration it was submitted with.
 			submittedEntry: null as FormEntry | null,
@@ -125,12 +171,6 @@ export default defineComponent({
 				? this.historicFormConfiguration
 				: this.formConfiguration;
 		},
-		// A date parameter means the daily form was opened from an existing
-		// entry. A quick entry is only editable through its explicit query id,
-		// so an untouched "add quick entry" visit stays a new write.
-		isEditingDaily(): boolean {
-			return this.formEntryType === "daily" && DATE_PATTERN.test(this.date);
-		},
 		quickEntryId(): string | null {
 			const id = this.$route.query.quickEntryId;
 			return typeof id === "string" && id !== "" ? id : null;
@@ -142,11 +182,23 @@ export default defineComponent({
 				DATE_PATTERN.test(this.date)
 			);
 		},
-		isEditing(): boolean {
-			return this.isEditingDaily || this.isEditingQuick;
+		// A stored entry already sits at the chosen moment: the entry being
+		// edited, or a daily form opened on a day that is already filled. It
+		// decides the save's wording and where the form lands afterwards.
+		isReplacingEntry(): boolean {
+			return this.submittedEntry !== null;
 		},
+		// The moment the save writes. It is the day chosen in the picker, which
+		// starts on today.
 		entryDate(): string {
-			return this.isEditing ? this.date : this.todayDateString();
+			return this.entryDateValue;
+		},
+		// Describes what the picker can change: a quick entry records a time of
+		// day as well as a date.
+		momentButtonLabel(): string {
+			return this.formEntryType === "quick"
+				? "Change the entry's date and time"
+				: "Change the entry's date";
 		},
 		// The heading names the form being answered, so the subheading pins it to
 		// its journal and day, plus the capture time for a quick entry.
@@ -174,8 +226,9 @@ export default defineComponent({
 	mounted() {
 		this.timeTimer = setInterval(() => {
 			// An edited quick entry keeps the time it was originally captured
-			// at; only a new entry follows the clock.
-			if (!this.isEditingQuick) {
+			// at, and a picked past moment stays put; only a new entry that no
+			// one has changed follows the clock.
+			if (!this.isEditingQuick && !this.clockLocked) {
 				this.submissionTime = formatTimeOfDay();
 			}
 		}, 1000);
@@ -191,6 +244,14 @@ export default defineComponent({
 			this.fieldValues = {};
 			this.submittedEntry = null;
 			this.showHistoricForm = false;
+			// Another journal starts from the route's day at the live clock
+			// instead of carrying the previous form's picked moment.
+			this.entryDateValue = DATE_PATTERN.test(this.date)
+				? this.date
+				: todayDateString();
+			this.submissionTime = formatTimeOfDay();
+			this.clockLocked = false;
+			this.pickerOpen = false;
 			try {
 				// The form has to be resolved from the config before the target
 				// date's entry can be looked up in it.
@@ -264,11 +325,74 @@ export default defineComponent({
 			this.submissionTime = entry.time;
 		},
 		todayDateString(): string {
-			const today = new Date();
-			const yyyy = today.getFullYear();
-			const mm = String(today.getMonth() + 1).padStart(2, "0");
-			const dd = String(today.getDate()).padStart(2, "0");
-			return `${yyyy}-${mm}-${dd}`;
+			return todayDateString();
+		},
+		// The clock's HH:mm, which is the precision the time input edits.
+		nowTimeOfDay(): string {
+			return formatTimeOfDay().slice(0, 5);
+		},
+		// Opens the picker on the entry's current moment.
+		openMomentPicker() {
+			this.draftDate = this.entryDateValue;
+			this.draftTime = this.submissionTime.slice(0, 5);
+			this.pickerOpen = true;
+		},
+		// Copies the drafts onto the entry. The checks repeat the inputs'
+		// constraints because a typed value can bypass them.
+		async applyMoment() {
+			const date = this.draftDate;
+			if (!DATE_PATTERN.test(date)) {
+				toast.error("Choose a date.");
+				return;
+			}
+			if (date > todayDateString()) {
+				toast.error("Choose today or an earlier date.");
+				return;
+			}
+			let time = this.submissionTime;
+			if (this.formEntryType === "quick") {
+				if (!TIME_PATTERN.test(this.draftTime)) {
+					toast.error("Choose a time.");
+					return;
+				}
+				if (
+					date === todayDateString() &&
+					this.draftTime > this.nowTimeOfDay()
+				) {
+					toast.error("Choose a time that has already passed.");
+					return;
+				}
+				time = `${this.draftTime}:00`;
+			}
+			this.pickerOpen = false;
+			this.submissionTime = time;
+			this.clockLocked = true;
+			await this.setEntryDate(date);
+		},
+		// Returns the entry to the live moment and lets the clock follow it
+		// again, which is the way out of a picked past date.
+		async jumpToNow() {
+			this.pickerOpen = false;
+			this.clockLocked = false;
+			this.submissionTime = formatTimeOfDay();
+			await this.setEntryDate(todayDateString());
+		},
+		// Moves the entry to another day and reads whatever that day already
+		// holds, so the answers on screen always belong to the date that will
+		// be written.
+		async setEntryDate(date: string) {
+			if (date === this.entryDateValue) return;
+			this.entryDateValue = date;
+			this.showHistoricForm = false;
+			this.submittedEntry = null;
+			this.fieldValues = {};
+			if (this.formEntryType !== "daily") return;
+			this.switchingDate = true;
+			try {
+				await this.preloadDailyEntry();
+			} finally {
+				this.switchingDate = false;
+			}
 		},
 		updateFieldValue(fieldId: string, value: FieldModelValue) {
 			this.fieldValues[fieldId] = value;
@@ -346,14 +470,14 @@ export default defineComponent({
 				);
 				toast.success(
 					`${this.formEntryType === "daily" ? "Daily" : "Quick"} entry ${
-						this.isEditing ? "updated" : "added"
+						this.isReplacingEntry ? "updated" : "added"
 					}.`,
 				);
-				// An edit returns to the entry that was open, so the saved
-				// responses are visible immediately; a new entry still lands on
-				// the journal list.
+				// A replaced entry opens on its day, so the saved responses are
+				// visible immediately; a new entry still lands on the journal
+				// list.
 				await this.$router.push(
-					this.isEditing
+					this.isReplacingEntry
 						? {
 								name: "journalEntryDetail",
 								params: {
@@ -411,7 +535,18 @@ export default defineComponent({
 					<div class="row-between items-start gap-2">
 						<div class="min-w-0">
 							<h2 class="heading">{{ formConfiguration.name }}</h2>
-							<p class="muted mt-1">{{ formSubheading }}</p>
+							<!-- The subheading doubles as the control for backdating: the
+							     day and time it shows are what the save will write. -->
+							<button
+								type="button"
+								class="muted mt-1 flex items-center gap-1.5 text-left underline decoration-dotted underline-offset-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+								:aria-label="momentButtonLabel"
+								:title="momentButtonLabel"
+								@click="openMomentPicker"
+							>
+								<CalendarClock class="size-3.5 shrink-0" />
+								<span class="min-w-0">{{ formSubheading }}</span>
+							</button>
 						</div>
 						<div
 							v-if="canToggleHistoricForm"
@@ -468,6 +603,64 @@ export default defineComponent({
 					</div>
 				</form>
 			</FadeTransition>
+
+			<Dialog :open="pickerOpen" @update:open="pickerOpen = $event">
+				<DialogContent class="sm:max-w-sm">
+					<DialogHeader>
+						<DialogTitle>{{
+							formEntryType === "quick" ? "Entry time" : "Entry date"
+						}}</DialogTitle>
+						<DialogDescription>
+							{{
+								formEntryType === "quick"
+									? "Pick the day and time this entry happened. Any moment up to now is allowed."
+									: "Pick the day this entry belongs to. Today or any earlier day is allowed."
+							}}
+						</DialogDescription>
+					</DialogHeader>
+
+					<div class="flex flex-col gap-4">
+						<div class="flex flex-col gap-1.5">
+							<Label for="entry-form-date">Date</Label>
+							<Input
+								id="entry-form-date"
+								v-model="draftDate"
+								type="date"
+								:max="todayDateString()"
+								:disabled="isEditingQuick"
+							/>
+							<p v-if="isEditingQuick" class="text-xs text-muted-foreground">
+								A saved quick entry keeps its day. Change the time only.
+							</p>
+						</div>
+
+						<div v-if="formEntryType === 'quick'" class="flex flex-col gap-1.5">
+							<Label for="entry-form-time">Time</Label>
+							<Input
+								id="entry-form-time"
+								v-model="draftTime"
+								type="time"
+								:max="
+									draftDate === todayDateString() ? nowTimeOfDay() : undefined
+								"
+							/>
+						</div>
+					</div>
+
+					<DialogFooter class="sm:justify-between">
+						<Button type="button" variant="outline-muted" @click="jumpToNow">
+							{{ formEntryType === "quick" ? "Use now" : "Use today" }}
+						</Button>
+						<Button
+							type="button"
+							:disabled="switchingDate"
+							@click="applyMoment"
+						>
+							{{ formEntryType === "quick" ? "Set time" : "Set date" }}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</template>
 		<!-- Anchored to the layout's content container through PageTransition's
 		     overlay slot, so the button sits outside the animated section whose
@@ -485,7 +678,7 @@ export default defineComponent({
 			<FloatingActionButton
 				v-if="journal && formConfiguration"
 				label="Submit entry"
-				:disabled="submitting"
+				:disabled="submitting || switchingDate"
 				@click="submitEntry"
 			>
 				<Spinner v-if="submitting" class="size-8" />
