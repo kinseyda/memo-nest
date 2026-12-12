@@ -136,7 +136,10 @@ Component naming follows one scheme so unrelated pieces don't collide:
   a human reviewer. All new dependencies must be approved by a human reviewer
   before being added to the project.
 - If running commands that modify the system state (e.g. `npm install`, `docker
-  compose up`, etc.), the state should be returned to how you found it.
+  compose up`, etc.), the state should be returned to how you found it. The one
+  exception is a unique user created for that chat session: it may be created
+  and its state kept for the length of the session, while everything outside it
+  is still returned to how you found it.
 - The working tree is the human user's to manage. Do not commit, stage, unstage,
   amend, reset, rebase, tag, or push unless the user explicitly asks for that
   exact action.

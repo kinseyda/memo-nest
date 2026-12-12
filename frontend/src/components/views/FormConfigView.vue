@@ -1,607 +1,419 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
-import { ChevronDown, Plus, Trash2 } from "@lucide/vue";
+import {
+	Bookmark as BookmarkIcon,
+	ChevronRight as ChevronRightIcon,
+	Library as LibraryIcon,
+	MoreVertical as MoreVerticalIcon,
+	Trash2 as Trash2Icon,
+} from "@lucide/vue";
 import { errorMessage } from "@/lib/errors";
-import * as repository from "@/lib/repository";
-import FormConfigEditor from "../config/FormConfigEditor.vue";
-import FormIconPicker from "@/components/config/FormIconPicker.vue";
+import { FORM_KIND_OPTIONS } from "@/lib/formConfig";
+import type { FormKind } from "@/lib/formConfig";
+import { useFormConfigStore } from "@/stores/formConfig";
+import FormIcon from "@/components/FormIcon.vue";
+import FormPresetPanel from "@/components/config/FormPresetPanel.vue";
 import SegmentedToggle from "@/components/forms/SegmentedToggle.vue";
-import JournalCardGrid from "../journals/JournalCardGrid.vue";
+import JournalCardGrid from "@/components/journals/JournalCardGrid.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
-import FadeTransition from "@/components/FadeTransition.vue";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
-import {
-	formConfigurationsDiffer,
-	hydrateOptions,
-	serializeForm,
-	snapshotFormConfiguration,
-	validateForm,
-} from "@/lib/formConfig";
-import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
-import { FORM_PRESETS, getFormPreset } from "@/lib/formPresets";
-import type {
-	FormConfiguration,
-	JournalConfiguration,
-	JournalListItem,
-} from "@shared/types";
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import type { FormConfiguration, JournalListItem } from "@shared/types";
 
-// The config dialog adapts to the layout with Tailwind's `md` breakpoint:
-// below md (where the nav dock shows) the dialog owns the screen, at md it
-// becomes a centered dialog that fills the viewport height less a one-rem
-// gutter on each side. Holding that height keeps the footer in place and
-// leaves the editor's slack below the last control, so short configs don't
-// render as a small dialog that grows as groups are added.
-const CONFIG_DIALOG_CLASS =
-	"m-0 flex h-dvh w-full max-w-none flex-col rounded-none border-0 sm:max-w-none md:h-[calc(100dvh-2rem)] md:max-w-4xl md:overflow-hidden md:rounded-lg md:border";
-
-// The dock layout's dialog owns the screen, so its body scrolls instead of the
-// overlay; the sidebar dialog applies the same scrolling to the same body.
-// Equal side padding keeps the scrollbar in its own lane at the far right,
-// clear of the fields, with the same gutter on the left.
-const CONFIG_EDITOR_CLASS =
-	"flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-8 md:pb-0";
-
-// The config page pulls into the layout's side gutter below md, where the
-// nav dock means the whole width is available and the default 1.5rem gutter
-// wastes it; md restores the centred page. The classes live here because a
-// comment above the tag in the template would give the view a fragment root,
-// and the router's transition cannot animate a view that has no single root
-// element: leaving the screen would blank the app.
-const CONFIG_PAGE_CLASS = "page page--wide -mx-3 md:mx-auto";
-
+// The configuration entry point. Without a journal id it is the picker; with
+// one it is that journal's forms overview. Both routes share this view so the
+// journal list is loaded once and "Change journal" only drops the id.
 export default defineComponent({
 	name: "FormConfigView",
 	components: {
-		FormConfigEditor,
-		FormIconPicker,
-		SegmentedToggle,
-		JournalCardGrid,
-		PageHeader,
-		LoadingState,
-		ErrorState,
-		PageTransition,
-		FadeTransition,
+		AlertDialog,
+		AlertDialogAction,
+		AlertDialogCancel,
+		AlertDialogContent,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogHeader,
+		AlertDialogTitle,
+		BookmarkIcon,
 		Button,
-		Input,
-		Label,
-		Select,
-		SelectContent,
-		SelectItem,
-		SelectTrigger,
-		SelectValue,
-		Plus,
-		Trash2,
-		ChevronDown,
+		ChevronRightIcon,
 		DropdownMenu,
 		DropdownMenuContent,
 		DropdownMenuItem,
-		DropdownMenuLabel,
-		DropdownMenuSeparator,
 		DropdownMenuTrigger,
-		Dialog,
-		DialogContent,
-		DialogDescription,
-		DialogFooter,
-		DialogHeader,
-		DialogTitle,
+		ErrorState,
+		FormIcon,
+		FormPresetPanel,
+		JournalCardGrid,
+		LibraryIcon,
+		LoadingState,
+		MoreVerticalIcon,
+		PageHeader,
+		PageTransition,
+		SegmentedToggle,
+		Trash2Icon,
 	},
 	data() {
+		// Deleting starts from a menu item that is gone by the time the
+		// confirmation is answered, so the journal being confirmed is held here.
 		return {
-			journals: [] as JournalListItem[],
-			journal: null as JournalConfiguration | null,
-			configuringId: null as string | null,
-			editingForm: "" as "" | "daily" | "quick",
-			configOpen: false,
-			// Drafts for every form of each kind stay loaded while the dialog is
-			// open, so switching the form or the kind never loses edits.
-			dailyForms: [] as FormConfiguration[],
-			quickForms: [] as FormConfiguration[],
-			// The serialized forms the server holds, so the footer can tell
-			// whether the draft would change anything (a reorder included).
-			dailySaved: [] as FormConfiguration[],
-			quickSaved: [] as FormConfiguration[],
-			selectedFormId: null as string | null,
-			// The dialog's second tab set: the form's name and icon (details)
-			// or the groups and fields that build it (fields).
-			formSection: "details" as "details" | "fields",
-			formSections: [
-				{ value: "details", label: "Details" },
-				{ value: "fields", label: "Fields" },
-			] as { value: "details" | "fields"; label: string }[],
-			formOptions: [
-				{ value: "daily", label: "Daily" },
-				{ value: "quick", label: "Quick" },
-			] as { value: "daily" | "quick"; label: string }[],
-			// Multiselect field options are typed as a comma/newline separated
-			// string while editing and parsed into options when saving.
-			optionTexts: {} as Record<string, string>,
-			loadingJournals: false,
-			loadingConfig: false,
-			deletingId: null as string | null,
-			saving: "" as "" | "daily" | "quick",
-			error: null as string | null,
+			store: useFormConfigStore(),
+			kind: "daily" as FormKind,
+			deleteTarget: null as JournalListItem | null,
+			deleteOpen: false,
+			deleting: false,
 		};
 	},
 	computed: {
-		activeForms(): FormConfiguration[] {
-			if (this.editingForm === "daily") return this.dailyForms;
-			if (this.editingForm === "quick") return this.quickForms;
-			return [];
+		journalId(): string | null {
+			const id = this.$route.params.journalId;
+			return typeof id === "string" && id !== "" ? id : null;
 		},
-		activeSavedForms(): FormConfiguration[] {
-			if (this.editingForm === "daily") return this.dailySaved;
-			if (this.editingForm === "quick") return this.quickSaved;
-			return [];
+		isOverview(): boolean {
+			return this.journalId !== null;
 		},
-		activeForm(): FormConfiguration | null {
-			return (
-				this.activeForms.find((form) => form.id === this.selectedFormId) ??
-				null
-			);
+		journal() {
+			return this.store.journal;
 		},
-		// The serialized drafts are exactly what Save writes, so comparing the
-		// kind's whole list with the last saved copy is what tells the footer
-		// whether anything changed. Comparing the list (not just the selected
-		// form) is what makes an added or deleted form dirty too.
-		formDirty(): boolean {
-			const current = this.activeForms;
-			const saved = this.activeSavedForms;
-			if (current.length !== saved.length) return true;
-			return current.some((form, index) => {
-				const savedForm = saved[index];
-				return (
-					savedForm === undefined ||
-					formConfigurationsDiffer(
-						serializeForm(form, this.optionTexts),
-						savedForm,
-					)
-				);
-			});
+		forms(): FormConfiguration[] {
+			return this.store.formsOf(this.kind);
 		},
-		configDialogClass() {
-			return CONFIG_DIALOG_CLASS;
+		dirtyIds(): string[] {
+			return this.store.dirtyFormIds(this.kind);
 		},
-		configEditorClass() {
-			return CONFIG_EDITOR_CLASS;
+		// The kind switch carries the counts so each side says how much it holds.
+		kindOptions(): { value: string; label: string }[] {
+			return FORM_KIND_OPTIONS.map((option) => ({
+				value: option.value,
+				label: `${option.label} · ${
+					option.value === "daily"
+						? this.store.dailyForms.length
+						: this.store.quickForms.length
+				}`,
+			}));
 		},
-		configPageClass() {
-			return CONFIG_PAGE_CLASS;
+		kindHeading(): string {
+			return this.kind === "daily" ? "Daily forms" : "Quick forms";
 		},
-		// Each form kind offers its own preset list: daily presets are
-		// reflective layouts, quick presets are short captures.
-		formPresets() {
-			if (!this.editingForm) return FORM_PRESETS;
-			return FORM_PRESETS.filter((preset) => preset.kind === this.editingForm);
+		journalMeta(): string {
+			const daily = this.store.dailyForms.length;
+			const quick = this.store.quickForms.length;
+			return `${daily} daily · ${quick} quick`;
+		},
+		loading(): boolean {
+			return this.isOverview ? this.store.loadingConfig : false;
+		},
+	},
+	watch: {
+		// The same view serves both routes, so opening another journal (or
+		// returning to the picker) is a prop-level change rather than a mount.
+		journalId: {
+			immediate: true,
+			handler(id: string | null) {
+				if (id) void this.store.load(id);
+			},
 		},
 	},
 	mounted() {
-		this.loadJournals();
+		void this.store.loadJournals();
 	},
 	methods: {
-		async loadJournals() {
-			this.loadingJournals = true;
-			try {
-				this.journals = await repository.listJournals();
-			} catch (error) {
-				const message = errorMessage(error);
-				toast.error(`Could not load journals: ${message}`);
-			} finally {
-				this.loadingJournals = false;
-			}
+		openJournal(journal: JournalListItem) {
+			void this.$router.push({
+				name: "formConfig",
+				params: { journalId: journal.id },
+			});
 		},
-		// Opens the config dialog on the journal card's daily form; the form
-		// selector inside then reaches every other form.
-		editForm(journal: JournalListItem, which: "daily" | "quick") {
-			this.resetEditor();
-			this.configuringId = journal.id;
-			this.editingForm = which;
-			this.configOpen = true;
-			void this.loadConfig(journal.id);
+		changeJournal() {
+			void this.$router.push({ name: "config", query: { all: "1" } });
 		},
-		// Resets the editor state when the dialog closes so the next selection
-		// loads the config from scratch again.
-		closeConfig(open: boolean) {
-			if (open) return;
-			this.configOpen = false;
-			this.resetEditor();
+		goToPicker() {
+			void this.$router.replace({ name: "config", query: { all: "1" } });
 		},
-		// Switches the dialog between the journal's daily and quick forms
-		// without closing it. Both drafts stay loaded, and clearing the error
-		// leaves a load or save failure behind for the editor rather than
-		// replacing it for good.
-		selectForm(which: "daily" | "quick") {
-			if (this.saving) return;
-			this.editingForm = which;
-			this.selectedFormId = this.activeForms[0]?.id ?? null;
-			this.error = null;
+		selectKind(value: string) {
+			if (value === "daily" || value === "quick") this.kind = value;
 		},
-		// The toggle emits a plain string; only the two form kinds are valid.
-		selectFormValue(value: string) {
-			if (value === "daily" || value === "quick") this.selectForm(value);
+		openForm(form: FormConfiguration) {
+			this.openFormById(form.id);
 		},
-		selectFormById(value: unknown) {
-			if (typeof value === "string") this.selectedFormId = value;
+		openFormById(formId: string) {
+			if (!this.journalId) return;
+			void this.$router.push({
+				name: "formEditor",
+				params: {
+					journalId: this.journalId,
+					kind: this.kind,
+					formId,
+				},
+			});
 		},
-		// The toggle emits a plain string; only the two sections are valid.
-		selectSection(value: string) {
-			if (value === "details" || value === "fields") this.formSection = value;
+		// A new form is not saved until the editor's Save runs, so the only
+		// thing to do here is open it.
+		create(presetKey: string | null) {
+			const formId =
+				presetKey === null
+					? this.store.addBlankForm(this.kind)
+					: this.store.addPresetForm(this.kind, presetKey);
+			if (formId) this.openFormById(formId);
 		},
-		pickFormIcon(key: string) {
-			if (this.activeForm) this.activeForm.icon = key;
+		deleteForm(form: FormConfiguration) {
+			this.store.deleteForm(this.kind, form.id);
 		},
-		// A new form starts blank with one empty group and stays unsaved until
-		// Save writes it into the journal.
-		addBlankForm() {
-			if (!this.editingForm) return;
-			const form: FormConfiguration = {
-				id: crypto.randomUUID(),
-				name: this.uniqueFormName("New form"),
-				icon: DEFAULT_FORM_ICON,
-				groups: [{ id: crypto.randomUUID(), name: "", fields: [] }],
-			};
-			this.activeForms.push(form);
-			this.selectedFormId = form.id;
+		formName(form: FormConfiguration): string {
+			return form.name.trim() || "Untitled form";
 		},
-		// Adds a baked-in preset layout to the kind being edited. The preset
-		// build already carries fresh ids; only the name is de-duplicated
-		// with a numeric suffix so adding the same preset twice stays valid.
-		addPresetForm(key: string) {
-			if (!this.editingForm) return;
-			const preset = getFormPreset(key);
-			if (!preset) return;
-			const form = preset.build();
-			form.name = this.uniqueFormName(form.name);
-			this.activeForms.push(form);
-			hydrateOptions(form, this.optionTexts);
-			this.selectedFormId = form.id;
-		},
-		// Suffix numbers keep preset and blank names unique within the kind
-		// being edited ("Gratitude Practice", "Gratitude Practice 2", …).
-		uniqueFormName(base: string): string {
-			const taken = new Set(
-				this.activeForms.map((form) => form.name.trim().toLowerCase()),
+		formMeta(form: FormConfiguration): string {
+			const groups = form.groups.length;
+			const fields = form.groups.reduce(
+				(total, group) => total + group.fields.length,
+				0,
 			);
-			const clean = base.trim() || "New form";
-			if (!taken.has(clean.toLowerCase())) return clean;
-			let counter = 2;
-			while (taken.has(`${clean} ${counter}`.toLowerCase())) counter += 1;
-			return `${clean} ${counter}`;
+			return `${groups} ${groups === 1 ? "group" : "groups"} · ${fields} ${
+				fields === 1 ? "field" : "fields"
+			}`;
 		},
-		// Removing a form never touches entries: each entry keeps the snapshot
-		// it was submitted with. The last form of a kind cannot be deleted so
-		// the entries screen always has something to open.
-		deleteForm() {
-			const form = this.activeForm;
-			if (!form || this.activeForms.length <= 1) return;
-			const index = this.activeForms.findIndex(
-				(candidate) => candidate.id === form.id,
-			);
-			if (index !== -1) this.activeForms.splice(index, 1);
-			this.selectedFormId = this.activeForms[0]?.id ?? null;
+		isDirty(form: FormConfiguration): boolean {
+			return this.dirtyIds.includes(form.id);
 		},
-		// Clears the per-journal editor state so the editor and the error
-		// banner start fresh for the next opened config.
-		resetEditor() {
-			this.error = null;
-			this.journal = null;
-			this.dailyForms = [];
-			this.quickForms = [];
-			this.dailySaved = [];
-			this.quickSaved = [];
-			this.selectedFormId = null;
-			this.optionTexts = {};
-			this.formSection = "details";
-			this.editingForm = "";
-			this.configuringId = null;
+		isSaved(form: FormConfiguration): boolean {
+			return this.store.isSaved(this.kind, form.id);
 		},
-		async deleteJournal(journal: JournalListItem) {
-			this.deletingId = journal.id;
+		askDeleteJournal(journal: JournalListItem) {
+			this.deleteTarget = journal;
+			this.deleteOpen = true;
+		},
+		closeDelete() {
+			this.deleteOpen = false;
+		},
+		async confirmDelete() {
+			// Read the target before clearing it: the dialog closes itself
+			// before this handler runs.
+			const target = this.deleteTarget;
+			this.deleteTarget = null;
+			this.deleteOpen = false;
+			if (!target) return;
+			const wasOpen = this.store.journal?.id === target.id;
+			this.deleting = true;
 			try {
-				this.journals = await repository.removeJournal(journal);
-				if (this.configuringId === journal.id) {
-					this.configuringId = null;
-					this.configOpen = false;
-					this.resetEditor();
-				}
-				toast.success(`Journal "${journal.name}" deleted.`);
+				await this.store.deleteJournal(target.id);
+				toast.success(`Journal "${target.name}" deleted.`);
+				if (wasOpen) this.goToPicker();
 			} catch (error) {
-				const message = errorMessage(error);
-				toast.error(message);
+				toast.error(errorMessage(error));
 			} finally {
-				this.deletingId = null;
+				this.deleting = false;
 			}
 		},
-		async loadConfig(journalId: string) {
-			this.loadingConfig = true;
-			try {
-				const config = await repository.getJournalConfig({ journalId });
-				this.journal = config;
-				this.dailyForms = config.dailyForms;
-				this.quickForms = config.quickForms;
-				this.optionTexts = {};
-				for (const form of [...config.dailyForms, ...config.quickForms]) {
-					// Backfill the picker's default so the editor shows the
-					// effective icon for configs written before icons existed.
-					// The saved baseline serializes the same default, so this
-					// alone never marks the form dirty.
-					form.icon ??= DEFAULT_FORM_ICON;
-					hydrateOptions(form, this.optionTexts);
-				}
-				// The saved baseline is the serialized form, matching what Save
-				// writes back.
-				this.dailySaved = config.dailyForms.map((form) =>
-					snapshotFormConfiguration(serializeForm(form, this.optionTexts)),
-				);
-				this.quickSaved = config.quickForms.map((form) =>
-					snapshotFormConfiguration(serializeForm(form, this.optionTexts)),
-				);
-				this.selectedFormId = this.activeForms[0]?.id ?? null;
-			} catch (error) {
-				this.error = errorMessage(error);
-			} finally {
-				this.loadingConfig = false;
+		async retry() {
+			if (this.journalId) {
+				await this.store.load(this.journalId);
+			} else {
+				await this.store.loadJournals();
 			}
-		},
-		async saveForm(which: "daily" | "quick") {
-			if (!this.journal) return;
-			if (!this.activeForm) return;
-			// Every form of the kind is written together, so every draft is
-			// validated before anything is persisted. The offending form is
-			// selected so the error points at what needs fixing.
-			const drafts = which === "daily" ? this.dailyForms : this.quickForms;
-			for (const draft of drafts) {
-				const validationError = validateForm(draft);
-				if (validationError) {
-					this.selectedFormId = draft.id;
-					toast.error(validationError);
-					return;
-				}
-			}
-			this.saving = which;
-			this.error = null;
-			try {
-				// Serialize the whole kind, so a save never persists another form's
-				// half-edited option drafts or untrimmed names.
-				const forms = drafts.map((draft) =>
-					serializeForm(draft, this.optionTexts),
-				);
-				const updated: JournalConfiguration =
-					which === "daily"
-						? { ...this.journal, dailyForms: forms }
-						: { ...this.journal, quickForms: forms };
-				await repository.storeJournalConfig({
-					journalId: this.journal.id,
-					config: updated,
-				});
-				this.journal = updated;
-				// The whole saved list is the new baseline, matching what was
-				// written. Reflect the normalized (trimmed) state in the editor and
-				// its option drafts.
-				const savedForms = forms.map((saved) =>
-					snapshotFormConfiguration(saved),
-				);
-				if (which === "daily") {
-					this.dailyForms = forms;
-					this.dailySaved = savedForms;
-				} else {
-					this.quickForms = forms;
-					this.quickSaved = savedForms;
-				}
-				for (const saved of forms) hydrateOptions(saved, this.optionTexts);
-				// The list holds only what a journal card renders, so a renamed
-				// journal is reflected there by id and name alone.
-				const journalIndex = this.journals.findIndex(
-					(journal) => journal.id === updated.id,
-				);
-				if (journalIndex !== -1) {
-					this.journals[journalIndex] = {
-						id: updated.id,
-						name: updated.name,
-					};
-				}
-				toast.success(`${which === "daily" ? "Daily" : "Quick"} form saved.`);
-			} catch (error) {
-				this.error = errorMessage(error);
-				toast.error(this.error ?? "Could not save the form.");
-			} finally {
-				this.saving = "";
-			}
-		},
-		// Saves the form the dialog is currently editing, wired to the footer
-		// button shared by the daily and quick configs.
-		saveCurrent() {
-			if (!this.editingForm) return;
-			void this.saveForm(this.editingForm);
 		},
 	},
 });
 </script>
 
 <template>
-	<PageTransition :class="configPageClass">
-		<header>
-			<PageHeader
-				title="Form configuration"
-				lead="Choose a journal, then add groups and fields to build its daily and quick forms."
+	<PageTransition class="page page--wide -mx-3 md:mx-auto">
+		<PageHeader :title="isOverview ? 'Form configuration' : 'Journals'" />
+
+		<!-- Picker: the journal is chosen once and remembered; ?all=1 is the
+		     explicit request to see this grid again. -->
+		<template v-if="!isOverview">
+			<ErrorState
+				v-if="store.loadError"
+				:error="store.loadError"
+				action-label="Try again"
+				@action="retry"
 			/>
-		</header>
+			<JournalCardGrid
+				v-else
+				:journals="store.journals"
+				:loading="store.loadingJournals"
+				:deleting-id="deleting ? (deleteTarget?.id ?? null) : null"
+				:configurable="true"
+				empty-text="No journals yet. Create one from the journal screen first."
+				@delete="askDeleteJournal"
+				@configure="openJournal"
+			/>
+		</template>
 
-		<JournalCardGrid
-			:journals="journals"
-			:loading="loadingJournals"
-			:deleting-id="deletingId"
-			:configuring-id="configuringId"
-			:configurable="true"
-			@delete="deleteJournal"
-			@configure="editForm($event, 'daily')"
-		/>
+		<!-- Overview: the journal card, the kind switch and that kind's forms,
+		     with the new-form panel beside them. -->
+		<template v-else>
+			<LoadingState
+				v-if="loading && !journal"
+				text="Loading configuration…"
+			/>
 
-		<Dialog :open="configOpen" @update:open="closeConfig">
-			<DialogContent :class="configDialogClass">
-				<DialogHeader>
-					<DialogTitle>Configure forms</DialogTitle>
-					<DialogDescription v-if="journal">
-						Building the daily and quick forms for "{{ journal.name }}".
-					</DialogDescription>
-				</DialogHeader>
+			<ErrorState
+				v-else-if="!journal"
+				:error="store.loadError ?? 'This journal is not available.'"
+				action-label="Back to journals"
+				@action="goToPicker"
+			/>
 
-				<!-- Editing both kinds from one dialog saves closing it and
-				     picking the other form off the journal card. -->
-				<div v-if="journal && editingForm" class="space-y-2">
-					<SegmentedToggle
-						:model-value="editingForm"
-						:options="formOptions"
-						variant="filled"
-						:disabled="saving !== ''"
-						@update:model-value="selectFormValue"
-					/>
-					<div class="flex items-center gap-2">
-						<Select
-							:model-value="selectedFormId ?? undefined"
-							@update:model-value="selectFormById"
+			<template v-else>
+				<!-- The actions hold a line of their own until the card is wide
+				     enough to keep the journal name readable beside them. -->
+				<div
+					class="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-card p-4 sm:gap-x-4"
+				>
+					<div class="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
+						<BookmarkIcon class="size-4 text-muted-foreground" />
+					</div>
+					<div class="min-w-0 flex-1">
+						<p class="eyebrow">Journal</p>
+						<p class="truncate text-sm font-semibold">{{ journal.name }}</p>
+					</div>
+					<div class="flex items-center gap-2 sm:gap-3">
+						<span class="shrink-0 text-xs text-muted-foreground">
+							{{ journalMeta }}
+						</span>
+						<Button
+							variant="outline"
+							size="icon"
+							aria-label="Change journal"
+							@click="changeJournal"
 						>
-							<SelectTrigger class="min-w-0 flex-1" aria-label="Form">
-								<SelectValue placeholder="Select form" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem
-									v-for="form in activeForms"
-									:key="form.id"
-									:value="form.id"
-								>
-									{{ form.name }}
-								</SelectItem>
-							</SelectContent>
-						</Select>
+							<LibraryIcon />
+						</Button>
 						<DropdownMenu>
 							<DropdownMenuTrigger as-child>
 								<Button
-									type="button"
-									variant="outline"
-									:disabled="saving !== ''"
-									aria-label="Add form"
+									variant="ghost"
+									size="icon-sm"
+									:disabled="deleting"
+									:aria-label="`Journal actions for ${journal.name}`"
 								>
-									<Plus />
-									New form
-									<ChevronDown />
+									<MoreVerticalIcon />
 								</Button>
 							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" class="min-w-56">
-								<DropdownMenuItem @click="addBlankForm">
-									Blank form
-								</DropdownMenuItem>
-								<DropdownMenuSeparator />
-								<DropdownMenuLabel>Start from preset</DropdownMenuLabel>
+							<DropdownMenuContent align="end" class="min-w-40">
 								<DropdownMenuItem
-									v-for="preset in formPresets"
-									:key="preset.key"
-									:title="preset.description"
-									@click="addPresetForm(preset.key)"
+									variant="destructive"
+									@click="askDeleteJournal(journal)"
 								>
-									{{ preset.name }}
+									<Trash2Icon />
+									Delete journal
 								</DropdownMenuItem>
 							</DropdownMenuContent>
 						</DropdownMenu>
-						<Button
-							type="button"
-							variant="outline"
-							size="icon"
-							aria-label="Delete form"
-							:disabled="saving !== '' || activeForms.length <= 1"
-							@click="deleteForm"
-						>
-							<Trash2 />
-						</Button>
 					</div>
-					<p v-if="formDirty" class="text-center text-xs text-muted-foreground">
-						Unsaved changes
-					</p>
 				</div>
 
-				<template v-if="loadingConfig">
-					<FadeTransition>
-						<LoadingState text="Loading configuration…" />
-					</FadeTransition>
-				</template>
-
-				<template v-else-if="error">
-					<FadeTransition>
-						<ErrorState :error="error" />
-					</FadeTransition>
-				</template>
-
-				<template v-else-if="journal && activeForm">
-					<SegmentedToggle
-						:model-value="formSection"
-						:options="formSections"
-						:disabled="saving !== ''"
-						@update:model-value="selectSection"
-					/>
-					<FadeTransition :key="formSection" :class="configEditorClass">
-						<div v-if="formSection === 'details'" class="flex flex-col gap-4">
-							<div class="flex flex-col gap-1.5">
-								<Label for="form-name">Form name</Label>
-								<Input id="form-name" v-model="activeForm.name" maxlength="60" />
-							</div>
-							<div class="flex flex-col gap-1.5">
-								<Label>Form icon</Label>
-								<FormIconPicker
-									:model-value="activeForm.icon"
-									@update:model-value="pickFormIcon"
-								/>
-							</div>
-						</div>
-						<FormConfigEditor
-							v-else
-							:key="activeForm.id"
-							:form="activeForm"
-							:option-texts="optionTexts"
+				<div class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+					<div class="flex flex-col gap-4">
+						<SegmentedToggle
+							:model-value="kind"
+							:options="kindOptions"
+							variant="filled"
+							@update:model-value="selectKind"
 						/>
-					</FadeTransition>
-				</template>
 
-				<DialogFooter
-					v-if="journal && activeForm"
-					class="border-t border-border pt-4"
-				>
-					<Button
-						type="button"
-						:disabled="saving !== '' || !formDirty"
-						@click="saveCurrent"
-					>
-						{{ saving ? "Saving…" : "Save" }}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						<h2 class="heading">{{ kindHeading }}</h2>
+
+						<ul class="flex flex-col gap-2">
+							<li v-for="form in forms" :key="form.id">
+								<div
+									class="flex items-center gap-1 rounded-xl border border-border bg-card p-1.5 transition-colors hover:border-primary/40 hover:bg-accent/30"
+								>
+									<button
+										type="button"
+										class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										@click="openForm(form)"
+									>
+										<div
+											class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted"
+										>
+											<FormIcon
+												:icon="form.icon"
+												class="size-4 text-muted-foreground"
+											/>
+										</div>
+										<div class="min-w-0 flex-1">
+											<p class="truncate text-sm font-semibold">
+												{{ formName(form) }}
+											</p>
+											<p class="text-xs text-muted-foreground">
+												{{ formMeta(form) }}
+											</p>
+										</div>
+										<span
+											v-if="isDirty(form)"
+											class="hidden shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground sm:inline"
+										>
+											{{ isSaved(form) ? "Unsaved" : "Not saved yet" }}
+										</span>
+										<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+									</button>
+
+									<DropdownMenu>
+										<DropdownMenuTrigger as-child>
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												:aria-label="`Form actions for ${formName(form)}`"
+											>
+												<MoreVerticalIcon />
+											</Button>
+										</DropdownMenuTrigger>
+										<DropdownMenuContent align="end" class="min-w-40">
+											<DropdownMenuItem
+												variant="destructive"
+												:disabled="forms.length <= 1"
+												@click="deleteForm(form)"
+											>
+												<Trash2Icon />
+												Delete form
+											</DropdownMenuItem>
+										</DropdownMenuContent>
+									</DropdownMenu>
+								</div>
+							</li>
+						</ul>
+
+					</div>
+
+					<FormPresetPanel :kind="kind" @create="create" />
+				</div>
+			</template>
+		</template>
+
+		<AlertDialog :open="deleteOpen" @update:open="closeDelete">
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>Delete "{{ deleteTarget?.name }}"?</AlertDialogTitle>
+					<AlertDialogDescription>
+						This will permanently delete the journal and all of its entries.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Cancel</AlertDialogCancel>
+					<AlertDialogAction @click="confirmDelete">Delete</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
 	</PageTransition>
 </template>

@@ -67,8 +67,8 @@ export default defineComponent({
 			chosenClass: "drag-chosen",
 			fallbackClass: "drag-fallback",
 			// Native HTML5 drag events never fire on touch, so the fallback drag is
-			// forced everywhere. Its clone goes on the body to escape the dialog
-			// body scrolling and clipping.
+			// forced everywhere. Its clone goes on the body to escape the
+			// scrolling container and its clipping.
 			forceFallback: true,
 			fallbackOnBody: true,
 			// Slack before a touch becomes a drag, so a plain tap still lands.

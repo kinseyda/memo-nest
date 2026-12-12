@@ -371,7 +371,12 @@ export default defineComponent({
 					action: {
 						label: "Configure",
 						onClick: () => {
-							void this.$router.push({ name: "config" });
+							// This journal's forms, not the last form the device
+							// remembered, which may belong to another journal.
+							void this.$router.push({
+								name: "formConfig",
+								params: { journalId: this.journalId },
+							});
 						},
 					},
 				});

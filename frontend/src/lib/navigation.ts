@@ -34,7 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
 	{
 		title: "Configure",
 		routeName: "config",
-		activeRouteNames: ["config"],
+		activeRouteNames: ["config", "formConfig", "formEditor"],
 		icon: Form,
 	},
 	{

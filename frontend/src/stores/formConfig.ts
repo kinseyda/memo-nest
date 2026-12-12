@@ -1,0 +1,307 @@
+import { defineStore } from "pinia";
+import { ref } from "vue";
+import { errorMessage } from "@/lib/errors";
+import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
+import { getFormPreset } from "@/lib/formPresets";
+import {
+	formConfigurationsDiffer,
+	serializeForm,
+	snapshotFormConfiguration,
+	validateForm,
+} from "@/lib/formConfig";
+import type { FormKind } from "@/lib/formConfig";
+import * as repository from "@/lib/repository";
+import type {
+	FieldGroup,
+	FormConfiguration,
+	FormFieldConfiguration,
+	JournalConfiguration,
+	JournalListItem,
+} from "@shared/types";
+
+export interface FieldContext {
+	form: FormConfiguration;
+	group: FieldGroup;
+	field: FormFieldConfiguration;
+}
+
+export type SaveResult =
+	| { ok: true }
+	| { ok: false; formId?: string; message: string };
+
+// The open journal's drafts and the saved baseline they are compared against.
+// The overview and the editor are separate routes, so this store is what
+// survives leaving one for the other: it is in memory only, and a reload
+// discards drafts exactly as closing the old dialog did. Route parameters stay
+// the only selection source; the store just answers lookups.
+export const useFormConfigStore = defineStore("formConfig", () => {
+	const journals = ref<JournalListItem[]>([]);
+	const journal = ref<JournalConfiguration | null>(null);
+	// Drafts, mutated in place by the outline and inspector.
+	const dailyForms = ref<FormConfiguration[]>([]);
+	const quickForms = ref<FormConfiguration[]>([]);
+	// Snapshots of the serialized drafts at the last load or save.
+	const dailySaved = ref<FormConfiguration[]>([]);
+	const quickSaved = ref<FormConfiguration[]>([]);
+	const loadingJournals = ref(false);
+	const loadingConfig = ref(false);
+	const saving = ref<FormKind | null>(null);
+	const loadError = ref<string | null>(null);
+
+	// Tags every load so a response for a journal the user has already left is
+	// dropped instead of overwriting newer drafts.
+	let loadToken = 0;
+
+	function formsOf(kind: FormKind): FormConfiguration[] {
+		return kind === "daily" ? dailyForms.value : quickForms.value;
+	}
+
+	function savedOf(kind: FormKind): FormConfiguration[] {
+		return kind === "daily" ? dailySaved.value : quickSaved.value;
+	}
+
+	function formById(kind: FormKind, formId: string): FormConfiguration | null {
+		return formsOf(kind).find((form) => form.id === formId) ?? null;
+	}
+
+	function fieldContext(
+		kind: FormKind,
+		formId: string,
+		fieldId: string,
+	): FieldContext | null {
+		const form = formById(kind, formId);
+		if (!form) return null;
+		for (const group of form.groups) {
+			const field = group.fields.find((candidate) => candidate.id === fieldId);
+			if (field) return { form, group, field };
+		}
+		return null;
+	}
+
+	// A form is dirty when it has no saved counterpart, or when its serialized
+	// draft no longer equals it. Comparing by id (not index) keeps a pure
+	// reorder of unchanged forms from reading as an edit.
+	function formIsDirty(kind: FormKind, form: FormConfiguration): boolean {
+		const saved = savedOf(kind).find((candidate) => candidate.id === form.id);
+		if (!saved) return true;
+		return formConfigurationsDiffer(serializeForm(form), saved);
+	}
+
+	function dirty(kind: FormKind): boolean {
+		return formsOf(kind).some((form) => formIsDirty(kind, form));
+	}
+
+	function dirtyFormIds(kind: FormKind): string[] {
+		return formsOf(kind)
+			.filter((form) => formIsDirty(kind, form))
+			.map((form) => form.id);
+	}
+
+	function isSaved(kind: FormKind, formId: string): boolean {
+		return savedOf(kind).some((form) => form.id === formId);
+	}
+
+	// Suffix numbers keep preset and blank names unique within the kind being
+	// edited ("Gratitude Practice", "Gratitude Practice 2", …).
+	function uniqueFormName(kind: FormKind, base: string): string {
+		const taken = new Set(
+			formsOf(kind).map((form) => form.name.trim().toLowerCase()),
+		);
+		const clean = base.trim() || "New form";
+		if (!taken.has(clean.toLowerCase())) return clean;
+		let counter = 2;
+		while (taken.has(`${clean} ${counter}`.toLowerCase())) counter += 1;
+		return `${clean} ${counter}`;
+	}
+
+	function reset() {
+		loadToken += 1;
+		journal.value = null;
+		dailyForms.value = [];
+		quickForms.value = [];
+		dailySaved.value = [];
+		quickSaved.value = [];
+		loadError.value = null;
+		loadingConfig.value = false;
+	}
+
+	// A data reset erases every journal on the device, so the cached list names
+	// journals that no longer exist. Dropping it is what makes the next picker
+	// read the empty store instead of re-showing them; loadJournals() serves an
+	// existing list without asking the store again, so clearing it here is the
+	// only thing that forces a re-read.
+	function clear() {
+		reset();
+		journals.value = [];
+		loadingJournals.value = false;
+	}
+
+	async function loadJournals(): Promise<void> {
+		if (journals.value.length > 0 || loadingJournals.value) return;
+		loadingJournals.value = true;
+		try {
+			journals.value = await repository.listJournals();
+			loadError.value = null;
+		} catch (error) {
+			loadError.value = errorMessage(error);
+		} finally {
+			loadingJournals.value = false;
+		}
+	}
+
+	// Loading the journal already open is a no-op, which is what makes moving
+	// between the overview and the editor free and keeps unsaved drafts alive.
+	async function load(journalId: string): Promise<boolean> {
+		if (journal.value?.id === journalId && loadError.value === null) {
+			return true;
+		}
+		const token = ++loadToken;
+		loadingConfig.value = true;
+		loadError.value = null;
+		if (journal.value?.id !== journalId) {
+			journal.value = null;
+			dailyForms.value = [];
+			quickForms.value = [];
+			dailySaved.value = [];
+			quickSaved.value = [];
+		}
+		try {
+			const config = await repository.getJournalConfig({ journalId });
+			if (token !== loadToken) return true;
+			const daily = config.dailyForms.map(snapshotFormConfiguration);
+			const quick = config.quickForms.map(snapshotFormConfiguration);
+			for (const form of [...daily, ...quick]) {
+				// Backfill the picker's default so the editor shows the effective
+				// icon for configs written before icons existed. The baseline
+				// serializes the same default, so this alone never reads as dirt.
+				form.icon ??= DEFAULT_FORM_ICON;
+			}
+			journal.value = config;
+			dailyForms.value = daily;
+			quickForms.value = quick;
+			dailySaved.value = daily.map((form) =>
+				snapshotFormConfiguration(serializeForm(form)),
+			);
+			quickSaved.value = quick.map((form) =>
+				snapshotFormConfiguration(serializeForm(form)),
+			);
+			return true;
+		} catch (error) {
+			if (token === loadToken) loadError.value = errorMessage(error);
+			return false;
+		} finally {
+			if (token === loadToken) loadingConfig.value = false;
+		}
+	}
+
+	async function save(kind: FormKind): Promise<SaveResult> {
+		const target = journal.value;
+		if (!target) return { ok: false, message: "No journal is open." };
+		const drafts = formsOf(kind);
+		// Every form of the kind is written together, so every draft is
+		// validated before anything is persisted.
+		for (const draft of drafts) {
+			const problem = validateForm(draft);
+			if (problem) return { ok: false, formId: draft.id, message: problem };
+		}
+		saving.value = kind;
+		try {
+			const forms = drafts.map(serializeForm);
+			const updated: JournalConfiguration =
+				kind === "daily"
+					? { ...target, dailyForms: forms }
+					: { ...target, quickForms: forms };
+			await repository.storeJournalConfig({
+				journalId: target.id,
+				config: updated,
+			});
+			journal.value = updated;
+			const saved = forms.map(snapshotFormConfiguration);
+			if (kind === "daily") {
+				dailyForms.value = forms;
+				dailySaved.value = saved;
+			} else {
+				quickForms.value = forms;
+				quickSaved.value = saved;
+			}
+			// The list holds only what a journal card renders.
+			const index = journals.value.findIndex((entry) => entry.id === updated.id);
+			if (index !== -1) {
+				journals.value[index] = { id: updated.id, name: updated.name };
+			}
+			return { ok: true };
+		} catch (error) {
+			return { ok: false, message: errorMessage(error) };
+		} finally {
+			saving.value = null;
+		}
+	}
+
+	function addBlankForm(kind: FormKind): string {
+		const form: FormConfiguration = {
+			id: crypto.randomUUID(),
+			name: uniqueFormName(kind, "New form"),
+			icon: DEFAULT_FORM_ICON,
+			groups: [],
+		};
+		formsOf(kind).push(form);
+		return form.id;
+	}
+
+	function addPresetForm(kind: FormKind, presetKey: string): string | null {
+		const preset = getFormPreset(presetKey);
+		if (!preset || preset.kind !== kind) return null;
+		const form = preset.build();
+		form.name = uniqueFormName(kind, form.name);
+		formsOf(kind).push(form);
+		return form.id;
+	}
+
+	// Removing a form never touches entries: each entry keeps the snapshot it
+	// was submitted with. The last form of a kind stays so the entries screen
+	// always has something to open.
+	function deleteForm(kind: FormKind, formId: string): boolean {
+		const forms = formsOf(kind);
+		if (forms.length <= 1) return false;
+		const index = forms.findIndex((form) => form.id === formId);
+		if (index === -1) return false;
+		forms.splice(index, 1);
+		return true;
+	}
+
+	async function deleteJournal(journalId: string): Promise<void> {
+		const target = journals.value.find((entry) => entry.id === journalId);
+		if (!target) return;
+		journals.value = await repository.removeJournal(target);
+		if (journal.value?.id === journalId) reset();
+	}
+
+	return {
+		journals,
+		journal,
+		dailyForms,
+		quickForms,
+		dailySaved,
+		quickSaved,
+		loadingJournals,
+		loadingConfig,
+		saving,
+		loadError,
+		formsOf,
+		savedOf,
+		formById,
+		fieldContext,
+		dirty,
+		dirtyFormIds,
+		isSaved,
+		loadJournals,
+		load,
+		save,
+		addBlankForm,
+		addPresetForm,
+		deleteForm,
+		deleteJournal,
+		reset,
+		clear,
+	};
+});

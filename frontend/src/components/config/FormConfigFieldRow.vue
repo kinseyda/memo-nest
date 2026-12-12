@@ -1,74 +1,32 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import type { PropType } from "vue";
-import { GripVerticalIcon, Trash2Icon } from "@lucide/vue";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
-import AnswersEditor from "./AnswersEditor.vue";
+import { ChevronRight as ChevronRightIcon, GripVertical as GripVerticalIcon } from "@lucide/vue";
 import { HIDDEN, VISIBLE, MotionLi, staggerTransition } from "@/lib/motion";
 import type { Transition } from "@/lib/motion";
-import { hasAnswerSet } from "@shared/answerSet";
-import { FieldType } from "@shared/types";
+import { fieldTypeLabel } from "@/lib/formConfig";
 import type { FormFieldConfiguration } from "@shared/types";
 
+// One line in a group: the reorder grip, the field's name, its type, its
+// summary badge and the chevron into the inspector. The row selects the field;
+// every input lives in the inspector so the outline stays scannable.
 export default defineComponent({
 	name: "FormConfigFieldRow",
-	components: {
-		AnswersEditor,
-		Button,
-		Checkbox,
-		GripVerticalIcon,
-		Input,
-		Label,
-		MotionLi,
-		Select,
-		SelectContent,
-		SelectItem,
-		SelectTrigger,
-		SelectValue,
-		Trash2Icon,
-	},
+	components: { ChevronRightIcon, GripVerticalIcon, MotionLi },
 	props: {
-		// The field lives in the form object edited in place (including a type
-		// switch); option drafts are kept in optionTexts, keyed by field id, and
-		// only folded into the field's answer set on save.
 		field: {
 			type: Object as PropType<FormFieldConfiguration>,
 			required: true,
 		},
-		optionTexts: {
-			type: Object as PropType<Record<string, string>>,
-			required: true,
-		},
+		selected: { type: Boolean, default: false },
 		// The drag and keyboard reordering attributes for this row's grip,
 		// supplied by the list it sits in.
-		grip: { type: Object as PropType<Record<string, unknown>>, required: true },
+		grip: {
+			type: Object as PropType<Record<string, unknown>>,
+			default: null,
+		},
 	},
-	emits: ["remove"],
-	data() {
-		return {
-			FieldType,
-			hasAnswerSet,
-			fieldTypeOptions: [
-				{ value: FieldType.Text, label: "Text" },
-				{ value: FieldType.Number, label: "Number" },
-				{ value: FieldType.Boolean, label: "Boolean" },
-				{ value: FieldType.Multiselect, label: "Multiselect" },
-				{ value: FieldType.Mood, label: "Mood" },
-				{ value: FieldType.PillBox, label: "Pill box" },
-				{ value: FieldType.Markdown, label: "Markdown" },
-			],
-		};
-	},
+	emits: ["select"],
 	computed: {
 		hidden() {
 			return HIDDEN;
@@ -76,34 +34,16 @@ export default defineComponent({
 		visible() {
 			return VISIBLE;
 		},
-		// A field added from its group's header rises into place. Rows already
-		// in the list keep their keys and so are left alone; the motion seam
-		// resolves this to the instant swap while animations are disabled.
+		// A field added from its group's header rises into place; rows already
+		// in the list keep their keys and are left alone.
 		entrance(): Transition | undefined {
 			return staggerTransition(0);
 		},
 		fieldLabel(): string {
 			return this.field.name.trim();
 		},
-		removeLabel(): string {
-			return this.fieldLabel
-				? `Remove field "${this.fieldLabel}"`
-				: "Remove field";
-		},
-	},
-	methods: {
-		setFieldType(field: FormFieldConfiguration, value: unknown) {
-			// The discriminant arrives from reka-ui as a loose union; coerce it
-			// so switching types stays valid for subsequent serialization.
-			if (typeof value !== "string") return;
-			if (!Object.values(FieldType).includes(value as FieldType)) return;
-			field.type = value as FormFieldConfiguration["type"];
-		},
-		setSummary(
-			field: FormFieldConfiguration,
-			value: boolean | "indeterminate",
-		) {
-			field.summary = value === true;
+		typeLabel(): string {
+			return fieldTypeLabel(this.field.type);
 		},
 	},
 });
@@ -114,74 +54,48 @@ export default defineComponent({
 		:initial="hidden"
 		:animate="visible"
 		:transition="entrance"
-		class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-2 py-4 pr-2 md:flex md:flex-wrap"
+		class="flex items-center gap-1 rounded-md pr-1 transition-colors"
+		:class="selected ? 'bg-accent/70' : 'hover:bg-muted/60'"
 	>
-		<button v-bind="grip" class="row-span-2 shrink-0">
+		<button
+			v-if="grip"
+			v-bind="grip"
+			class="shrink-0"
+			@click.stop
+		>
 			<GripVerticalIcon class="size-5" />
 		</button>
 
-		<div class="min-w-0 flex-1 basis-40">
-			<Label :for="`field-name-${field.id}`" class="sr-only">Field name</Label>
-			<Input
-				:id="`field-name-${field.id}`"
-				v-model="field.name"
-				type="text"
-				placeholder="Field name"
-				class="h-9 w-full"
-			/>
-		</div>
-
-		<!-- On small screens the actions sit on the row under the name, with the
-		     type selector growing so the delete button stays at the far right. -->
-		<div class="col-start-2 flex items-center gap-2 md:contents">
-			<div class="min-w-0 flex-1 md:flex-none">
-				<Label :for="`field-type-${field.id}`" class="sr-only">
-					Field type
-				</Label>
-				<Select
-					:model-value="field.type"
-					@update:model-value="setFieldType(field, $event)"
-				>
-					<SelectTrigger :id="`field-type-${field.id}`" class="w-full md:w-32">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem
-							v-for="option in fieldTypeOptions"
-							:key="option.value"
-							:value="option.value"
-						>
-							{{ option.label }}
-						</SelectItem>
-					</SelectContent>
-				</Select>
-			</div>
-
-			<label
-				class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+		<button
+			type="button"
+			class="flex min-w-0 flex-1 items-center gap-2 rounded-md py-2 pl-1 pr-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			:aria-current="selected ? 'true' : undefined"
+			@click="$emit('select')"
+		>
+			<span
+				class="min-w-0 flex-1 truncate text-sm"
+				:class="[
+					selected ? 'font-semibold' : '',
+					fieldLabel ? '' : 'text-muted-foreground',
+				]"
 			>
-				<Checkbox
-					:model-value="field.summary"
-					@update:model-value="setSummary(field, $event)"
-				/>
+				{{ fieldLabel || "Untitled field" }}
+			</span>
+			<span
+				class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+			>
+				{{ typeLabel }}
+			</span>
+			<span
+				v-if="field.summary"
+				class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground"
+			>
 				Summary
-			</label>
-
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				class="shrink-0 text-muted-foreground hover:text-destructive"
-				:aria-label="removeLabel"
-				@click="$emit('remove')"
-			>
-				<Trash2Icon />
-			</Button>
-		</div>
-
-		<AnswersEditor
-			v-if="hasAnswerSet(field)"
-			:field="field"
-			:option-texts="optionTexts"
-		/>
+			</span>
+			<ChevronRightIcon
+				class="size-4 shrink-0"
+				:class="selected ? 'text-primary' : 'text-muted-foreground'"
+			/>
+		</button>
 	</MotionLi>
 </template>

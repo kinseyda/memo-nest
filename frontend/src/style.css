@@ -515,8 +515,11 @@ html[data-no-motion] *::after {
 }
 
 @layer components {
+	/* No w-full here: on phones some pages pull their sides out with -mx-3, and
+	   a fixed 100% width would shift such a box left instead of widening it,
+	   leaving a larger gap on the right. An auto width keeps both gaps equal. */
 	.page {
-		@apply mx-auto flex w-full max-w-3xl flex-col gap-6;
+		@apply mx-auto flex max-w-3xl flex-col gap-6;
 	}
 
 	.page--wide {

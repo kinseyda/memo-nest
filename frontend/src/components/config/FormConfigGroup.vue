@@ -1,7 +1,13 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import type { PropType } from "vue";
-import { GripVerticalIcon, PlusIcon, Trash2Icon } from "@lucide/vue";
+import {
+	ChevronDown as ChevronDownIcon,
+	ChevronRight as ChevronRightIcon,
+	GripVertical as GripVerticalIcon,
+	Plus as PlusIcon,
+	X as XIcon,
+} from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,10 +18,15 @@ import type { Transition } from "@/lib/motion";
 import { FieldType } from "@shared/types";
 import type { FieldGroup, FormFieldConfiguration } from "@shared/types";
 
+// A group is a heading with its fields beneath it. The header stays in view
+// while the group scrolls, and collapses to a single row so a long form stays
+// readable.
 export default defineComponent({
 	name: "FormConfigGroup",
 	components: {
 		Button,
+		ChevronDownIcon,
+		ChevronRightIcon,
 		FormConfigFieldRow,
 		GripVerticalIcon,
 		Input,
@@ -23,19 +34,22 @@ export default defineComponent({
 		MotionLi,
 		PlusIcon,
 		SortableList,
-		Trash2Icon,
+		XIcon,
 	},
 	props: {
 		group: { type: Object as PropType<FieldGroup>, required: true },
-		optionTexts: {
-			type: Object as PropType<Record<string, string>>,
-			required: true,
+		selectedFieldId: {
+			type: String as PropType<string | null>,
+			default: null,
 		},
 		// The drag and keyboard reordering attributes for the group's own grip,
 		// supplied by the group list it sits in.
 		grip: { type: Object as PropType<Record<string, unknown>>, required: true },
 	},
-	emits: ["remove"],
+	emits: ["remove", "select-field"],
+	data() {
+		return { collapsed: false };
+	},
 	computed: {
 		hidden() {
 			return HIDDEN;
@@ -43,9 +57,8 @@ export default defineComponent({
 		visible() {
 			return VISIBLE;
 		},
-		// A group added from the button below rises into place. Existing groups
-		// keep their keys and so are left alone; the motion seam resolves this
-		// to the instant swap while animations are disabled.
+		// A group added from the button below rises into place; existing groups
+		// keep their keys and are left alone.
 		entrance(): Transition | undefined {
 			return staggerTransition(0);
 		},
@@ -57,9 +70,8 @@ export default defineComponent({
 				? `Remove group "${this.groupLabel}"`
 				: "Remove group";
 		},
-		fieldCountLabel(): string {
-			const count = this.group.fields.length;
-			return `${count} ${count === 1 ? "field" : "fields"}`;
+		fieldCount(): number {
+			return this.group.fields.length;
 		},
 	},
 	methods: {
@@ -67,17 +79,20 @@ export default defineComponent({
 			return field.name;
 		},
 		addField() {
-			this.group.fields.push({
+			const field: FormFieldConfiguration = {
 				id: crypto.randomUUID(),
 				name: "",
 				label: "",
 				summary: false,
 				type: FieldType.Text,
-			});
+			};
+			this.group.fields.push(field);
+			// A field added while collapsed would be invisible; open the group so
+			// the new row can be selected.
+			this.collapsed = false;
 		},
-		removeField(field: FormFieldConfiguration) {
-			const index = this.group.fields.findIndex((f) => f.id === field.id);
-			if (index !== -1) this.group.fields.splice(index, 1);
+		isSelected(field: FormFieldConfiguration): boolean {
+			return field.id === this.selectedFieldId;
 		},
 	},
 });
@@ -86,55 +101,60 @@ export default defineComponent({
 <template>
 	<!-- overflow-clip trims the header to the card's rounded corners; clip
 	     rather than hidden, which would turn the card into a scroll container
-	     and stop the header sticking to the dialog body. -->
+	     and stop the header sticking to the page's scroll area. -->
 	<MotionLi
 		:initial="hidden"
 		:animate="visible"
 		:transition="entrance"
-		class="overflow-clip rounded-lg border border-border bg-muted/40"
+		class="overflow-clip rounded-xl border border-border bg-card"
 	>
-		<!-- The header sticks to the top of the scrolling dialog body, so a long
-		     group keeps its name and actions in view while its fields scroll. -->
+		<!-- The header sticks to the top of the scrolling page, so a long group
+		     keeps its name and actions in view while its fields scroll. -->
 		<div
-			class="sticky top-0 z-10 flex flex-wrap items-center gap-1.5 border-b border-border/60 bg-muted py-1.5 pl-1.5 pr-2"
+			class="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-border/70 bg-muted/80 py-1.5 pl-1 pr-2 backdrop-blur"
 		>
-			<button v-bind="grip" class="shrink-0">
+			<button v-bind="grip" class="shrink-0" type="button">
 				<GripVerticalIcon class="size-5" />
 			</button>
 
-			<!-- The group name and its field count stack vertically on smaller
-			     screens so the count tucks under the name instead of wrapping to
-			     the end of the row; the rest of the header stays on one row. -->
-			<div
-				class="min-w-24 flex-1 flex flex-col gap-0.5 md:flex-row md:items-center md:gap-2"
-			>
-				<div class="flex-1">
-					<Label :for="`group-name-${group.id}`" class="sr-only">
-						Group name
-					</Label>
-					<Input
-						:id="`group-name-${group.id}`"
-						v-model="group.name"
-						type="text"
-						placeholder="Group name"
-						class="h-8 w-full border-transparent bg-transparent px-2 text-sm font-semibold hover:border-input"
-					/>
-				</div>
-
-				<span class="px-2 text-xs text-muted-foreground md:px-0 md:shrink-0">
-					{{ fieldCountLabel }}
-				</span>
+			<div class="min-w-24 flex-1">
+				<Label :for="`group-name-${group.id}`" class="sr-only">Group name</Label>
+				<Input
+					:id="`group-name-${group.id}`"
+					v-model="group.name"
+					type="text"
+					placeholder="Group name"
+					maxlength="60"
+					class="h-8 w-full border-transparent bg-transparent px-2 text-sm font-semibold hover:border-input"
+				/>
 			</div>
+
+			<span
+				class="shrink-0 rounded-full bg-background px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+			>
+				{{ fieldCount }} {{ fieldCount === 1 ? "field" : "fields" }}
+			</span>
 
 			<Button
 				variant="ghost"
-				size="sm"
+				size="icon-sm"
 				class="shrink-0"
 				:aria-label="`Add field to ${groupLabel || 'this group'}`"
 				@click="addField"
 			>
 				<PlusIcon />
-				<span class="hidden sm:inline">Field</span>
+			</Button>
+
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="shrink-0"
+				:aria-label="collapsed ? 'Expand group' : 'Collapse group'"
+				:aria-expanded="!collapsed"
+				@click="collapsed = !collapsed"
+			>
+				<ChevronRightIcon v-if="collapsed" />
+				<ChevronDownIcon v-else />
 			</Button>
 
 			<Button
@@ -144,31 +164,37 @@ export default defineComponent({
 				:aria-label="removeLabel"
 				@click="$emit('remove')"
 			>
-				<Trash2Icon />
+				<XIcon />
 			</Button>
 		</div>
 
-		<div class="px-2 pb-2">
+		<div v-if="!collapsed" class="px-1.5 py-1.5">
 			<SortableList
 				v-if="group.fields.length"
 				:items="group.fields"
 				noun="field"
 				:label="fieldLabel"
-				class="divide-y divide-border/60"
+				class="flex flex-col"
 			>
 				<template #default="{ item, grip: fieldGrip }">
 					<FormConfigFieldRow
 						:field="item"
-						:option-texts="optionTexts"
+						:selected="isSelected(item)"
 						:grip="fieldGrip"
-						@remove="removeField(item)"
+						@select="$emit('select-field', item.id)"
 					/>
 				</template>
 			</SortableList>
 
-			<p v-else class="px-2 py-2 text-xs text-muted-foreground">
-				No fields yet. Add a field to start this group.
-			</p>
+			<button
+				v-else
+				type="button"
+				class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-muted-foreground transition hover:bg-muted/60 hover:text-foreground"
+				@click="addField"
+			>
+				<PlusIcon class="size-4" />
+				Add the first field
+			</button>
 		</div>
 	</MotionLi>
 </template>

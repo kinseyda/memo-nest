@@ -17,6 +17,14 @@ export function isNetworkFailure(error: unknown): boolean {
 	return false;
 }
 
+// A request that never reached the server rejects with the platform's own
+// TypeError ("Failed to fetch", "Load failed", "NetworkError when attempting to
+// fetch resource."), whose text describes the browser, not the problem. Callers
+// use this to phrase the failure themselves.
+export function isFetchFailure(error: unknown): boolean {
+	return error instanceof TypeError;
+}
+
 // Returns the tRPC error code ("NOT_FOUND", "CONFLICT", …) when the server
 // rendered the error, or undefined for transport-level failures.
 export function errorCode(error: unknown): string | undefined {

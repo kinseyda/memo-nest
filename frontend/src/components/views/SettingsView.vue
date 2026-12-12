@@ -6,7 +6,7 @@ import {
 	getRecoveryCodes,
 	signOutUser,
 } from "@/lib/auth";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, isFetchFailure } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { clearOfflineAccount } from "@/lib/offlineAuth";
 import { resetDeviceDataStore } from "@/lib/capacitorStore";
@@ -37,6 +37,7 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { useFormConfigStore } from "@/stores/formConfig";
 import { useSessionStore } from "@/stores/session";
 import { useThemeStore } from "@/stores/theme";
 import { useDebugModeStore } from "@/stores/debugMode";
@@ -103,6 +104,7 @@ export default defineComponent({
 			formSelectionId: FORM_SELECTION_MECHANISMS[0].id,
 			themeStore: useThemeStore(),
 			sessionStore: useSessionStore(),
+			formConfigStore: useFormConfigStore(),
 			debugStore: useDebugModeStore(),
 			animationsStore: useAnimationsStore(),
 		};
@@ -276,32 +278,59 @@ export default defineComponent({
 			this.resetting = true;
 			try {
 				if (isNative()) {
-					await resetDeviceDataStore();
-					// The reminder is a device preference, so it lives outside the
-					// journal data directory this call wipes. Left alone, a reset
-					// device would still be carrying a scheduled notification.
-					await clearReminder();
+					try {
+						await resetDeviceDataStore();
+						// The reminder is a device preference, so it lives outside the
+						// journal data directory this call wipes. Left alone, a reset
+						// device would still be carrying a scheduled notification.
+						await clearReminder();
+					} catch (error) {
+						// The device's copy of the journal survived, so nothing was
+						// erased; the account stays so the reset can be retried.
+						toast.error(`Reset failed: ${errorMessage(error)}`);
+						return;
+					}
 				}
+				// Deleting the account needs the server, and an unreachable one must
+				// not keep the journal alive on this device: the erase below runs
+				// either way, and the toast names the account left behind.
+				let accountError: string | null = null;
 				if (!this.sessionStore.isLocalAccount) {
-					await deleteServerAccount();
+					try {
+						await deleteServerAccount();
+					} catch (error) {
+						accountError = (
+							isFetchFailure(error)
+								? "The server could not be reached"
+								: errorMessage(error)
+						).replace(/\.$/, "");
+					}
 				}
-			} catch (error) {
-				toast.error(`Reset failed: ${errorMessage(error)}`);
-				return;
+				// The tokens are orphaned whether or not a server account existed;
+				// ignore sign-out failures (the account may already be gone, and
+				// the link may be down).
+				try {
+					await signOutUser();
+				} catch {
+					// Dropping local state below is what actually matters.
+				}
+				await clearOfflineAccount();
+				this.sessionStore.clearAccount();
+				// Nothing the device remembered about the erased journals may
+				// survive: the configuration store's cached list would otherwise
+				// re-show journals that no longer exist to the next account.
+				this.formConfigStore.clear();
+				await this.$router.push({ name: "signIn" });
+				if (accountError) {
+					toast.warning(
+						`Data erased and signed out. The server account was not deleted: ${accountError}.`,
+					);
+				} else {
+					toast.success("Data reset. The app is back to a fresh state.");
+				}
 			} finally {
 				this.resetting = false;
 			}
-			// The tokens are orphaned whether or not a server account existed;
-			// ignore sign-out failures (the account may already be gone).
-			try {
-				await signOutUser();
-			} catch {
-				// Dropping local state below is what actually matters.
-			}
-			await clearOfflineAccount();
-			this.sessionStore.clearAccount();
-			await this.$router.push({ name: "signIn" });
-			toast.success("Data reset. The app is back to a fresh state.");
 		},
 	},
 });
@@ -309,7 +338,7 @@ export default defineComponent({
 
 <template>
 	<PageTransition class="page">
-		<PageHeader title="Settings" lead="Account details and preferences" />
+		<PageHeader title="Settings" />
 
 		<div class="flex flex-col gap-8">
 			<section aria-labelledby="settings-group-account" class="flex flex-col gap-4">

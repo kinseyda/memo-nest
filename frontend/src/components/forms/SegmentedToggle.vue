@@ -124,10 +124,14 @@ export default defineComponent({
 	},
 	methods: {
 		// Measures the active button's box relative to the track so the
-		// highlight can animate to it.
+		// highlight can animate to it. A hidden track (the editor's rail below
+		// its breakpoint, a closed container) has no box to measure, so the last
+		// one is kept: measuring a zero box there is what made the highlight
+		// grow in from the track's top-left corner once the toggle reappeared.
 		measure() {
 			const track = this.$refs.track as HTMLElement | null;
 			if (!track) return;
+			if (track.offsetWidth === 0 || track.offsetHeight === 0) return;
 			const index = this.options.findIndex((o) => o.value === this.modelValue);
 			const target = track.querySelectorAll("button")[index] as
 				HTMLElement | undefined;

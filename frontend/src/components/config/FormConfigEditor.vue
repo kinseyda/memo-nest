@@ -1,36 +1,35 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import type { PropType } from "vue";
-import { PlusIcon } from "@lucide/vue";
+import { Layers as LayersIcon, Plus as PlusIcon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import FormConfigGroup from "@/components/config/FormConfigGroup.vue";
 import SortableList from "@/components/config/SortableList.vue";
 import type { FieldGroup, FormConfiguration } from "@shared/types";
 
+// The form's outline: its groups in order, each with its compact field rows.
+// Groups and fields are edited in place, like the rest of the configurator.
 export default defineComponent({
 	name: "FormConfigEditor",
-	components: {
-		Button,
-		FormConfigGroup,
-		PlusIcon,
-		SortableList,
-	},
+	components: { Button, FormConfigGroup, LayersIcon, PlusIcon, SortableList },
 	props: {
-		// The config lives in a single object edited in place (including a
-		// type switch on fields); options drafts are kept in optionTexts,
-		// keyed by field id, and only folded into options on save.
 		form: {
 			type: Object as PropType<FormConfiguration>,
 			required: true,
 		},
-		optionTexts: {
-			type: Object as PropType<Record<string, string>>,
-			required: true,
+		selectedFieldId: {
+			type: String as PropType<string | null>,
+			default: null,
 		},
 	},
+	emits: ["select-field"],
 	methods: {
 		addGroup() {
-			this.form.groups.push({ id: crypto.randomUUID(), name: "", fields: [] });
+			this.form.groups.push({
+				id: crypto.randomUUID(),
+				name: "",
+				fields: [],
+			});
 		},
 		removeGroup(group: FieldGroup) {
 			const index = this.form.groups.findIndex((g) => g.id === group.id);
@@ -44,7 +43,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<div class="flex flex-col gap-4">
+	<div class="flex flex-col gap-5">
 		<SortableList
 			v-if="form.groups.length"
 			:items="form.groups"
@@ -55,18 +54,36 @@ export default defineComponent({
 			<template #default="{ item, grip }">
 				<FormConfigGroup
 					:group="item"
-					:option-texts="optionTexts"
+					:selected-field-id="selectedFieldId"
 					:grip="grip"
 					@remove="removeGroup(item)"
+					@select-field="$emit('select-field', $event)"
 				/>
 			</template>
 		</SortableList>
 
-		<p v-else class="muted">
-			No groups yet. Add a group to start building this form.
-		</p>
+		<!-- Empty forms cannot be saved, so the empty state is the first step
+		     rather than an error. -->
+		<div
+			v-else
+			class="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-8 py-10 text-center"
+		>
+			<div class="grid size-12 place-items-center rounded-xl bg-muted">
+				<LayersIcon class="size-5 text-muted-foreground" />
+			</div>
+			<p class="heading">No groups yet</p>
+			<Button variant="outline" size="sm" @click="addGroup">
+				<PlusIcon />
+				Add first group
+			</Button>
+		</div>
 
-		<Button variant="outline" class="self-start" @click="addGroup">
+		<Button
+			v-if="form.groups.length"
+			variant="outline"
+			class="w-full border-dashed text-muted-foreground"
+			@click="addGroup"
+		>
 			<PlusIcon />
 			Add group
 		</Button>

@@ -3,6 +3,7 @@ import { getLocalClient } from "./localApi";
 import { isNative } from "./platform";
 import { syncEngine } from "./sync";
 import { forgetLastJournal } from "./lastJournal";
+import { forgetLastForm } from "./lastForm";
 import { getOfflineAccount } from "./offlineAuth";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { isNetworkFailure } from "./errors";
@@ -64,6 +65,14 @@ export function getJournalConfig(input: {
 	journalId: string;
 }): Promise<JournalConfiguration> {
 	return withSync(() => client().getJournalConfig.query(input));
+}
+
+// Only whether the journal still resolves, not its forms: a route guard needs
+// that answer alone, and the view it redirects to reads the config itself.
+export function journalExists(input: {
+	journalId: string;
+}): Promise<{ exists: boolean }> {
+	return withSync(() => client().journalExists.query(input));
 }
 
 export function listDayRecords(input: {
@@ -173,8 +182,10 @@ export async function removeJournal(
 ): Promise<JournalListItem[]> {
 	await deleteJournal({ journalId: journal.id });
 	// The journals entry reopens the last opened journal; drop the pointer here
-	// so deleting that journal leaves the list on the grid.
+	// so deleting that journal leaves the list on the grid. The configuration
+	// entry point has its own pointer and must forget the same journal.
 	await forgetLastJournal(journal.id);
+	await forgetLastForm(journal.id);
 	return listJournals();
 }
 

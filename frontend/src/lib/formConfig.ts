@@ -8,17 +8,35 @@ import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
+	type MoodFieldConfiguration,
 	type MultiselectFieldConfiguration,
 	type PillBoxFieldConfiguration,
 } from "@shared/types";
 
-// Field options are edited as a comma/newline separated string (optionTexts,
-// keyed by field id) and parsed into arrays when persisting.
-export function parseOptions(text: string): string[] {
-	return text
-		.split(/[\n,]/)
-		.map((item) => item.trim())
-		.filter(Boolean);
+// The two form collections a journal keeps. The route, the store and the views
+// all name them with the same pair of strings.
+export type FormKind = "daily" | "quick";
+
+export const FORM_KIND_OPTIONS: { value: FormKind; label: string }[] = [
+	{ value: "daily", label: "Daily" },
+	{ value: "quick", label: "Quick" },
+];
+
+// Every field type, in the order the configurator lists them, with the label
+// the inspector shows. Declared once so the desktop select and the mobile type
+// grid cannot drift apart.
+export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string }[] = [
+	{ value: FieldType.Text, label: "Text" },
+	{ value: FieldType.Number, label: "Number" },
+	{ value: FieldType.Boolean, label: "Boolean" },
+	{ value: FieldType.Multiselect, label: "Multiselect" },
+	{ value: FieldType.Mood, label: "Mood" },
+	{ value: FieldType.PillBox, label: "Pill box" },
+	{ value: FieldType.Markdown, label: "Markdown" },
+];
+
+export function fieldTypeLabel(type: FieldType): string {
+	return FIELD_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type;
 }
 
 // The types that answer with a selection out of a configured option list, and
@@ -60,12 +78,34 @@ function storedScale(field: FormFieldConfiguration): number {
 	return Math.max(MIN_SCALE_MAX, Math.round(fieldScale(field)));
 }
 
+// The two answer-set writers. Each takes the field type it can configure and
+// returns a fresh field, so the caller replaces the draft object rather than
+// mutating a shared one; a write the type cannot carry is a compile error.
+export function setScale(
+	field: MoodFieldConfiguration,
+	max: number,
+): MoodFieldConfiguration {
+	return { ...field, max };
+}
+
+export function setOptions(
+	field: MultiselectFieldConfiguration | PillBoxFieldConfiguration,
+	options: string[],
+): MultiselectFieldConfiguration | PillBoxFieldConfiguration {
+	const seen = new Set<string>();
+	const cleaned: string[] = [];
+	for (const option of options) {
+		const value = option.trim();
+		if (!value || seen.has(value.toLowerCase())) continue;
+		seen.add(value.toLowerCase());
+		cleaned.push(value);
+	}
+	return { ...field, options: cleaned };
+}
+
 // A field's display label mirrors its single editable name so the rendered
 // forms and the configurator stay in sync without an extra input.
-function serializeField(
-	field: FormFieldConfiguration,
-	optionsText: string,
-): FormFieldConfiguration {
+function serializeField(field: FormFieldConfiguration): FormFieldConfiguration {
 	const name = field.name.trim();
 	const base = { id: field.id, name, label: name, summary: field.summary };
 	switch (field.type) {
@@ -78,7 +118,9 @@ function serializeField(
 			return {
 				...base,
 				type: field.type,
-				options: parseOptions(optionsText),
+				options: (field.options ?? [])
+					.map((option) => option.trim())
+					.filter(Boolean),
 			};
 		case FieldType.Mood:
 			return { ...base, type: FieldType.Mood, max: storedScale(field) };
@@ -89,10 +131,7 @@ function serializeField(
 	}
 }
 
-export function serializeForm(
-	form: FormConfiguration,
-	optionTexts: Record<string, string>,
-): FormConfiguration {
+export function serializeForm(form: FormConfiguration): FormConfiguration {
 	return {
 		id: form.id,
 		name: form.name.trim(),
@@ -100,25 +139,9 @@ export function serializeForm(
 		groups: form.groups.map((group) => ({
 			id: group.id,
 			name: group.name.trim(),
-			fields: group.fields.map((field) =>
-				serializeField(field, optionTexts[field.id] ?? ""),
-			),
+			fields: group.fields.map(serializeField),
 		})),
 	};
-}
-
-export function hydrateOptions(
-	form: FormConfiguration,
-	optionTexts: Record<string, string>,
-): void {
-	for (const group of form.groups) {
-		for (const field of group.fields) {
-			const answers = answerSet(field);
-			if (answers?.kind === "options") {
-				optionTexts[field.id] = answers.options.join(", ");
-			}
-		}
-	}
 }
 
 // A detached copy of a form layout. Entries record one at submission time, and
@@ -172,6 +195,12 @@ export function validateForm(form: FormConfiguration): string | null {
 		for (const field of group.fields) {
 			if (!field.name.trim()) return "Every field needs a name.";
 			const answers = answerSet(field);
+			if (
+				answers?.kind === "options" &&
+				(answers.options ?? []).every((option) => !option.trim())
+			) {
+				return `"${field.name.trim()}" needs at least one option.`;
+			}
 			if (
 				answers?.kind === "scale" &&
 				(!Number.isInteger(answers.max) || answers.max < MIN_SCALE_MAX)

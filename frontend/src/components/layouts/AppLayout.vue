@@ -27,7 +27,12 @@ export default defineComponent({
 			<NavSidebar />
 		</div>
 		<SidebarInset>
-			<main class="min-h-0 flex-1 overflow-y-auto px-6 py-8">
+			<!-- Scrollbar space is reserved on both sides so a scrolling page keeps
+			     the same left and right margins; with a right-only gutter the
+			     content sits 15px closer to the left edge. -->
+			<main
+				class="min-h-0 flex-1 overflow-y-auto px-6 py-8 [scrollbar-gutter:stable_both-edges]"
+			>
 				<slot />
 			</main>
 		</SidebarInset>

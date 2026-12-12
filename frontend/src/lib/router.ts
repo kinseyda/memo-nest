@@ -2,13 +2,26 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
 import { unlockLocalStore } from "./localApi";
 import { getLastJournalId, rememberLastJournal } from "./lastJournal";
-import { getJournalConfig } from "./repository";
+import { getLastForm, rememberLastForm } from "./lastForm";
+import { journalExists } from "./repository";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
 
 // Views are code-split: each screen is a separate chunk fetched the first time
 // its route is entered, so a launch only parses the shell plus the one view it
 // lands on instead of all twelve.
+
+// The guards below only need to know that a remembered journal is still there,
+// so they ask for that alone instead of reading its whole config that the view
+// they redirect to reads again. A failed read counts as "not there" and lets the
+// guard fall through to the list or the picker.
+async function journalIsAvailable(journalId: string): Promise<boolean> {
+	try {
+		return (await journalExists({ journalId })).exists;
+	} catch {
+		return false;
+	}
+}
 
 export const router = createRouter({
 	// Hash history works on web and inside Capacitor's file:// webviews alike.
@@ -30,12 +43,9 @@ export const router = createRouter({
 			beforeEnter: async (to) => {
 				if (to.query.all === "1") return true;
 				const lastJournalId = await getLastJournalId();
-				if (!lastJournalId) return true;
-				try {
-					await getJournalConfig({ journalId: lastJournalId });
-				} catch {
-					// The remembered journal is gone, so the list is the only
-					// place left to land.
+				// The remembered journal is gone, so the list is the only place
+				// left to land.
+				if (!lastJournalId || !(await journalIsAvailable(lastJournalId))) {
 					return true;
 				}
 				// Replace, so backing out of the reopened journal skips the grid
@@ -79,6 +89,48 @@ export const router = createRouter({
 			path: "/config",
 			name: "config",
 			component: () => import("../components/views/FormConfigView.vue"),
+			// Configuration is a journal the device already chose, exactly like
+			// the entries list. A remembered form reopens straight into its
+			// editor; otherwise the remembered journal opens on its forms
+			// overview. ?all=1 is the explicit request for the picker.
+			beforeEnter: async (to) => {
+				if (to.query.all === "1") return true;
+				const lastForm = await getLastForm();
+				if (lastForm && (await journalIsAvailable(lastForm.journalId))) {
+					return {
+						name: "formEditor",
+						params: {
+							journalId: lastForm.journalId,
+							kind: lastForm.kind,
+							formId: lastForm.formId,
+						},
+						replace: true,
+					};
+				}
+				const lastJournalId = await getLastJournalId();
+				// The remembered journal is gone, so the picker is the only place
+				// left to land.
+				if (!lastJournalId || !(await journalIsAvailable(lastJournalId))) {
+					return true;
+				}
+				return {
+					name: "formConfig",
+					params: { journalId: lastJournalId },
+					replace: true,
+				};
+			},
+		},
+		{
+			path: "/config/:journalId",
+			name: "formConfig",
+			component: () => import("../components/views/FormConfigView.vue"),
+			props: true,
+		},
+		{
+			path: "/config/:journalId/:kind/:formId",
+			name: "formEditor",
+			component: () => import("../components/views/FormEditorView.vue"),
+			props: true,
 		},
 		{
 			path: "/settings",
@@ -123,8 +175,14 @@ export const router = createRouter({
 // reopens it.
 router.afterEach((to) => {
 	const journalId = to.params.journalId;
-	if (typeof journalId === "string" && journalId !== "") {
-		void rememberLastJournal(journalId);
+	if (typeof journalId !== "string" || journalId === "") return;
+	void rememberLastJournal(journalId);
+	// Only the editor carries all three ids, so the entries routes keep the
+	// journal pointer without claiming a form.
+	const kind = to.params.kind;
+	const formId = to.params.formId;
+	if ((kind === "daily" || kind === "quick") && typeof formId === "string" && formId) {
+		void rememberLastForm({ journalId, kind, formId });
 	}
 });
 
