@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import type { PropType } from "vue";
 import { Plus as PlusIcon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import FormIcon from "@/components/FormIcon.vue";
 import { FORM_PRESETS } from "@/lib/formPresets";
 import type { FormKind } from "@/lib/formConfig";
 import type { FormPreset } from "@/lib/formPresets";
@@ -12,7 +13,7 @@ import type { FormPreset } from "@/lib/formPresets";
 // offer exactly the same starting points.
 export default defineComponent({
 	name: "FormPresetPanel",
-	components: { Button, PlusIcon },
+	components: { Button, FormIcon, PlusIcon },
 	props: {
 		kind: { type: String as PropType<FormKind>, required: true },
 		// A fresh form borrows a layout into itself; from the overview a preset
@@ -50,15 +51,22 @@ export default defineComponent({
 
 		<hr class="border-border" />
 
-		<span class="eyebrow">Start from a preset</span>
+		<span class="eyebrow shrink-0">Start from a preset</span>
 
-		<ul class="flex flex-col">
+		<!-- The preset list is capped and scrolls so a long catalogue cannot push
+		     the panel (and the blank-form button above it) off screen. -->
+		<ul class="flex max-h-72 flex-col overflow-y-auto">
 			<li v-for="preset in presets" :key="preset.key">
 				<button
 					type="button"
 					class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 					@click="$emit('create', preset.key)"
 				>
+					<!-- Decorative: the name and description carry the meaning. -->
+					<FormIcon
+						:icon="preset.icon"
+						class="size-4 shrink-0 text-muted-foreground"
+					/>
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate text-sm font-semibold">{{ preset.name }}</span>
 						<span class="text-xs text-muted-foreground">

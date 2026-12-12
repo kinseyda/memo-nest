@@ -188,7 +188,7 @@ export default defineComponent({
 						New form
 					</Button>
 				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start" class="min-w-56">
+				<DropdownMenuContent align="start" class="max-h-80 min-w-56">
 					<DropdownMenuItem @click="$emit('create', null)">
 						Blank form
 					</DropdownMenuItem>
@@ -200,6 +200,10 @@ export default defineComponent({
 						:title="preset.description"
 						@click="$emit('create', preset.key)"
 					>
+						<FormIcon
+							:icon="preset.icon"
+							class="size-4 shrink-0 text-muted-foreground"
+						/>
 						{{ preset.name }}
 					</DropdownMenuItem>
 				</DropdownMenuContent>

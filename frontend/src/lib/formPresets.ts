@@ -7,11 +7,41 @@ export interface FormPreset {
 	key: string;
 	name: string;
 	description: string;
+	// The icon the built form starts with. The preset list shows it before the
+	// name, so it has to read well on its own.
+	icon: string;
 	// Which kind of form the preset is designed for. Daily presets are
 	// reflective end-of-day layouts, quick presets are short in-the-moment
 	// captures, so each kind gets its own list in the form configurator.
 	kind: "daily" | "quick";
 	build: () => FormConfiguration;
+}
+
+// A group without an id: makeForm assigns one per build.
+type PresetGroups = {
+	name: string;
+	fields: FormConfiguration["groups"][number]["fields"];
+}[];
+
+// `groups` is a factory so every build gets new field ids.
+interface PresetConfig {
+	key: string;
+	name: string;
+	description: string;
+	icon: string;
+	kind: "daily" | "quick";
+	groups: () => PresetGroups;
+}
+
+function makePreset(config: PresetConfig): FormPreset {
+	return {
+		key: config.key,
+		name: config.name,
+		description: config.description,
+		icon: config.icon,
+		kind: config.kind,
+		build: () => makeForm(config.name, config.icon, config.groups()),
+	};
 }
 
 function ids() {
@@ -59,7 +89,7 @@ function markdownField(name: string) {
 function makeForm(
 	name: string,
 	icon: string,
-	groups: { name: string; fields: FormConfiguration["groups"][number]["fields"] }[],
+	groups: PresetGroups,
 ): FormConfiguration {
 	return {
 		id: ids(),
@@ -74,97 +104,97 @@ function makeForm(
 }
 
 export const FORM_PRESETS: FormPreset[] = [
-	{
+	makePreset({
 		key: "daily-reflection",
 		name: "Daily Reflection",
 		description: "Mood, energy, sleep and highlights.",
+		icon: "sunrise",
 		kind: "daily",
-		build: () =>
-			makeForm("Daily Reflection", "sunrise", [
-				{
-					name: "Daily Reflection",
-					fields: [
-						moodField("Mood", true),
-						moodField("Energy Level"),
-						numberField("Hours of Sleep"),
-						booleanField("Worked Out"),
-						multiselectField("Water Intake", ["Less than 1L", "1–2L", "More than 2L"]),
-						textField("Highlights of the Day"),
-						textField("Notes"),
-					],
-				},
-			]),
-	},
-	{
+		groups: () => [
+			{
+				name: "Daily Reflection",
+				fields: [
+					moodField("Mood", true),
+					moodField("Energy Level"),
+					numberField("Hours of Sleep"),
+					booleanField("Worked Out"),
+					multiselectField("Water Intake", ["Less than 1L", "1–2L", "More than 2L"]),
+					textField("Highlights of the Day"),
+					textField("Notes"),
+				],
+			},
+		],
+	}),
+	makePreset({
 		key: "quick-entry",
 		name: "Quick Entry",
 		description: "A fast mood check with a note.",
+		icon: "zap",
 		kind: "quick",
-		build: () =>
-			makeForm("Quick Entry", "zap", [
-				{
-					name: "Quick Entry",
-					fields: [
-						moodField("Mood", true),
-						textField("What's on Your Mind"),
-						multiselectField("Tags", ["Work", "Health", "Family", "Friends", "Ideas"]),
-					],
-				},
-			]),
-	},
-	{
+		groups: () => [
+			{
+				name: "Quick Entry",
+				fields: [
+					moodField("Mood", true),
+					textField("What's on Your Mind"),
+					multiselectField("Tags", ["Work", "Health", "Family", "Friends", "Ideas"]),
+				],
+			},
+		],
+	}),
+	makePreset({
 		key: "meal-tracker",
 		name: "Meal Tracker",
 		description: "Meals, water and notes.",
+		icon: "utensils-crossed",
 		kind: "quick",
-		build: () =>
-			makeForm("Meal Tracker", "utensils-crossed", [
-				{
-					name: "Meals",
-					fields: [
-						multiselectField("Meals Eaten", ["Breakfast", "Lunch", "Dinner", "Snacks"]),
-						multiselectField("Water Intake", ["Less than 1L", "1–2L", "More than 2L"]),
-						textField("Notes"),
-					],
-				},
-			]),
-	},
-	{
+		groups: () => [
+			{
+				name: "Meals",
+				fields: [
+					multiselectField("Meals Eaten", ["Breakfast", "Lunch", "Dinner", "Snacks"]),
+					multiselectField("Water Intake", ["Less than 1L", "1–2L", "More than 2L"]),
+					textField("Notes"),
+				],
+			},
+		],
+	}),
+	makePreset({
 		key: "reading-log",
 		name: "Reading Log",
 		description: "Book, pages and takeaways.",
+		icon: "book-open",
 		kind: "daily",
-		build: () =>
-			makeForm("Reading Log", "book-open", [
-				{
-					name: "Reading",
-					fields: [
-						textField("Book", true),
-						numberField("Pages Read"),
-						moodField("Enjoyment"),
-						markdownField("Takeaways"),
-					],
-				},
-			]),
-	},
-	{
+		groups: () => [
+			{
+				name: "Reading",
+				fields: [
+					textField("Book", true),
+					numberField("Pages Read"),
+					moodField("Enjoyment"),
+					markdownField("Takeaways"),
+				],
+			},
+		],
+	}),
+	makePreset({
 		key: "gratitude-practice",
 		name: "Gratitude Practice",
 		description: "Three gratitudes and a good moment.",
+		icon: "heart",
 		kind: "daily",
-		build: () =>
-			makeForm("Gratitude Practice", "heart", [
-				{
-					name: "Gratitude",
-					fields: [
-						textField("Grateful For", true),
-						textField("Good Moment Today"),
-						textField("Someone to Thank"),
-						booleanField("Wrote in Detail"),
-					],
-				},
-			]),
-	},
+		groups: () => [
+			{
+				name: "Gratitude",
+				fields: [
+					textField("Grateful For", true),
+					textField("Good Moment Today"),
+					textField("Someone to Thank"),
+					booleanField("Wrote in Detail"),
+				],
+			},
+		],
+	}),
 ];
 
 const PRESET_BY_KEY = new Map(FORM_PRESETS.map((preset) => [preset.key, preset]));
