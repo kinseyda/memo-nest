@@ -1,13 +1,11 @@
 import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
-import {
-	answerSet,
-	DEFAULT_SCALE_MAX,
-	MIN_SCALE_MAX,
-} from "@shared/answerSet";
+import { answerSet, DEFAULT_SCALE_MAX, MIN_SCALE_MAX } from "@shared/answerSet";
 import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
+	type MedicationDose,
+	type MedicationFieldConfiguration,
 	type MoodFieldConfiguration,
 	type MultiselectFieldConfiguration,
 	type PillBoxFieldConfiguration,
@@ -32,21 +30,32 @@ export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string }[] = [
 	{ value: FieldType.Multiselect, label: "Multiselect" },
 	{ value: FieldType.Mood, label: "Mood" },
 	{ value: FieldType.PillBox, label: "Pill box" },
+	{ value: FieldType.Medication, label: "Medication" },
 	{ value: FieldType.Markdown, label: "Markdown" },
 ];
 
 export function fieldTypeLabel(type: FieldType): string {
-	return FIELD_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type;
+	return (
+		FIELD_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type
+	);
 }
 
-// The types that answer with a selection out of a configured option list, and
-// so need that list edited and rendered in the configurator. A mood field's
-// answer set is a scale rather than a list, so it is excluded.
+// The types whose answer is a list of chosen options, so the stored value is a
+// string array. A medication field offers an option list too, but stores one
+// readable string, so it is deliberately not part of this narrowing.
 export function hasOptions(
 	field: FormFieldConfiguration,
 ): field is MultiselectFieldConfiguration | PillBoxFieldConfiguration {
-	return answerSet(field)?.kind === "options";
+	return (
+		field.type === FieldType.Multiselect || field.type === FieldType.PillBox
+	);
 }
+
+// A new medication starts in milligrams at one, with a step of one, so the
+// stepper moves in whole doses until the user says otherwise.
+export const DEFAULT_MEDICATION_UNIT = "mg";
+export const DEFAULT_MEDICATION_START_DOSE = 1;
+export const DEFAULT_MEDICATION_DOSE_STEP = 1;
 
 // A submitted answer stores only its field id; the entry's form snapshot is
 // the source of the field's label, type and options.
@@ -103,6 +112,69 @@ export function setOptions(
 	return { ...field, options: cleaned };
 }
 
+// Each capsule carries its own doses, so the writers below replace the whole
+// medication list instead of one property. A name already in the list, or a
+// blank one, leaves the field untouched: the caller compares the result to know
+// whether the add went through.
+export function addMedication(
+	field: MedicationFieldConfiguration,
+	name: string,
+): MedicationFieldConfiguration {
+	const value = name.split(",")[0]?.trim() ?? "";
+	if (!value) return field;
+	const exists = field.medications.some(
+		(medication) => medication.name.toLowerCase() === value.toLowerCase(),
+	);
+	if (exists) return field;
+	return {
+		...field,
+		medications: [
+			...field.medications,
+			{
+				name: value,
+				startDose: DEFAULT_MEDICATION_START_DOSE,
+				doseStep: DEFAULT_MEDICATION_DOSE_STEP,
+				unit: DEFAULT_MEDICATION_UNIT,
+			},
+		],
+	};
+}
+
+export function removeMedication(
+	field: MedicationFieldConfiguration,
+	index: number,
+): MedicationFieldConfiguration {
+	return {
+		...field,
+		medications: field.medications.filter((_, i) => i !== index),
+	};
+}
+
+// The dose of one medication: its starting number, its step and the unit both
+// are measured in. A dose that is not a usable number keeps the current one, so
+// the stepper never loses its step while the field is edited.
+export function setMedicationDose(
+	field: MedicationFieldConfiguration,
+	index: number,
+	values: { startDose?: number; doseStep?: number; unit?: string },
+): MedicationFieldConfiguration {
+	const medication = field.medications[index];
+	if (!medication) return field;
+	const startDose = Number.isFinite(values.startDose)
+		? Math.max(0, Math.round(values.startDose as number))
+		: medication.startDose;
+	const doseStep = Number.isFinite(values.doseStep)
+		? Math.max(1, Math.round(values.doseStep as number))
+		: medication.doseStep;
+	const unit = (values.unit ?? medication.unit).trim();
+	return {
+		...field,
+		medications: field.medications.map((current, i) =>
+			i === index ? { ...current, startDose, doseStep, unit } : current,
+		),
+	};
+}
+
 // A field's display label mirrors its single editable name so the rendered
 // forms and the configurator stay in sync without an extra input.
 function serializeField(field: FormFieldConfiguration): FormFieldConfiguration {
@@ -122,6 +194,24 @@ function serializeField(field: FormFieldConfiguration): FormFieldConfiguration {
 					.map((option) => option.trim())
 					.filter(Boolean),
 			};
+		case FieldType.Medication: {
+			// Names are the keys a stored answer matches, so a blank or repeated
+			// one is dropped here rather than left to confuse the capsule strip.
+			const seen = new Set<string>();
+			const medications: MedicationDose[] = [];
+			for (const medication of field.medications) {
+				const name = medication.name.trim();
+				if (!name || seen.has(name.toLowerCase())) continue;
+				seen.add(name.toLowerCase());
+				medications.push({
+					name,
+					startDose: Math.max(0, Math.round(medication.startDose)),
+					doseStep: Math.max(1, Math.round(medication.doseStep)),
+					unit: medication.unit.trim(),
+				});
+			}
+			return { ...base, type: FieldType.Medication, medications };
+		}
 		case FieldType.Mood:
 			return { ...base, type: FieldType.Mood, max: storedScale(field) };
 		case FieldType.Markdown:
@@ -194,6 +284,18 @@ export function validateForm(form: FormConfiguration): string | null {
 		if (!group.name.trim()) return "Every group needs a name.";
 		for (const field of group.fields) {
 			if (!field.name.trim()) return "Every field needs a name.";
+			if (field.type === FieldType.Medication) {
+				if (field.medications.length === 0) {
+					return `"${field.name.trim()}" needs at least one medication.`;
+				}
+				const unusable = field.medications.some(
+					(medication) =>
+						!Number.isInteger(medication.doseStep) || medication.doseStep < 1,
+				);
+				if (unusable) {
+					return `"${field.name.trim()}" needs a dose step of at least 1.`;
+				}
+			}
 			const answers = answerSet(field);
 			if (
 				answers?.kind === "options" &&

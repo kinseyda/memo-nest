@@ -2,14 +2,23 @@
 import { defineComponent } from "vue";
 import type { PropType } from "vue";
 import { X as XIcon } from "@lucide/vue";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fieldScale, setOptions, setScale } from "@/lib/formConfig";
+import {
+	addMedication,
+	fieldScale,
+	removeMedication,
+	setMedicationDose,
+	setOptions,
+	setScale,
+} from "@/lib/formConfig";
 import { answerSet } from "@shared/answerSet";
 import { FieldType } from "@shared/types";
 import type {
 	AnswerSet,
 	AnswerSetFieldConfiguration,
+	MedicationFieldConfiguration,
 	MoodFieldConfiguration,
 } from "@shared/types";
 
@@ -18,7 +27,7 @@ import type {
 // set the field carries.
 export default defineComponent({
 	name: "AnswersEditor",
-	components: { Input, Label, XIcon },
+	components: { Button, Input, Label, XIcon },
 	props: {
 		// Only the field types that answer from a configured set reach this
 		// control; the inspector filters the rest out.
@@ -35,7 +44,8 @@ export default defineComponent({
 	},
 	data() {
 		return {
-			// The option being typed; committed to the field on Enter or comma.
+			// The option or medication being typed; committed on Add, Enter or
+			// comma.
 			optionDraft: "",
 		};
 	},
@@ -54,10 +64,27 @@ export default defineComponent({
 				? (this.answers.options ?? [])
 				: [];
 		},
+		// A medication field carries a dose and a unit per medication, so it
+		// gets its own list of rows rather than the plain chips of the option
+		// types.
+		medicationField(): MedicationFieldConfiguration | null {
+			return this.field.type === FieldType.Medication ? this.field : null;
+		},
 		meta(): string {
 			if (this.answers.kind === "scale") return `1–${this.scale} SCALE`;
 			const count = this.options.length;
-			return `${count} ${count === 1 ? "OPTION" : "OPTIONS"}`;
+			const noun =
+				this.field.type === FieldType.Medication
+					? count === 1
+						? "MEDICATION"
+						: "MEDICATIONS"
+					: count === 1
+						? "OPTION"
+						: "OPTIONS";
+			return `${count} ${noun}`;
+		},
+		canAdd(): boolean {
+			return this.optionDraft.trim().length > 0;
 		},
 		inputId(): string {
 			return `answers-input-${this.field.id}-${this.idSuffix}`;
@@ -75,13 +102,22 @@ export default defineComponent({
 				setScale(this.field as MoodFieldConfiguration, scale),
 			);
 		},
-		// Enter and comma both commit, and a pasted "a, b, c" becomes three
-		// chips in one go. Blank input and a duplicate are ignored silently:
-		// the draft stays so the user can see what did not take.
+		// One commit path for Add, Enter and comma. A medication takes one name
+		// per press, since every row also has a dose and a unit to fill in; the
+		// option types still take a pasted "a, b, c" as three chips.
 		commitOption() {
-			// The option branch only renders for the two list types, but the
-			// prop still carries the whole answer-set union.
 			if (this.field.type === FieldType.Mood) return;
+			if (this.field.type === FieldType.Medication) {
+				const next = addMedication(this.field, this.optionDraft);
+				// A blank or repeated name leaves the list alone; the draft
+				// stays so the user can see what did not take.
+				if (next.medications.length === this.field.medications.length) {
+					return;
+				}
+				this.$emit("update:field", next);
+				this.optionDraft = "";
+				return;
+			}
 			const parts = this.optionDraft
 				.split(",")
 				.map((part) => part.trim())
@@ -110,15 +146,56 @@ export default defineComponent({
 		},
 		removeOption(index: number) {
 			if (this.field.type === FieldType.Mood) return;
+			if (this.field.type === FieldType.Medication) return;
 			const next = this.options.filter((_, i) => i !== index);
 			this.$emit("update:field", setOptions(this.field, next));
+		},
+		removeMedicationAt(index: number) {
+			if (this.field.type !== FieldType.Medication) return;
+			this.$emit("update:field", removeMedication(this.field, index));
+		},
+		// Each row keeps its own doses and unit; every writer refuses the other
+		// types rather than widening the stored field.
+		applyStartDose(index: number, value: string | number | undefined) {
+			if (this.field.type !== FieldType.Medication) return;
+			this.$emit(
+				"update:field",
+				setMedicationDose(this.field, index, { startDose: Number(value) }),
+			);
+		},
+		applyDoseStep(index: number, value: string | number | undefined) {
+			if (this.field.type !== FieldType.Medication) return;
+			this.$emit(
+				"update:field",
+				setMedicationDose(this.field, index, { doseStep: Number(value) }),
+			);
+		},
+		applyUnit(index: number, value: string | number | undefined) {
+			if (this.field.type !== FieldType.Medication) return;
+			this.$emit(
+				"update:field",
+				setMedicationDose(this.field, index, {
+					unit: String(value ?? ""),
+				}),
+			);
+		},
+		startDoseId(index: number): string {
+			return `answers-start-${this.field.id}-${index}-${this.idSuffix}`;
+		},
+		doseStepId(index: number): string {
+			return `answers-step-${this.field.id}-${index}-${this.idSuffix}`;
+		},
+		unitId(index: number): string {
+			return `answers-unit-${this.field.id}-${index}-${this.idSuffix}`;
 		},
 	},
 });
 </script>
 
 <template>
-	<div class="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/60 p-3">
+	<div
+		class="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/60 p-3"
+	>
 		<div class="flex items-center gap-2">
 			<span class="eyebrow">Answers</span>
 			<span
@@ -149,6 +226,123 @@ export default defineComponent({
 				class="h-9"
 				@update:model-value="applyScale"
 			/>
+		</template>
+
+		<!-- A medication row shows the dose each capsule logs, because two
+		     medications rarely share one: the starting dose, the step and the
+		     unit all belong to the row, and each is editable there. -->
+		<template v-else-if="medicationField">
+			<div
+				v-if="medicationField.medications.length"
+				class="flex flex-col gap-1.5"
+			>
+				<div
+					v-for="(medication, index) in medicationField.medications"
+					:key="`${medication.name}-${index}`"
+					class="flex flex-col gap-2 rounded-lg border border-border bg-background p-2.5"
+				>
+					<div class="flex items-center gap-1.5">
+						<span
+							class="size-2 shrink-0 rounded-full bg-primary"
+							aria-hidden="true"
+						/>
+						<span
+							class="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
+						>
+							{{ medication.name }}
+						</span>
+						<button
+							type="button"
+							class="shrink-0 rounded-full p-0.5 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+							:aria-label="`Remove ${medication.name}`"
+							@click="removeMedicationAt(index)"
+						>
+							<XIcon class="size-3" />
+						</button>
+					</div>
+					<!-- Two rows rather than three cramped columns: the number
+					     inputs keep a readable width and the unit sits under
+					     them, so none of the three overlaps its neighbour. -->
+					<div class="grid grid-cols-2 gap-2">
+						<div class="flex min-w-0 flex-col gap-1">
+							<Label
+								:for="startDoseId(index)"
+								class="text-[11px] text-muted-foreground"
+							>
+								Starts at
+							</Label>
+							<Input
+								:id="startDoseId(index)"
+								:model-value="medication.startDose"
+								type="number"
+								min="0"
+								step="1"
+								inputmode="numeric"
+								class="h-8 w-full min-w-0"
+								@update:model-value="(value) => applyStartDose(index, value)"
+							/>
+						</div>
+						<div class="flex min-w-0 flex-col gap-1">
+							<Label
+								:for="doseStepId(index)"
+								class="text-[11px] text-muted-foreground"
+							>
+								Step
+							</Label>
+							<Input
+								:id="doseStepId(index)"
+								:model-value="medication.doseStep"
+								type="number"
+								min="1"
+								step="1"
+								inputmode="numeric"
+								class="h-8 w-full min-w-0"
+								@update:model-value="(value) => applyDoseStep(index, value)"
+							/>
+						</div>
+					</div>
+					<div class="flex min-w-0 flex-col gap-1">
+						<Label
+							:for="unitId(index)"
+							class="text-[11px] text-muted-foreground"
+						>
+							Unit
+						</Label>
+						<Input
+							:id="unitId(index)"
+							:model-value="medication.unit"
+							type="text"
+							maxlength="8"
+							placeholder="mg"
+							autocomplete="off"
+							class="h-8 w-full min-w-0"
+							@update:model-value="(value) => applyUnit(index, value)"
+						/>
+					</div>
+				</div>
+			</div>
+			<p v-else class="text-xs text-muted-foreground">No medications yet.</p>
+
+			<Label :for="inputId" class="sr-only">Add a medication</Label>
+			<div class="flex items-center gap-1.5">
+				<Input
+					:id="inputId"
+					v-model="optionDraft"
+					type="text"
+					placeholder="Add a medication"
+					autocomplete="off"
+					class="h-9 min-w-0 flex-1"
+					@keydown="onOptionKeydown"
+				/>
+				<Button
+					size="sm"
+					class="h-9 shrink-0"
+					:disabled="!canAdd"
+					@click="commitOption"
+				>
+					Add
+				</Button>
+			</div>
 		</template>
 
 		<template v-else>

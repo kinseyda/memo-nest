@@ -2,13 +2,12 @@
 import { defineComponent } from "vue";
 import { toast } from "vue-sonner";
 import {
-			ChevronLeft as ChevronLeftIcon,
-		ChevronRight as ChevronRightIcon,
-		CircleAlert as CircleAlertIcon,
+	ChevronLeft as ChevronLeftIcon,
+	ChevronRight as ChevronRightIcon,
+	CircleAlert as CircleAlertIcon,
 	MoreVertical as MoreVerticalIcon,
 	Trash2 as Trash2Icon,
 } from "@lucide/vue";
-import { getFormPreset } from "@/lib/formPresets";
 import type { FormKind } from "@/lib/formConfig";
 import { useFormConfigStore } from "@/stores/formConfig";
 import type { FieldContext } from "@/stores/formConfig";
@@ -17,7 +16,6 @@ import FormConfigEditor from "@/components/config/FormConfigEditor.vue";
 import FormConfigInspector from "@/components/config/FormConfigInspector.vue";
 import FormDetailsCard from "@/components/config/FormDetailsCard.vue";
 import FormEditorRail from "@/components/config/FormEditorRail.vue";
-import FormPresetPanel from "@/components/config/FormPresetPanel.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import LoadingState from "@/components/LoadingState.vue";
 import PageTransition from "@/components/PageTransition.vue";
@@ -31,10 +29,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { FormConfiguration } from "@shared/types";
 
-// The form editor. From xl it is a sticky rail, a scrolling outline and a
-// sticky inspector; from lg the rail drops away and the outline shares the row
-// with the inspector; below lg the same pieces are three stacked screens
-// (outline, details, field) selected by the URL rather than by local state.
+// The form editor. From lg the columns fill the height of the screen and each
+// scrolls on its own, so a long outline never pushes a neighbour out of view.
+// The columns join in width order: the rail and the outline from lg, and the
+// inspector once a third column fits at xl. Below lg the same pieces are three
+// stacked screens (outline, details, field) selected by the URL rather than by
+// local state.
 // The split starts at lg because the nav sidebar already claims 16rem of the
 // viewport from md up.
 export default defineComponent({
@@ -55,7 +55,6 @@ export default defineComponent({
 		FormDetailsCard,
 		FormEditorRail,
 		FormIcon,
-		FormPresetPanel,
 		LoadingState,
 		MoreVerticalIcon,
 		PageTransition,
@@ -71,12 +70,10 @@ export default defineComponent({
 	},
 	computed: {
 		formKind(): FormKind | null {
-			return this.kind === "daily" || this.kind === "quick"
-				? this.kind
-				: null;
+			return this.kind === "daily" || this.kind === "quick" ? this.kind : null;
 		},
-		// The preset panel only renders for a new form, which always has a kind;
-		// this keeps that guarantee visible to the template.
+		// The editor only resolves a form for a known kind; this keeps that
+		// guarantee visible to the template.
 		presetKind(): FormKind {
 			return this.formKind ?? "daily";
 		},
@@ -128,9 +125,13 @@ export default defineComponent({
 		detailsLayer(): boolean {
 			return this.$route.query.details === "1";
 		},
-		// On a phone one layer shows at a time; the outline is the base screen.
-		mobileLayer(): boolean {
-			return this.fieldId !== null || this.detailsLayer;
+		// One layer shows at a time until there is room for the next column: the
+		// outline is the base screen, the form details replace it on a phone, and
+		// a field replaces it below xl, where the inspector has no column yet.
+		outlineClass(): string {
+			if (this.fieldId !== null) return "hidden xl:flex";
+			if (this.detailsLayer) return "hidden lg:flex";
+			return "flex";
 		},
 		loading(): boolean {
 			return this.store.loadingConfig;
@@ -284,18 +285,6 @@ export default defineComponent({
 			if (index !== -1) context.group.fields.splice(index, 1);
 			this.closeField();
 		},
-		applyPreset(presetKey: string | null) {
-			if (!presetKey) return;
-			const form = this.form;
-			if (!form) return;
-			const preset = getFormPreset(presetKey);
-			if (!preset) return;
-			const built = preset.build();
-			form.name = built.name;
-			form.icon = built.icon;
-			form.groups.splice(0, form.groups.length, ...built.groups);
-			toast.success(`Started from "${built.name}".`);
-		},
 		async save() {
 			if (!this.formKind) return;
 			const kind = this.formKind;
@@ -314,12 +303,14 @@ export default defineComponent({
 </script>
 
 <template>
-	<PageTransition class="page max-w-none -mx-3 pb-24 md:pb-0 lg:mx-0">
+	<PageTransition
+		class="page max-w-none -mx-3 pb-24 md:pb-0 lg:mx-0 lg:h-full lg:min-h-0"
+	>
 		<!-- The header sits on the same raised surface as the journal screen's
 		     controls, so the form's identity and its Save control read as one
 		     band above the outline rather than as loose text on the page. -->
 		<header
-			class="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-sm"
+			class="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-sm"
 		>
 			<div class="flex items-center gap-2">
 				<Button variant="ghost" size="sm" @click="backToForms">
@@ -331,17 +322,16 @@ export default defineComponent({
 					<div
 						class="hidden size-8 shrink-0 place-items-center rounded-lg bg-muted lg:grid"
 					>
-						<FormIcon
-							:icon="form.icon"
-							class="size-4 text-muted-foreground"
-						/>
+						<FormIcon :icon="form.icon" class="size-4 text-muted-foreground" />
 					</div>
 
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-semibold md:text-base">
 							{{ form.name.trim() || "Untitled form" }}
 						</p>
-						<p class="truncate text-[11px] uppercase tracking-wide text-muted-foreground">
+						<p
+							class="truncate text-[11px] uppercase tracking-wide text-muted-foreground"
+						>
 							{{ journalName }} · {{ kindLabel }} form
 							<span v-if="isNew"> · not saved yet</span>
 						</p>
@@ -377,7 +367,11 @@ export default defineComponent({
 					<div class="lg:hidden">
 						<DropdownMenu>
 							<DropdownMenuTrigger as-child>
-								<Button variant="ghost" size="icon-sm" aria-label="Form actions">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label="Form actions"
+								>
 									<MoreVerticalIcon />
 								</Button>
 							</DropdownMenuTrigger>
@@ -412,10 +406,10 @@ export default defineComponent({
 
 		<div
 			v-else-if="form"
-			class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[16rem_minmax(0,1fr)_20rem]"
+			class="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_20rem]"
 		>
 			<FormEditorRail
-				class="hidden xl:flex xl:sticky xl:top-0"
+				class="hidden lg:flex lg:min-h-0 lg:overflow-y-auto"
 				:journal-name="journalName"
 				:kind="presetKind"
 				:forms="forms"
@@ -430,19 +424,18 @@ export default defineComponent({
 			/>
 
 			<section
-				class="flex min-w-0 flex-col gap-4"
-				:class="mobileLayer ? 'hidden lg:flex' : 'flex'"
+				class="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto"
+				:class="outlineClass"
 			>
 				<button
 					type="button"
 					class="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-left lg:hidden"
 					@click="openDetails"
 				>
-					<div class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
-						<FormIcon
-							:icon="form.icon"
-							class="size-4 text-muted-foreground"
-						/>
+					<div
+						class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted"
+					>
+						<FormIcon :icon="form.icon" class="size-4 text-muted-foreground" />
 					</div>
 					<div class="min-w-0 flex-1">
 						<p class="text-sm font-semibold">Form details</p>
@@ -469,21 +462,17 @@ export default defineComponent({
 				/>
 			</section>
 
-			<!-- The right column is the inspector, the preset panel for a form
-			     that has no saved counterpart yet, or the empty selection hint. -->
-			<aside class="hidden lg:sticky lg:top-0 lg:flex lg:flex-col lg:gap-4">
+			<!-- The right column holds the inspector for the selected field; with
+			     nothing selected it only says so. -->
+			<aside
+				class="hidden xl:flex xl:min-h-0 xl:flex-col xl:gap-4 xl:overflow-y-auto"
+			>
 				<FormConfigInspector
 					v-if="context"
 					:context="context"
 					variant="panel"
 					@close="closeField"
 					@remove="removeField"
-				/>
-				<FormPresetPanel
-					v-else-if="isNew"
-					:kind="presetKind"
-					variant="editor"
-					@create="applyPreset"
 				/>
 				<div
 					v-else
@@ -493,7 +482,10 @@ export default defineComponent({
 				</div>
 			</aside>
 
-			<div v-if="context" class="flex flex-col gap-4 lg:hidden">
+			<div
+				v-if="context"
+				class="flex flex-col gap-4 xl:hidden lg:min-h-0 lg:overflow-y-auto"
+			>
 				<FormConfigInspector
 					:context="context"
 					variant="screen"

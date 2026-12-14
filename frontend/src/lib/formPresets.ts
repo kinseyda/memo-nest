@@ -1,5 +1,9 @@
 import { optionAnswers, scaleAnswers } from "@shared/answerSet";
-import { FieldType, type FormConfiguration } from "@shared/types";
+import {
+	FieldType,
+	type FormConfiguration,
+	type MedicationDose,
+} from "@shared/types";
 
 // A preset form template baked into the app. `build` returns a fresh form
 // with new ids on every call, so adding the same preset twice never collides.
@@ -86,6 +90,17 @@ function markdownField(name: string) {
 	return { ...baseField(name, false), type: FieldType.Markdown as const };
 }
 
+// A medication field writes one readable answer per entry, so a preset names
+// the medications it expects and gives each one its own starting dose and step.
+// The doses are copied so two builds never share one object.
+function medicationField(name: string, medications: MedicationDose[]) {
+	return {
+		...baseField(name, false),
+		type: FieldType.Medication as const,
+		medications: medications.map((medication) => ({ ...medication })),
+	};
+}
+
 function makeForm(
 	name: string,
 	icon: string,
@@ -118,7 +133,11 @@ export const FORM_PRESETS: FormPreset[] = [
 					moodField("Energy Level"),
 					numberField("Hours of Sleep"),
 					booleanField("Worked Out"),
-					multiselectField("Water Intake", ["Less than 1L", "1–2L", "More than 2L"]),
+					multiselectField("Water Intake", [
+						"Less than 1L",
+						"1–2L",
+						"More than 2L",
+					]),
 					textField("Highlights of the Day"),
 					textField("Notes"),
 				],
@@ -137,7 +156,13 @@ export const FORM_PRESETS: FormPreset[] = [
 				fields: [
 					moodField("Mood", true),
 					textField("What's on Your Mind"),
-					multiselectField("Tags", ["Work", "Health", "Family", "Friends", "Ideas"]),
+					multiselectField("Tags", [
+						"Work",
+						"Health",
+						"Family",
+						"Friends",
+						"Ideas",
+					]),
 				],
 			},
 		],
@@ -152,9 +177,44 @@ export const FORM_PRESETS: FormPreset[] = [
 			{
 				name: "Meals",
 				fields: [
-					multiselectField("Meals Eaten", ["Breakfast", "Lunch", "Dinner", "Snacks"]),
-					multiselectField("Water Intake", ["Less than 1L", "1–2L", "More than 2L"]),
+					multiselectField("Meals Eaten", [
+						"Breakfast",
+						"Lunch",
+						"Dinner",
+						"Snacks",
+					]),
+					multiselectField("Water Intake", [
+						"Less than 1L",
+						"1–2L",
+						"More than 2L",
+					]),
 					textField("Notes"),
+				],
+			},
+		],
+	}),
+	makePreset({
+		key: "medication-log",
+		name: "Medication Log",
+		description: "Five common medications and the dose taken.",
+		icon: "pill",
+		kind: "quick",
+		groups: () => [
+			{
+				name: "Medication",
+				fields: [
+					medicationField("Medication", [
+						{ name: "Ibuprofen", startDose: 200, doseStep: 200, unit: "mg" },
+						{
+							name: "Acetaminophen",
+							startDose: 500,
+							doseStep: 500,
+							unit: "mg",
+						},
+						{ name: "Aspirin", startDose: 81, doseStep: 81, unit: "mg" },
+						{ name: "Cetirizine", startDose: 10, doseStep: 10, unit: "mg" },
+						{ name: "Vitamin D", startDose: 1000, doseStep: 1000, unit: "IU" },
+					]),
 				],
 			},
 		],
@@ -197,7 +257,9 @@ export const FORM_PRESETS: FormPreset[] = [
 	}),
 ];
 
-const PRESET_BY_KEY = new Map(FORM_PRESETS.map((preset) => [preset.key, preset]));
+const PRESET_BY_KEY = new Map(
+	FORM_PRESETS.map((preset) => [preset.key, preset]),
+);
 
 export function getFormPreset(key: string): FormPreset | undefined {
 	return PRESET_BY_KEY.get(key);

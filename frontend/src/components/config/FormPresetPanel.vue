@@ -9,15 +9,15 @@ import type { FormKind } from "@/lib/formConfig";
 import type { FormPreset } from "@/lib/formPresets";
 
 // The blank-form button plus the presets for the kind being edited. Shared by
-// the overview's new-form panel and the fresh form's editor panel, so both
-// offer exactly the same starting points.
+// the overview's new-form panel and the editor's rail, so both offer exactly
+// the same starting points.
 export default defineComponent({
 	name: "FormPresetPanel",
 	components: { Button, FormIcon, PlusIcon },
 	props: {
 		kind: { type: String as PropType<FormKind>, required: true },
-		// A fresh form borrows a layout into itself; from the overview a preset
-		// adds a new form instead.
+		// The editor's rail heads the card "Add a new form"; the overview's copy
+		// is the new-form card itself.
 		variant: {
 			type: String as PropType<"overview" | "editor">,
 			default: "overview",
@@ -31,20 +31,21 @@ export default defineComponent({
 			return FORM_PRESETS.filter((preset) => preset.kind === this.kind);
 		},
 		title(): string {
-			return this.variant === "editor" ? "Start from a preset" : "New form";
+			return this.variant === "editor" ? "Add a new form" : "New form";
 		},
 	},
 });
 </script>
 
 <template>
-	<div
-		class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
-		:class="variant === 'editor' ? 'h-full' : ''"
-	>
+	<div class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
 		<h2 class="heading">{{ title }}</h2>
 
-		<Button class="w-full justify-start" size="sm" @click="$emit('create', null)">
+		<Button
+			class="w-full justify-start"
+			size="sm"
+			@click="$emit('create', null)"
+		>
 			<PlusIcon />
 			Blank form
 		</Button>
@@ -68,7 +69,9 @@ export default defineComponent({
 						class="size-4 shrink-0 text-muted-foreground"
 					/>
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate text-sm font-semibold">{{ preset.name }}</span>
+						<span class="truncate text-sm font-semibold">{{
+							preset.name
+						}}</span>
 						<span class="text-xs text-muted-foreground">
 							{{ preset.description }}
 						</span>

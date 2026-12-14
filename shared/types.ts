@@ -70,18 +70,18 @@ export enum FieldType {
 	Multiselect = "multiselect",
 	Mood = "mood",
 	PillBox = "pillbox",
+	Medication = "medication",
 	Markdown = "markdown",
 }
 
 // The answers a field accepts when it is not free-form: a mood field offers a
-// 1..max rating scale, while the multiselect and pill box types offer an
-// explicit option list. Both are one concept — a configured set of acceptable
+// 1..max rating scale, while multiselect, pill box and medication fields offer
+// an explicit option list. Both are one concept — a configured set of acceptable
 // answers — so every consumer narrows on `kind` instead of on the field type.
 // `answerSet()` in answerSet.ts projects a field onto this union; each field
 // stores its set as flat properties so configs stay plain JSON.
 export type AnswerSet =
-	| { kind: "options"; options: string[] }
-	| { kind: "scale"; max: number };
+	{ kind: "options"; options: string[] } | { kind: "scale"; max: number };
 
 interface BaseFieldConfiguration extends Entity {
 	name: string;
@@ -124,12 +124,34 @@ export interface PillBoxFieldConfiguration extends BaseFieldConfiguration {
 	options: string[];
 }
 
+// One capsule on a medication field: the medication's name, the dose that
+// capsule starts at, how far one press of its stepper moves, and the unit it is
+// measured in. The doses live here rather than on the field because two
+// medications rarely share a dose or a unit.
+export interface MedicationDose {
+	name: string;
+	startDose: number;
+	doseStep: number;
+	unit: string;
+}
+
+// A medication log: one capsule per medication, plus a stepper for its dose.
+// The answer is stored as one readable string ("Ibuprofen 200 mg") so summaries
+// and read-only rows need no special case.
+export interface MedicationFieldConfiguration extends BaseFieldConfiguration {
+	type: FieldType.Medication;
+	// The medications offered as capsules, each carrying its own dose and unit.
+	// Their names are the option half of the field's AnswerSet.
+	medications: MedicationDose[];
+}
+
 // The field types that answer from a configured set, so one control can edit
 // them all and one helper can read them.
 export type AnswerSetFieldConfiguration =
 	| MultiselectFieldConfiguration
 	| MoodFieldConfiguration
-	| PillBoxFieldConfiguration;
+	| PillBoxFieldConfiguration
+	| MedicationFieldConfiguration;
 
 // Long-form free text written as Markdown source. The source is what gets
 // stored; rendering happens on the client, so a field is just text with a
@@ -145,6 +167,7 @@ export type FormFieldConfiguration =
 	| MultiselectFieldConfiguration
 	| MoodFieldConfiguration
 	| PillBoxFieldConfiguration
+	| MedicationFieldConfiguration
 	| MarkdownFieldConfiguration;
 
 export interface FormEntry extends Entity {
@@ -168,7 +191,8 @@ export interface QuickFormEntry extends FormEntry {
 // and options.
 export interface FieldSubmission extends Entity {
 	fieldId: string;
-	// Per-type stored value: text/number/mood/markdown as text, booleans
-	// natively, and multiselect/pill box answers as their selected option list.
+	// Per-type stored value: text/number/mood/markdown and medication as text,
+	// booleans natively, and multiselect/pill box answers as their selected
+	// option list.
 	value: string | boolean | string[];
 }

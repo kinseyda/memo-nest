@@ -5,5 +5,6 @@ export { default as BooleanField } from "./BooleanField.vue";
 export { default as MultiselectField } from "./MultiselectField.vue";
 export { default as MoodField } from "./MoodField.vue";
 export { default as PillBoxField } from "./PillBoxField.vue";
+export { default as MedicationField } from "./MedicationField.vue";
 export { default as MarkdownField } from "./MarkdownField.vue";
 export type { FieldModelValue } from "./types";

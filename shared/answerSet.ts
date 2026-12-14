@@ -26,6 +26,13 @@ export function answerSet(field: FormFieldConfiguration): AnswerSet | null {
 		case FieldType.Multiselect:
 		case FieldType.PillBox:
 			return { kind: "options", options: field.options };
+		case FieldType.Medication:
+			// The acceptable answers are the medication names; each medication's
+			// doses are configuration, not part of the answer set.
+			return {
+				kind: "options",
+				options: field.medications.map((medication) => medication.name),
+			};
 		case FieldType.Text:
 		case FieldType.Number:
 		case FieldType.Boolean:
@@ -53,8 +60,8 @@ export function scaleAnswers(max: number = DEFAULT_SCALE_MAX): { max: number } {
 	return { max };
 }
 
-// A multiselect or pill box field's stored answer set: a copy of the option
-// list, so configs built from a preset never share one array.
+// A selection field's stored answer set: a copy of the option list, so configs
+// built from a preset never share one array.
 export function optionAnswers(options: string[]): { options: string[] } {
 	return { options: [...options] };
 }

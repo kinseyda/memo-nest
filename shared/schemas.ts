@@ -81,6 +81,26 @@ const pillBoxFieldSchema = z.object({
 	options: answerOptionsSchema,
 });
 
+// One capsule holds the medication's name with the dose it logs: the starting
+// dose may be zero, and the step is what one press of the stepper moves, so it
+// must be at least one. The unit is free text ("mg", "ml", "tablet"), so one
+// capsule never has to borrow another's unit.
+const medicationDoseSchema = z.object({
+	name: z.string(),
+	startDose: z.number().int().nonnegative(),
+	doseStep: z.number().int().positive(),
+	unit: z.string(),
+});
+
+const medicationFieldSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Medication),
+	medications: z.array(medicationDoseSchema),
+});
+
 const markdownFieldSchema = z.object({
 	id: z.string(),
 	name: z.string(),
@@ -96,6 +116,7 @@ const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 	multiselectFieldSchema,
 	moodFieldSchema,
 	pillBoxFieldSchema,
+	medicationFieldSchema,
 	markdownFieldSchema,
 ]);
 

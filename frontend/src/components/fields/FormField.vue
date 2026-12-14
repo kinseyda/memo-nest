@@ -8,6 +8,7 @@ import BooleanField from "./BooleanField.vue";
 import MultiselectField from "./MultiselectField.vue";
 import MoodField from "./MoodField.vue";
 import PillBoxField from "./PillBoxField.vue";
+import MedicationField from "./MedicationField.vue";
 import type { FieldModelValue } from "./types";
 
 // Loaded on demand: the markdown renderer and sanitizer are a sizeable chunk
@@ -27,6 +28,7 @@ export default defineComponent({
 		MultiselectField,
 		MoodField,
 		PillBoxField,
+		MedicationField,
 		MarkdownField,
 	},
 	props: {
@@ -98,6 +100,14 @@ export default defineComponent({
 	/>
 	<PillBoxField
 		v-else-if="field.type === FieldType.PillBox"
+		:id="id"
+		:field="field"
+		:model-value="modelValue"
+		:readonly="readonly"
+		@update:model-value="$emit('update:modelValue', $event)"
+	/>
+	<MedicationField
+		v-else-if="field.type === FieldType.Medication"
 		:id="id"
 		:field="field"
 		:model-value="modelValue"

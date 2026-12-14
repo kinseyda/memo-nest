@@ -23,8 +23,8 @@ import type {
 	FormFieldConfiguration,
 } from "@shared/types";
 
-// Everything about one field. The desktop editor shows it as a sticky panel;
-// the mobile editor renders the same controls as a full screen with the
+// Everything about one field. The desktop editor shows it in its own scrolling
+// column; the mobile editor renders the same controls as a full screen with the
 // group/form breadcrumb above them.
 export default defineComponent({
 	name: "FormConfigInspector",
@@ -94,6 +94,9 @@ export default defineComponent({
 			if (field.type === value) return;
 			if (value === FieldType.Multiselect || value === FieldType.PillBox) {
 				if (!Array.isArray(field.options)) field.options = [];
+			}
+			if (value === FieldType.Medication) {
+				if (!Array.isArray(field.medications)) field.medications = [];
 			}
 			if (value === FieldType.Mood && typeof field.max !== "number") {
 				field.max = DEFAULT_SCALE_MAX;
@@ -173,7 +176,7 @@ export default defineComponent({
 				</SelectContent>
 			</Select>
 			<!-- A select is hard to hit on a phone, so the mobile screen lays the
-			     seven types out as two-column buttons. -->
+			     field types out as two-column buttons. -->
 			<div v-else class="grid grid-cols-2 gap-2">
 				<button
 					v-for="option in typeOptions"

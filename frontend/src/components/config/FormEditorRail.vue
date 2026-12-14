@@ -4,7 +4,6 @@ import type { PropType } from "vue";
 import {
 	ChevronDown as ChevronDownIcon,
 	MoreVertical as MoreVerticalIcon,
-	Plus as PlusIcon,
 	Trash2 as Trash2Icon,
 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
@@ -12,20 +11,18 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import FormIcon from "@/components/FormIcon.vue";
+import FormPresetPanel from "@/components/config/FormPresetPanel.vue";
 import SegmentedToggle from "@/components/forms/SegmentedToggle.vue";
 import { FORM_KIND_OPTIONS } from "@/lib/formConfig";
 import type { FormKind } from "@/lib/formConfig";
-import { FORM_PRESETS } from "@/lib/formPresets";
-import type { FormPreset } from "@/lib/formPresets";
 import type { FormConfiguration } from "@shared/types";
 
 // The editor's left column: which journal and kind are open, the forms in that
-// kind, and a way to add one. It stays in view while the outline scrolls.
+// kind, and the preset card that adds another one. It scrolls on its own when
+// the list outgrows the screen, so the outline beside it moves separately.
 export default defineComponent({
 	name: "FormEditorRail",
 	components: {
@@ -34,12 +31,10 @@ export default defineComponent({
 		DropdownMenu,
 		DropdownMenuContent,
 		DropdownMenuItem,
-		DropdownMenuLabel,
-		DropdownMenuSeparator,
 		DropdownMenuTrigger,
 		FormIcon,
+		FormPresetPanel,
 		MoreVerticalIcon,
-		PlusIcon,
 		SegmentedToggle,
 		Trash2Icon,
 	},
@@ -69,11 +64,6 @@ export default defineComponent({
 	},
 	data() {
 		return { kindOptions: FORM_KIND_OPTIONS };
-	},
-	computed: {
-		presets(): FormPreset[] {
-			return FORM_PRESETS.filter((preset) => preset.kind === this.kind);
-		},
 	},
 	methods: {
 		selectKind(value: string) {
@@ -181,33 +171,13 @@ export default defineComponent({
 				</li>
 			</ul>
 
-			<DropdownMenu>
-				<DropdownMenuTrigger as-child>
-					<Button variant="ghost" class="w-full justify-start">
-						<PlusIcon />
-						New form
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start" class="max-h-80 min-w-56">
-					<DropdownMenuItem @click="$emit('create', null)">
-						Blank form
-					</DropdownMenuItem>
-					<DropdownMenuSeparator />
-					<DropdownMenuLabel>Start from preset</DropdownMenuLabel>
-					<DropdownMenuItem
-						v-for="preset in presets"
-						:key="preset.key"
-						:title="preset.description"
-						@click="$emit('create', preset.key)"
-					>
-						<FormIcon
-							:icon="preset.icon"
-							class="size-4 shrink-0 text-muted-foreground"
-						/>
-						{{ preset.name }}
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
+			<!-- Extra top margin keeps the card clear of the forms list above it. -->
+			<FormPresetPanel
+				:kind="kind"
+				variant="editor"
+				class="mt-4"
+				@create="$emit('create', $event)"
+			/>
 		</div>
 	</aside>
 </template>

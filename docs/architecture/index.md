@@ -75,6 +75,9 @@ FormFieldConfiguration (discriminated by type)
 ├─ multiselect  { id, name, label, options: string[] }   (a dropdown)
 ├─ pillbox      { id, name, label, options: string[] }   (one toggleable
 │                                                           pill per option)
+├─ medication   { id, name, label,                       (a capsule per
+│                 medications: [{ name, startDose,        medication, each with
+│                   doseStep, unit }] }                   its own dose stepper)
 └─ markdown     { id, name, label }                      (long-form text stored
                                                            as Markdown source)
 

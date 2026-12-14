@@ -58,6 +58,17 @@ function randomFieldValue(
 			return randomSubset(field.options);
 		case FieldType.Mood:
 			return String(randomIntInclusive(1, Math.max(2, field.max)));
+		case FieldType.Medication: {
+			// The answer is one readable string, built the way the field writes
+			// it from a capsule's own starting dose; a list with no medications
+			// has nothing to log.
+			if (field.medications.length === 0) return "";
+			const medication =
+				field.medications[randomIntInclusive(0, field.medications.length - 1)];
+			return `${medication.name} ${medication.startDose} ${medication.unit}`
+				.replace(/\s+/g, " ")
+				.trim();
+		}
 		case FieldType.Markdown:
 			// Markdown seed values lean on formatting that has no plain-text
 			// equivalent, so they get their own shapes rather than a sentence.
