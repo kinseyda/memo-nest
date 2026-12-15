@@ -48,8 +48,7 @@ export default defineComponent({
 			:disabled="disabled"
 		/>
 		<p class="mt-1 text-xs text-muted-foreground">
-			The MemoNest instance this device connects to. Saving a new address
-			reconnects the app to that server.
+			Saving a new address reconnects the app to that server.
 		</p>
 	</div>
 </template>

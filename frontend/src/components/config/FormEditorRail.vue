@@ -92,6 +92,7 @@ export default defineComponent({
 			<Button
 				variant="outline"
 				class="w-full justify-between"
+				aria-label="Change journal"
 				@click="$emit('change-journal')"
 			>
 				<span class="truncate">{{ journalName }}</span>

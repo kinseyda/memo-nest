@@ -141,11 +141,15 @@ export default defineComponent({
 		</header>
 
 		<p class="text-xs text-muted-foreground">
-			Editing "{{ fieldLabel }}" in "{{ groupLabel }}".
+			Part of "{{ groupLabel }}" in "{{ formLabel }}".
 		</p>
 
 		<div class="flex flex-col gap-1.5">
-			<Label :for="nameId" class="eyebrow">Field name</Label>
+			<Label
+				:for="nameId"
+				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+				>Field name</Label
+			>
 			<Input
 				:id="nameId"
 				v-model="field.name"
@@ -156,7 +160,11 @@ export default defineComponent({
 		</div>
 
 		<div class="flex flex-col gap-1.5">
-			<Label :for="typeId" class="eyebrow">Type</Label>
+			<Label
+				:for="typeId"
+				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+				>Field type</Label
+			>
 			<Select
 				v-if="variant === 'panel'"
 				:model-value="field.type"
@@ -197,7 +205,10 @@ export default defineComponent({
 		</div>
 
 		<div class="flex flex-col gap-1.5">
-			<span class="eyebrow">Summary</span>
+			<span
+				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+				>Summary</span
+			>
 			<label class="flex items-center gap-2 text-sm">
 				<Checkbox
 					:model-value="field.summary"
@@ -205,6 +216,9 @@ export default defineComponent({
 				/>
 				Use as the entry summary
 			</label>
+			<p class="text-xs text-muted-foreground">
+				A summary answer is shown beside the entry in the entry list.
+			</p>
 		</div>
 
 		<AnswersEditor
@@ -214,7 +228,7 @@ export default defineComponent({
 			@update:field="replaceField"
 		/>
 		<p v-else class="text-xs text-muted-foreground">
-			No answers to set up for this field type.
+			This field type takes a typed answer, so it needs no answers set up.
 		</p>
 
 		<Button

@@ -100,6 +100,9 @@ export default defineComponent({
 		dirtyIds(): string[] {
 			return this.store.dirtyFormIds(this.kind);
 		},
+		dirtyForms(): FormConfiguration[] {
+			return this.forms.filter((form) => this.dirtyIds.includes(form.id));
+		},
 		// The kind switch carries the counts so each side says how much it holds.
 		kindOptions(): { value: string; label: string }[] {
 			return FORM_KIND_OPTIONS.map((option) => ({
@@ -111,13 +114,30 @@ export default defineComponent({
 				}`,
 			}));
 		},
-		kindHeading(): string {
-			return this.kind === "daily" ? "Daily forms" : "Quick forms";
+		// What the chosen kind is for, in the words the journal itself uses.
+		kindHint(): string {
+			return this.kind === "daily"
+				? "One entry a day. The same form stays open all day, so an answer can change."
+				: "One entry for every submission. Use it for things that happen more than once a day.";
+		},
+		kindLabel(): string {
+			return this.kind === "daily" ? "Daily" : "Quick";
+		},
+		unsavedText(): string {
+			const count = this.dirtyForms.length;
+			return count === 1
+				? "1 form has changes that are not saved."
+				: `${count} forms have changes that are not saved.`;
+		},
+		saving(): boolean {
+			return this.store.saving === this.kind;
 		},
 		journalMeta(): string {
 			const daily = this.store.dailyForms.length;
 			const quick = this.store.quickForms.length;
-			return `${daily} daily · ${quick} quick`;
+			return `${daily} daily ${daily === 1 ? "form" : "forms"} · ${quick} quick ${
+				quick === 1 ? "form" : "forms"
+			}`;
 		},
 		loading(): boolean {
 			return this.isOverview ? this.store.loadingConfig : false;
@@ -177,6 +197,17 @@ export default defineComponent({
 		},
 		deleteForm(form: FormConfiguration) {
 			this.store.deleteForm(this.kind, form.id);
+		},
+		// Saving writes the whole kind, so a form that fails validation is
+		// opened where its fields can be fixed.
+		async save() {
+			const result = await this.store.save(this.kind);
+			if (!result.ok) {
+				toast.error(result.message);
+				if (result.formId) this.openFormById(result.formId);
+				return;
+			}
+			toast.success(`${this.kindLabel} forms saved.`);
 		},
 		formName(form: FormConfiguration): string {
 			return form.name.trim() || "Untitled form";
@@ -259,13 +290,10 @@ export default defineComponent({
 			/>
 		</template>
 
-		<!-- Overview: the journal card, the kind switch and that kind's forms,
-		     with the new-form panel beside them. -->
+		<!-- Overview: the journal card, then one card holding the kind switch
+		     and that kind's forms, with the new-form panel beside them. -->
 		<template v-else>
-			<LoadingState
-				v-if="loading && !journal"
-				text="Loading configuration…"
-			/>
+			<LoadingState v-if="loading && !journal" text="Loading configuration…" />
 
 			<ErrorState
 				v-else-if="!journal"
@@ -280,24 +308,22 @@ export default defineComponent({
 				<div
 					class="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-card p-4 sm:gap-x-4"
 				>
-					<div class="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
+					<div
+						class="grid size-10 shrink-0 place-items-center rounded-lg bg-muted"
+					>
 						<BookmarkIcon class="size-4 text-muted-foreground" />
 					</div>
 					<div class="min-w-0 flex-1">
 						<p class="eyebrow">Journal</p>
 						<p class="truncate text-sm font-semibold">{{ journal.name }}</p>
+						<p class="truncate text-xs text-muted-foreground">
+							{{ journalMeta }}
+						</p>
 					</div>
 					<div class="flex items-center gap-2 sm:gap-3">
-						<span class="shrink-0 text-xs text-muted-foreground">
-							{{ journalMeta }}
-						</span>
-						<Button
-							variant="outline"
-							size="icon"
-							aria-label="Change journal"
-							@click="changeJournal"
-						>
+						<Button variant="outline" size="sm" @click="changeJournal">
 							<LibraryIcon />
+							Change journal
 						</Button>
 						<DropdownMenu>
 							<DropdownMenuTrigger as-child>
@@ -324,24 +350,44 @@ export default defineComponent({
 				</div>
 
 				<div class="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-					<div class="flex flex-col gap-4">
-						<SegmentedToggle
-							:model-value="kind"
-							:options="kindOptions"
-							variant="filled"
-							@update:model-value="selectKind"
-						/>
+					<!-- One card for the whole kind: the switch, what that kind
+					     means, the unsaved bar and the forms it holds. -->
+					<section
+						class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+					>
+						<div class="flex flex-col gap-3">
+							<h2 class="heading">Forms</h2>
+							<SegmentedToggle
+								:model-value="kind"
+								:options="kindOptions"
+								variant="filled"
+								@update:model-value="selectKind"
+							/>
+							<p class="text-xs text-muted-foreground">{{ kindHint }}</p>
+						</div>
 
-						<h2 class="heading">{{ kindHeading }}</h2>
+						<!-- The forms are saved as one kind, so the save control
+						     stands above the list it writes. -->
+						<div
+							v-if="dirtyForms.length"
+							class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-accent/50 px-3 py-2"
+						>
+							<p class="min-w-0 flex-1 text-xs text-accent-foreground">
+								{{ unsavedText }}
+							</p>
+							<Button size="sm" :disabled="saving" @click="save">
+								{{ saving ? "Saving…" : "Save" }}
+							</Button>
+						</div>
 
-						<ul class="flex flex-col gap-2">
+						<ul class="flex flex-col gap-1">
 							<li v-for="form in forms" :key="form.id">
 								<div
-									class="flex items-center gap-1 rounded-xl border border-border bg-card p-1.5 transition-colors hover:border-primary/40 hover:bg-accent/30"
+									class="flex items-center gap-1 rounded-lg p-1 transition-colors hover:bg-accent/40"
 								>
 									<button
 										type="button"
-										class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 										@click="openForm(form)"
 									>
 										<div
@@ -366,7 +412,9 @@ export default defineComponent({
 										>
 											{{ isSaved(form) ? "Unsaved" : "Not saved yet" }}
 										</span>
-										<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+										<ChevronRightIcon
+											class="size-4 shrink-0 text-muted-foreground"
+										/>
 									</button>
 
 									<DropdownMenu>
@@ -393,8 +441,7 @@ export default defineComponent({
 								</div>
 							</li>
 						</ul>
-
-					</div>
+					</section>
 
 					<FormPresetPanel :kind="kind" @create="create" />
 				</div>
@@ -404,7 +451,9 @@ export default defineComponent({
 		<AlertDialog :open="deleteOpen" @update:open="closeDelete">
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Delete "{{ deleteTarget?.name }}"?</AlertDialogTitle>
+					<AlertDialogTitle
+						>Delete "{{ deleteTarget?.name }}"?</AlertDialogTitle
+					>
 					<AlertDialogDescription>
 						This will permanently delete the journal and all of its entries.
 					</AlertDialogDescription>

@@ -47,7 +47,7 @@ export default defineComponent({
 				: 'flex flex-col gap-4'
 		"
 	>
-		<h2 v-if="variant === 'card'" class="heading">Form details</h2>
+		<h2 class="heading">Form details</h2>
 
 		<div
 			v-if="variant === 'screen'"
@@ -64,7 +64,11 @@ export default defineComponent({
 		</div>
 
 		<div class="flex flex-col gap-1.5">
-			<Label :for="nameId" class="eyebrow">Form name</Label>
+			<Label
+				:for="nameId"
+				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+				>Form name</Label
+			>
 			<Input
 				:id="nameId"
 				v-model="form.name"
@@ -74,8 +78,11 @@ export default defineComponent({
 			/>
 		</div>
 
-		<div class="flex flex-col gap-2">
-			<span class="eyebrow">Form icon</span>
+		<div class="flex flex-col gap-1.5">
+			<span
+				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+				>Form icon</span
+			>
 			<FormIconGrid :model-value="form.icon" @update:model-value="pickIcon" />
 		</div>
 	</div>

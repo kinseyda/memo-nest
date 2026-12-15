@@ -52,7 +52,7 @@ export default defineComponent({
 
 		<hr class="border-border" />
 
-		<span class="eyebrow shrink-0">Start from a preset</span>
+		<span class="eyebrow shrink-0">Or start from a preset</span>
 
 		<!-- The preset list is capped and scrolls so a long catalogue cannot push
 		     the panel (and the blank-form button above it) off screen. -->

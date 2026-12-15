@@ -215,7 +215,9 @@ export default defineComponent({
 					{{ step }}
 				</span>
 			</div>
-			<Label :for="inputId" class="sr-only">Rating scale</Label>
+			<Label :for="inputId" class="text-[11px] text-muted-foreground">
+				Highest rating
+			</Label>
 			<Input
 				:id="inputId"
 				:model-value="scale"

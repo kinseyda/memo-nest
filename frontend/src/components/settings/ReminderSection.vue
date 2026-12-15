@@ -217,10 +217,6 @@ export default defineComponent({
 			<p class="text-xs text-muted-foreground">{{ nextReminderLabel }}</p>
 		</div>
 
-		<p v-else-if="!loading" class="text-xs text-muted-foreground">
-			Off. No reminders are scheduled.
-		</p>
-
 		<p v-if="blocked" class="text-xs text-destructive">
 			Notifications are turned off for MemoNest. Turn them on in your device's
 			notification settings for MemoNest, then switch the reminder on.

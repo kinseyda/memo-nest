@@ -315,7 +315,7 @@ export default defineComponent({
 			<div class="flex items-center gap-2">
 				<Button variant="ghost" size="sm" @click="backToForms">
 					<ChevronLeftIcon />
-					Forms
+					All forms
 				</Button>
 
 				<template v-if="form">
@@ -439,20 +439,27 @@ export default defineComponent({
 					</div>
 					<div class="min-w-0 flex-1">
 						<p class="text-sm font-semibold">Form details</p>
-						<p class="text-xs text-muted-foreground">Name and icon</p>
+						<p class="truncate text-xs text-muted-foreground">
+							{{ form.name.trim() || "Untitled form" }}
+						</p>
 					</div>
 					<ChevronRightIcon class="size-4 text-muted-foreground" />
 				</button>
 
 				<FormDetailsCard :form="form" class="hidden lg:block" />
 
-				<div class="flex flex-wrap items-baseline gap-2">
-					<h2 class="heading flex-1">Groups</h2>
-					<span
-						class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
-					>
-						{{ groupsCount }}
-					</span>
+				<div class="flex flex-col gap-1">
+					<div class="flex flex-wrap items-baseline gap-2">
+						<h2 class="heading flex-1">Groups</h2>
+						<span
+							class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+						>
+							{{ groupsCount }}
+						</span>
+					</div>
+					<p class="text-xs text-muted-foreground">
+						Drag a handle to reorder groups.
+					</p>
 				</div>
 
 				<FormConfigEditor
@@ -474,11 +481,11 @@ export default defineComponent({
 					@close="closeField"
 					@remove="removeField"
 				/>
-				<div
-					v-else
-					class="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground"
-				>
-					Select a field to edit.
+				<div v-else class="rounded-xl border border-dashed border-border p-5">
+					<p class="heading">No field selected</p>
+					<p class="mt-1 text-sm text-muted-foreground">
+						Select a field in the outline to edit its name, type and answers.
+					</p>
 				</div>
 			</aside>
 

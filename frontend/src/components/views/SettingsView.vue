@@ -341,7 +341,10 @@ export default defineComponent({
 		<PageHeader title="Settings" />
 
 		<div class="flex flex-col gap-8">
-			<section aria-labelledby="settings-group-account" class="flex flex-col gap-4">
+			<section
+				aria-labelledby="settings-group-account"
+				class="flex flex-col gap-4"
+			>
 				<h2 id="settings-group-account" class="eyebrow">Account</h2>
 				<SettingsRow label="Name">{{ accountName }}</SettingsRow>
 				<SettingsRow label="Email">{{ email ?? "—" }}</SettingsRow>
@@ -419,7 +422,10 @@ export default defineComponent({
 				</SettingsSection>
 			</section>
 
-			<section aria-labelledby="settings-group-behaviour" class="flex flex-col gap-4">
+			<section
+				aria-labelledby="settings-group-behaviour"
+				class="flex flex-col gap-4"
+			>
 				<h2 id="settings-group-behaviour" class="eyebrow">Behaviour</h2>
 				<SettingsRow label="Language">English</SettingsRow>
 
@@ -466,7 +472,8 @@ export default defineComponent({
 								<AlertDialogHeader>
 									<AlertDialogTitle>Enable debug mode?</AlertDialogTitle>
 									<AlertDialogDescription>
-										Debug mode adds buttons for testing that may affect your data.
+										Debug mode adds buttons for testing that may affect your
+										data.
 									</AlertDialogDescription>
 								</AlertDialogHeader>
 								<AlertDialogFooter>
@@ -478,14 +485,13 @@ export default defineComponent({
 							</AlertDialogContent>
 						</AlertDialog>
 					</template>
-
-					<p class="text-xs text-muted-foreground">
-						{{ debugStore.enabled ? "Debug mode is on." : "Debug mode is off." }}
-					</p>
 				</SettingsSection>
 			</section>
 
-			<section aria-labelledby="settings-group-display" class="flex flex-col gap-4">
+			<section
+				aria-labelledby="settings-group-display"
+				class="flex flex-col gap-4"
+			>
 				<h2 id="settings-group-display" class="eyebrow">Display</h2>
 				<SettingsSection
 					title="Theme"
@@ -548,18 +554,16 @@ export default defineComponent({
 							@update:model-value="setAnimationsEnabled"
 						/>
 					</div>
-					<p class="text-xs text-muted-foreground">
-						{{
-							animationsStore.disabled
-								? "Animations are off."
-								: "Animations are on."
-						}}
-					</p>
 				</SettingsSection>
 			</section>
 
-			<section aria-labelledby="settings-group-danger" class="flex flex-col gap-4">
-				<h2 id="settings-group-danger" class="eyebrow text-destructive">Danger Zone</h2>
+			<section
+				aria-labelledby="settings-group-danger"
+				class="flex flex-col gap-4"
+			>
+				<h2 id="settings-group-danger" class="eyebrow text-destructive">
+					Danger Zone
+				</h2>
 				<SettingsSection
 					v-if="debugStore.enabled"
 					title="Reset app data"

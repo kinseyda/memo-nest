@@ -117,8 +117,24 @@ export default defineComponent({
 				<GripVerticalIcon class="size-5" />
 			</button>
 
+			<!-- The collapse toggle sits beside the group name so the whole row
+			     reads as one heading. -->
+			<Button
+				variant="ghost"
+				size="icon-sm"
+				class="shrink-0"
+				:aria-label="collapsed ? 'Expand group' : 'Collapse group'"
+				:aria-expanded="!collapsed"
+				@click="collapsed = !collapsed"
+			>
+				<ChevronRightIcon v-if="collapsed" />
+				<ChevronDownIcon v-else />
+			</Button>
+
 			<div class="min-w-24 flex-1">
-				<Label :for="`group-name-${group.id}`" class="sr-only">Group name</Label>
+				<Label :for="`group-name-${group.id}`" class="sr-only"
+					>Group name</Label
+				>
 				<Input
 					:id="`group-name-${group.id}`"
 					v-model="group.name"
@@ -143,18 +159,6 @@ export default defineComponent({
 				@click="addField"
 			>
 				<PlusIcon />
-			</Button>
-
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				class="shrink-0"
-				:aria-label="collapsed ? 'Expand group' : 'Collapse group'"
-				:aria-expanded="!collapsed"
-				@click="collapsed = !collapsed"
-			>
-				<ChevronRightIcon v-if="collapsed" />
-				<ChevronDownIcon v-else />
 			</Button>
 
 			<Button
