@@ -401,9 +401,9 @@ export default defineComponent({
 			this.showHistoricForm = !this.showHistoricForm;
 		},
 		// Coerce the live value into what a FieldSubmission persists: booleans
-		// and selected option lists stay structured, everything else
-		// stringifies (with per-type defaults for fields the user never
-		// touched).
+		// and answer lists (selected options, logged medications) stay
+		// structured, everything else stringifies (with per-type defaults for
+		// fields the user never touched).
 		serializeFieldValue(
 			field: FormFieldConfiguration,
 			raw: FieldModelValue | undefined,

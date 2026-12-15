@@ -136,8 +136,8 @@ export interface MedicationDose {
 }
 
 // A medication log: one capsule per medication, plus a stepper for its dose.
-// The answer is stored as one readable string ("Ibuprofen 200 mg") so summaries
-// and read-only rows need no special case.
+// The answer is stored as a list of readable strings ("Ibuprofen 200 mg"), one
+// per logged medication, so summaries and read-only rows need no special case.
 export interface MedicationFieldConfiguration extends BaseFieldConfiguration {
 	type: FieldType.Medication;
 	// The medications offered as capsules, each carrying its own dose and unit.
@@ -191,8 +191,8 @@ export interface QuickFormEntry extends FormEntry {
 // and options.
 export interface FieldSubmission extends Entity {
 	fieldId: string;
-	// Per-type stored value: text/number/mood/markdown and medication as text,
-	// booleans natively, and multiselect/pill box answers as their selected
-	// option list.
+	// Per-type stored value: text/number/mood/markdown as text, booleans
+	// natively, and multiselect/pill box/medication answers as a list (selected
+	// options, or one readable entry per logged medication).
 	value: string | boolean | string[];
 }

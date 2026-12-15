@@ -90,7 +90,7 @@ function markdownField(name: string) {
 	return { ...baseField(name, false), type: FieldType.Markdown as const };
 }
 
-// A medication field writes one readable answer per entry, so a preset names
+// A medication field logs one readable entry per medication, so a preset names
 // the medications it expects and gives each one its own starting dose and step.
 // The doses are copied so two builds never share one object.
 function medicationField(name: string, medications: MedicationDose[]) {

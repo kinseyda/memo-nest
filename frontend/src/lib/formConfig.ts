@@ -40,14 +40,19 @@ export function fieldTypeLabel(type: FieldType): string {
 	);
 }
 
-// The types whose answer is a list of chosen options, so the stored value is a
-// string array. A medication field offers an option list too, but stores one
-// readable string, so it is deliberately not part of this narrowing.
+// The types whose answer is a list, so the stored value is a string array:
+// selected options for the option fields, and one readable entry per logged
+// medication for a medication field.
 export function hasOptions(
 	field: FormFieldConfiguration,
-): field is MultiselectFieldConfiguration | PillBoxFieldConfiguration {
+): field is
+	| MultiselectFieldConfiguration
+	| PillBoxFieldConfiguration
+	| MedicationFieldConfiguration {
 	return (
-		field.type === FieldType.Multiselect || field.type === FieldType.PillBox
+		field.type === FieldType.Multiselect ||
+		field.type === FieldType.PillBox ||
+		field.type === FieldType.Medication
 	);
 }
 
