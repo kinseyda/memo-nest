@@ -37,6 +37,7 @@ export function answerSet(field: FormFieldConfiguration): AnswerSet | null {
 		case FieldType.Number:
 		case FieldType.Boolean:
 		case FieldType.Markdown:
+		case FieldType.Weather:
 			return null;
 		default: {
 			// Exhaustiveness check: unreachable while the cases above cover

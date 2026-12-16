@@ -2,6 +2,10 @@ import * as repository from "@/lib/repository";
 import { snapshotFormConfiguration } from "@/lib/formConfig";
 import { FieldType } from "@shared/types";
 import { formatTimeOfDay } from "@shared/time";
+import {
+	WEATHER_SUB_FIELDS,
+	serializeWeatherReading,
+} from "@shared/weather";
 import type {
 	FormEntry,
 	FormFieldConfiguration,
@@ -89,6 +93,39 @@ function randomFieldValue(
 					pick(SENTENCES) +
 					"\n\nSome `inline code` and a [link](https://example.com).",
 			][randomIntInclusive(0, 2)];
+		case FieldType.Weather: {
+			const reading: Record<string, string> = {};
+			for (const definition of WEATHER_SUB_FIELDS) {
+				if (!field.subFields[definition.key]?.enabled) continue;
+				switch (definition.key) {
+					case "conditions":
+						reading.conditions = pick([
+							"Clear",
+							"Partly cloudy",
+							"Overcast",
+							"Light rain",
+						]);
+						break;
+					case "temperature":
+					case "feelsLike":
+						reading[definition.key] = String(randomIntInclusive(-10, 32));
+						break;
+					case "humidity":
+						reading.humidity = String(randomIntInclusive(30, 90));
+						break;
+					case "wind":
+						reading.wind = String(randomIntInclusive(0, 40));
+						break;
+					case "pressure":
+						reading.pressure = String(randomIntInclusive(980, 1040));
+						break;
+					case "precipitation":
+						reading.precipitation = String(randomIntInclusive(0, 10));
+						break;
+				}
+			}
+			return serializeWeatherReading(reading);
+		}
 		case FieldType.Number:
 			// Sleep-hours is the only number field in the default journal, so
 			// give it a believable range (with halves); everything else gets a

@@ -1,6 +1,10 @@
 import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import { answerSet, DEFAULT_SCALE_MAX, MIN_SCALE_MAX } from "@shared/answerSet";
 import {
+	normalizeWeatherSubFields,
+	weatherSubFieldDefinition,
+} from "@shared/weather";
+import {
 	FieldType,
 	type FormConfiguration,
 	type FormFieldConfiguration,
@@ -9,6 +13,8 @@ import {
 	type MoodFieldConfiguration,
 	type MultiselectFieldConfiguration,
 	type PillBoxFieldConfiguration,
+	type WeatherFieldConfiguration,
+	type WeatherSubFieldKey,
 } from "@shared/types";
 
 // The two form collections a journal keeps. The route, the store and the views
@@ -32,6 +38,7 @@ export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string }[] = [
 	{ value: FieldType.PillBox, label: "Pill box" },
 	{ value: FieldType.Medication, label: "Medication" },
 	{ value: FieldType.Markdown, label: "Markdown" },
+	{ value: FieldType.Weather, label: "Weather" },
 ];
 
 export function fieldTypeLabel(type: FieldType): string {
@@ -180,6 +187,46 @@ export function setMedicationDose(
 	};
 }
 
+// The weather configuration writers. Each returns a fresh field so the
+// inspector replaces its draft instead of mutating a shared object; a unit the
+// sub-field does not define is refused.
+export function setWeatherMode(
+	field: WeatherFieldConfiguration,
+	mode: "manual" | "api",
+): WeatherFieldConfiguration {
+	return { ...field, mode };
+}
+
+export function setWeatherSubFieldEnabled(
+	field: WeatherFieldConfiguration,
+	key: WeatherSubFieldKey,
+	enabled: boolean,
+): WeatherFieldConfiguration {
+	return {
+		...field,
+		subFields: {
+			...field.subFields,
+			[key]: { ...field.subFields[key], enabled },
+		},
+	};
+}
+
+export function setWeatherSubFieldUnit(
+	field: WeatherFieldConfiguration,
+	key: WeatherSubFieldKey,
+	unit: string,
+): WeatherFieldConfiguration {
+	const definition = weatherSubFieldDefinition(key);
+	if (!definition?.units.some((option) => option.value === unit)) return field;
+	return {
+		...field,
+		subFields: {
+			...field.subFields,
+			[key]: { ...field.subFields[key], unit },
+		},
+	};
+}
+
 // A field's display label mirrors its single editable name so the rendered
 // forms and the configurator stay in sync without an extra input.
 function serializeField(field: FormFieldConfiguration): FormFieldConfiguration {
@@ -221,6 +268,13 @@ function serializeField(field: FormFieldConfiguration): FormFieldConfiguration {
 			return { ...base, type: FieldType.Mood, max: storedScale(field) };
 		case FieldType.Markdown:
 			return { ...base, type: FieldType.Markdown };
+		case FieldType.Weather:
+			return {
+				...base,
+				type: FieldType.Weather,
+				mode: field.mode === "api" ? "api" : "manual",
+				subFields: normalizeWeatherSubFields(field.subFields),
+			};
 		default:
 			return { ...base, type: FieldType.Text };
 	}

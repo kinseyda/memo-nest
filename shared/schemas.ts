@@ -109,6 +109,33 @@ const markdownFieldSchema = z.object({
 	type: z.literal(FieldType.Markdown),
 });
 
+// Every weather sub-field is present in a stored configuration: missing ones
+// fall back to their defaults from shared/weather.ts so older drafts stay
+// readable. Units stay free strings here; the configurator and serializer
+// narrow them to the sub-field's defined options.
+const weatherSubFieldSchema = z.object({
+	enabled: z.boolean(),
+	unit: z.string(),
+});
+
+const weatherFieldSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	label: z.string(),
+	summary: z.boolean().default(false),
+	type: z.literal(FieldType.Weather),
+	mode: z.enum(["manual", "api"]).default("manual"),
+	subFields: z.object({
+		temperature: weatherSubFieldSchema.default({ enabled: true, unit: "c" }),
+		feelsLike: weatherSubFieldSchema.default({ enabled: false, unit: "c" }),
+		conditions: weatherSubFieldSchema.default({ enabled: true, unit: "" }),
+		humidity: weatherSubFieldSchema.default({ enabled: true, unit: "%" }),
+		wind: weatherSubFieldSchema.default({ enabled: true, unit: "kmh" }),
+		pressure: weatherSubFieldSchema.default({ enabled: true, unit: "hpa" }),
+		precipitation: weatherSubFieldSchema.default({ enabled: false, unit: "mm" }),
+	}),
+});
+
 const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 	textFieldSchema,
 	numberFieldSchema,
@@ -118,6 +145,7 @@ const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 	pillBoxFieldSchema,
 	medicationFieldSchema,
 	markdownFieldSchema,
+	weatherFieldSchema,
 ]);
 
 const fieldGroupSchema = z.object({

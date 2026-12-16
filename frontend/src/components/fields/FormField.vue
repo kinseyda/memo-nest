@@ -9,6 +9,7 @@ import MultiselectField from "./MultiselectField.vue";
 import MoodField from "./MoodField.vue";
 import PillBoxField from "./PillBoxField.vue";
 import MedicationField from "./MedicationField.vue";
+import WeatherField from "./WeatherField.vue";
 import type { FieldModelValue } from "./types";
 
 // Loaded on demand: the markdown renderer and sanitizer are a sizeable chunk
@@ -30,6 +31,7 @@ export default defineComponent({
 		PillBoxField,
 		MedicationField,
 		MarkdownField,
+		WeatherField,
 	},
 	props: {
 		id: { type: String, default: undefined },
@@ -116,6 +118,14 @@ export default defineComponent({
 	/>
 	<MarkdownField
 		v-else-if="field.type === FieldType.Markdown"
+		:id="id"
+		:field="field"
+		:model-value="modelValue"
+		:readonly="readonly"
+		@update:model-value="$emit('update:modelValue', $event)"
+	/>
+	<WeatherField
+		v-else-if="field.type === FieldType.Weather"
 		:id="id"
 		:field="field"
 		:model-value="modelValue"

@@ -14,13 +14,16 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import AnswersEditor from "@/components/config/AnswersEditor.vue";
+import WeatherConfigEditor from "@/components/config/WeatherConfigEditor.vue";
 import { FIELD_TYPE_OPTIONS, fieldTypeLabel } from "@/lib/formConfig";
 import type { FieldContext } from "@/stores/formConfig";
 import { DEFAULT_SCALE_MAX, hasAnswerSet } from "@shared/answerSet";
+import { normalizeWeatherSubFields } from "@shared/weather";
 import { FieldType } from "@shared/types";
 import type {
 	AnswerSetFieldConfiguration,
 	FormFieldConfiguration,
+	WeatherFieldConfiguration,
 } from "@shared/types";
 
 // Everything about one field. The desktop editor shows it in its own scrolling
@@ -30,6 +33,7 @@ export default defineComponent({
 	name: "FormConfigInspector",
 	components: {
 		AnswersEditor,
+		WeatherConfigEditor,
 		Button,
 		Checkbox,
 		Input,
@@ -63,6 +67,11 @@ export default defineComponent({
 		answerField(): AnswerSetFieldConfiguration | null {
 			const field = this.context.field;
 			return hasAnswerSet(field) ? field : null;
+		},
+		weatherField(): WeatherFieldConfiguration | null {
+			return this.context.field.type === FieldType.Weather
+				? this.context.field
+				: null;
 		},
 		fieldLabel(): string {
 			return this.field.name.trim() || "Untitled field";
@@ -101,6 +110,12 @@ export default defineComponent({
 			if (value === FieldType.Mood && typeof field.max !== "number") {
 				field.max = DEFAULT_SCALE_MAX;
 			}
+			if (value === FieldType.Weather) {
+				if (field.mode !== "manual" && field.mode !== "api") {
+					field.mode = "manual";
+				}
+				field.subFields = normalizeWeatherSubFields(field.subFields);
+			}
 			field.type = value;
 		},
 		setSummary(value: boolean | "indeterminate") {
@@ -108,7 +123,7 @@ export default defineComponent({
 		},
 		// AnswersEditor returns a fresh field, so the draft's slot is replaced
 		// rather than mutated; the route still names the field by id.
-		replaceField(next: AnswerSetFieldConfiguration) {
+		replaceField(next: FormFieldConfiguration) {
 			const fields = this.context.group.fields;
 			const index = fields.findIndex((field) => field.id === next.id);
 			if (index !== -1) fields.splice(index, 1, next);
@@ -224,6 +239,12 @@ export default defineComponent({
 		<AnswersEditor
 			v-if="answerField"
 			:field="answerField"
+			:id-suffix="variant"
+			@update:field="replaceField"
+		/>
+		<WeatherConfigEditor
+			v-else-if="weatherField"
+			:field="weatherField"
 			:id-suffix="variant"
 			@update:field="replaceField"
 		/>

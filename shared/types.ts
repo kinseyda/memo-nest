@@ -72,6 +72,7 @@ export enum FieldType {
 	PillBox = "pillbox",
 	Medication = "medication",
 	Markdown = "markdown",
+	Weather = "weather",
 }
 
 // The answers a field accepts when it is not free-form: a mood field offers a
@@ -160,6 +161,38 @@ export interface MarkdownFieldConfiguration extends BaseFieldConfiguration {
 	type: FieldType.Markdown;
 }
 
+// The weather sub-fields a weather field can show. Each one has its own
+// visibility toggle and unit so a user can keep only the readings they care
+// about.
+export type WeatherSubFieldKey =
+	| "temperature"
+	| "feelsLike"
+	| "conditions"
+	| "humidity"
+	| "wind"
+	| "pressure"
+	| "precipitation";
+
+export interface WeatherSubFieldConfiguration {
+	enabled: boolean;
+	// Unit id from the sub-field's definition in shared/weather.ts; blank for
+	// the text-only conditions sub-field.
+	unit: string;
+}
+
+// Stored weather values keyed by sub-field, with numbers kept as strings so
+// every sub-field shares one simple reading shape.
+export type WeatherReading = Partial<Record<WeatherSubFieldKey, string>>;
+
+// A weather log. Manual mode shows editable sub-fields to fill in by hand;
+// API mode shows the same sub-fields read-only with a refresh button that
+// fills them from the current location's weather.
+export interface WeatherFieldConfiguration extends BaseFieldConfiguration {
+	type: FieldType.Weather;
+	mode: "manual" | "api";
+	subFields: Record<WeatherSubFieldKey, WeatherSubFieldConfiguration>;
+}
+
 export type FormFieldConfiguration =
 	| TextFieldConfiguration
 	| NumberFieldConfiguration
@@ -168,7 +201,8 @@ export type FormFieldConfiguration =
 	| MoodFieldConfiguration
 	| PillBoxFieldConfiguration
 	| MedicationFieldConfiguration
-	| MarkdownFieldConfiguration;
+	| MarkdownFieldConfiguration
+	| WeatherFieldConfiguration;
 
 export interface FormEntry extends Entity {
 	formId: string;
@@ -191,8 +225,9 @@ export interface QuickFormEntry extends FormEntry {
 // and options.
 export interface FieldSubmission extends Entity {
 	fieldId: string;
-	// Per-type stored value: text/number/mood/markdown as text, booleans
-	// natively, and multiselect/pill box/medication answers as a list (selected
-	// options, or one readable entry per logged medication).
+	// Per-type stored value: text/number/mood/markdown as text, weather as a
+	// JSON object string of sub-field values, booleans natively, and
+	// multiselect/pill box/medication answers as a list (selected options, or
+	// one readable entry per logged medication).
 	value: string | boolean | string[];
 }

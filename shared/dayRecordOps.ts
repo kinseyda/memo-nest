@@ -1,5 +1,6 @@
 import { FieldType } from "./types.js";
 import type { DayRecord, FormEntry, QuickFormEntry } from "./types.js";
+import { weatherSummary } from "./weather.js";
 
 // Canonical day-record merge logic, shared by the backend router and the
 // frontend's offline cache/replay so there is exactly one implementation.
@@ -84,10 +85,14 @@ export function recordSummaryReading(record: DayRecord): RecordSummary {
 			if (field?.summary !== true) continue;
 			return {
 				// Summaries render as one list line: selected options join into a
-				// comma-separated list, everything else stringifies.
-				summary: Array.isArray(submission.value)
-					? submission.value.join(", ")
-					: String(submission.value),
+				// comma-separated list, weather settings read as their labelled
+				// values, everything else stringifies.
+				summary:
+					field.type === FieldType.Weather
+						? weatherSummary(field, submission.value)
+						: Array.isArray(submission.value)
+							? submission.value.join(", ")
+							: String(submission.value),
 				// The numeric reading is resolved here so tiles consume it
 				// directly instead of re-parsing the summary text. Only
 				// scaled fields produce one; anything unparseable carries
