@@ -10,6 +10,7 @@ docs/.vitepress/cache/
 .env
 .env.*
 !.env.example
+!.env.production.example
 !.env.android
 !.env.ios
 *.local

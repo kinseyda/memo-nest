@@ -13,11 +13,12 @@ RUN npm ci --workspace frontend
 COPY shared ./shared
 COPY frontend ./frontend
 RUN npm run build --workspace frontend
+RUN chown -R node:node /app
 
-FROM nginx:1.27-alpine
+# The unprivileged nginx image runs as a non-root user and listens on 8080.
+FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
-# SPA fallback so reset-email links like /reset-password?token=… reach the app.
+# SPA fallback so reset-email links like /#/reset-password?token=… reach the app.
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
+EXPOSE 8080

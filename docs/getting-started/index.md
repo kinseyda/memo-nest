@@ -83,8 +83,9 @@ Open `http://localhost:5173`. The Vite dev server proxies nothing — the
 frontend calls the backend directly at `VITE_BACKEND_URL`
 (`http://localhost:3000` by default).
 
-> In development the password-reset email is not sent; the reset link is
-> printed to the backend console instead.
+> In development, when `RESEND_API_KEY` and `EMAIL_FROM` are not set, the
+> reset link is printed to the backend console. In production the link is never
+> logged; set both variables to send reset emails.
 
 ## 4. Accounts, passwords, and recovery
 
@@ -97,6 +98,12 @@ frontend calls the backend directly at `VITE_BACKEND_URL`
   **recovery codes**: one-time codes generated from **Settings**,
   shown exactly once, stored server-side only as salted hashes. They work for
   every account.
+- To send password reset emails, a deployment needs its own Resend account.
+  Verify a sending domain (SPF and DKIM DNS records), create a sending-only API
+  key limited to that domain, and set `RESEND_API_KEY` and `EMAIL_FROM` on the
+  backend. Without these settings, email reset is unavailable and accounts
+  must use recovery codes. Resend receives the recipient address and message
+  content, including the reset link.
 
 ## 5. Production build
 
@@ -108,10 +115,10 @@ docker build -f backend/Dockerfile --target build -t memonest-backend .
 ```
 
 - The backend image compiles TypeScript and runs the API on port `3000`.
-- The frontend image builds the Vite bundle and serves it with nginx on port
-  `80`. The backend URL is baked in at build time via the `VITE_BACKEND_URL`
-  build arg, and nginx falls back to `index.html` so emailed reset links
-  (`/reset-password?token=...`) reach the app.
+- The frontend image builds the Vite bundle and serves it with unprivileged
+  nginx on port `8080`. The backend URL is baked in at build time via the
+  `VITE_BACKEND_URL` build arg, and nginx falls back to `index.html` so emailed
+  reset links (`/#/reset-password?token=...`) reach the app.
 
 For a production deployment put a reverse proxy in front of the compose stack
 and terminate TLS there; see the security notes in
@@ -134,6 +141,8 @@ and terminate TLS there; see the security notes in
 | `SUPERTOKENS_DEMO_EMAIL`        | `demo@memo-nest.local`  | Demo user email                       |
 | `SUPERTOKENS_DEMO_PASSWORD`     | `demopassword1`         | Demo user password                    |
 | `SEED_DEMO_USER`                | on                      | Set to `0` to skip the demo-user seed |
+| `RESEND_API_KEY`                | unset                   | Resend API key for reset emails       |
+| `EMAIL_FROM`                    | unset                   | Verified sender for reset emails      |
 
 ### Frontend (`frontend/.env`)
 

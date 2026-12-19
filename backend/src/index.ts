@@ -1,6 +1,9 @@
 import { createApp } from "./app.js";
 import { seedDemoUser } from "./auth.js";
 
+// Journal files are private to the backend process.
+process.umask(0o077);
+
 const port = Number(process.env.PORT ?? 3000);
 createApp().listen(port, async () => {
 	console.log(`MemoNest backend listening on http://localhost:${port}`);

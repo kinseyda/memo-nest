@@ -1,0 +1,128 @@
+name: memonest
+
+# Keep container logs from filling the server disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Serves the built frontend and forwards API traffic to the backend. This is
+  # the only service with a published port, intended for the host nginx proxy.
+  frontend:
+    image: ${MEMONEST_IMAGE_PREFIX:?Set MEMONEST_IMAGE_PREFIX, for example docker.io/your-user}/memonest-frontend:${MEMONEST_IMAGE_TAG:?Set MEMONEST_IMAGE_TAG to a sha- tag}
+    restart: unless-stopped
+    ports:
+      - "${MEMONEST_BIND_ADDRESS:-127.0.0.1}:${MEMONEST_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  backend:
+    image: ${MEMONEST_IMAGE_PREFIX}/memonest-backend:${MEMONEST_IMAGE_TAG:?Set MEMONEST_IMAGE_TAG to a sha- tag}
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      DATA_DIR: /data
+      SUPERTOKENS_CONNECTION_URI: http://supertokens:3567
+      SUPERTOKENS_API_DOMAIN: ${MEMONEST_PUBLIC_URL:?Set MEMONEST_PUBLIC_URL to the public https:// address}
+      SUPERTOKENS_WEBSITE_DOMAIN: ${MEMONEST_PUBLIC_URL}
+      SUPERTOKENS_API_BASE_PATH: /auth
+      SUPERTOKENS_WEBSITE_BASE_PATH: /
+      SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?Set SUPERTOKENS_API_KEY to a long random value}
+      # The public site is allowed by default; add native app origins here when
+      # needed, for example capacitor://localhost,http://localhost,https://localhost.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      SEED_DEMO_USER: "0"
+    volumes:
+      - memonest-data:/data
+    depends_on:
+      supertokens:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+  supertokens:
+    image: ${SUPERTOKENS_IMAGE:-supertokens/supertokens-postgresql:12.5}
+    restart: unless-stopped
+    environment:
+      POSTGRESQL_USER: ${SUPERTOKENS_DB_USER:-supertokens}
+      POSTGRESQL_PASSWORD: ${SUPERTOKENS_DB_PASSWORD:?Set SUPERTOKENS_DB_PASSWORD to a long random value}
+      POSTGRESQL_HOST: supertokens-db
+      POSTGRESQL_PORT: "5432"
+      POSTGRESQL_DATABASE_NAME: ${SUPERTOKENS_DB_NAME:-supertokens}
+      API_KEYS: ${SUPERTOKENS_API_KEY:?Set SUPERTOKENS_API_KEY to a long random value}
+      DISABLE_TELEMETRY: "true"
+    depends_on:
+      supertokens-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -sf http://127.0.0.1:3567/hello > /dev/null || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+  supertokens-db:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    # Run the postgres user (uid 70 in the alpine image) directly; no root
+    # start step. The named volume must be owned by that user.
+    user: "70:70"
+    environment:
+      POSTGRES_USER: ${SUPERTOKENS_DB_USER:-supertokens}
+      POSTGRES_PASSWORD: ${SUPERTOKENS_DB_PASSWORD:?Set SUPERTOKENS_DB_PASSWORD to a long random value}
+      POSTGRES_DB: ${SUPERTOKENS_DB_NAME:-supertokens}
+    volumes:
+      - supertokens-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" || exit 1',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
+volumes:
+  # Plain journal JSON. Restrict host access and include this volume in backups.
+  memonest-data:
+  supertokens-db-data:

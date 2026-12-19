@@ -1,0 +1,105 @@
+name: Build and publish images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Do not cancel an image push partway through. Deployments can pin the
+# sha-* tag from each successful run.
+concurrency:
+  group: container-images
+  cancel-in-progress: false
+
+env:
+  # Baked into the web build. Set the repository variable MEMONEST_PUBLIC_URL,
+  # for example https://journal.example.com.
+  VITE_BACKEND_URL: ${{ vars.MEMONEST_PUBLIC_URL }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check build settings
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$VITE_BACKEND_URL" ]; then
+            echo "::error::Set the repository variable MEMONEST_PUBLIC_URL, for example https://journal.example.com"
+            exit 1
+          fi
+          case "$VITE_BACKEND_URL" in
+            https://*) ;;
+            *)
+              echo "::error::MEMONEST_PUBLIC_URL must start with https://"
+              exit 1
+              ;;
+          esac
+          case "$VITE_BACKEND_URL" in
+            */)
+              echo "::error::MEMONEST_PUBLIC_URL must not end with /"
+              exit 1
+              ;;
+          esac
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Set the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN"
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Sign in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Read backend image metadata
+        id: backend-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/memonest-backend
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.backend-meta.outputs.tags }}
+          labels: ${{ steps.backend-meta.outputs.labels }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Read frontend image metadata
+        id: frontend-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/memonest-frontend
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
+          build-args: |
+            VITE_BACKEND_URL=${{ vars.MEMONEST_PUBLIC_URL }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend

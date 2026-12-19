@@ -1,5 +1,6 @@
 services:
   backend:
+    user: node
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -28,6 +29,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    user: node
     build:
       context: .
       dockerfile: frontend/Dockerfile
@@ -68,6 +70,7 @@ services:
 
   supertokens-db:
     image: postgres:17-alpine
+    user: "70:70"
     environment:
       POSTGRES_DB: supertokens
       POSTGRES_USER: supertokens
