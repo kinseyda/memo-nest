@@ -52,10 +52,20 @@ const validUser = {
 };
 
 describe("HTTP API", () => {
-	it("reports health without authentication", async () => {
+	it("reports health without authentication and hides Express", async () => {
 		const res = await fetch(`${baseUrl}/health`);
 		expect(res.status).toBe(200);
+		expect(res.headers.get("x-powered-by")).toBeNull();
 		await expect(res.json()).resolves.toEqual({ status: "ok" });
+	});
+
+	it("rejects a tRPC body larger than 2 MB with 413", async () => {
+		const res = await fetch(`${baseUrl}/trpc/greeting`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ name: "a".repeat(2 * 1024 * 1024) }),
+		});
+		expect(res.status).toBe(413);
 	});
 
 	it("serves public procedures to anonymous callers", async () => {

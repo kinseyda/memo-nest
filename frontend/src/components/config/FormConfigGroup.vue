@@ -140,7 +140,7 @@ export default defineComponent({
 					v-model="group.name"
 					type="text"
 					placeholder="Group name"
-					maxlength="60"
+					maxlength="1024"
 					class="h-8 w-full border-transparent bg-transparent px-2 text-sm font-semibold hover:border-input"
 				/>
 			</div>

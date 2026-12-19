@@ -4,6 +4,14 @@ import { journalFileNamePattern, journalIdPattern } from "./paths.js";
 import { timeOfDayPattern } from "./time.js";
 import type { ScanEntry } from "./fileStore.js";
 
+// Shared limits for configuration text (names, labels, ids, options, units)
+// and submitted field values. Zod's .max() counts characters.
+export const FIELD_NAME_MAX_LENGTH = 1024;
+export const FIELD_VALUE_MAX_LENGTH = 51200;
+
+const limitedTextSchema = z.string().max(FIELD_NAME_MAX_LENGTH);
+const limitedValueSchema = z.string().max(FIELD_VALUE_MAX_LENGTH);
+
 // Journal ids are embedded in the FileStore's logical paths, so they may only
 // contain path-safe characters. The grammar comes from paths.ts — both the
 // storage contract and the wire schemas share the one definition.
@@ -24,25 +32,25 @@ export const journalPathSchema = z
 	);
 
 const textFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Text),
 });
 
 const numberFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Number),
 });
 
 const booleanFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Boolean),
 });
@@ -51,31 +59,31 @@ const booleanFieldSchema = z.object({
 // an option list for the selection types, or a rating scale for mood. Both
 // halves are declared once here so the field schemas cannot describe the same
 // concept differently.
-const answerOptionsSchema = z.array(z.string());
+const answerOptionsSchema = z.array(limitedTextSchema);
 const answerScaleSchema = z.number().int().positive();
 
 const multiselectFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Multiselect),
 	options: answerOptionsSchema,
 });
 
 const moodFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Mood),
 	max: answerScaleSchema,
 });
 
 const pillBoxFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.PillBox),
 	options: answerOptionsSchema,
@@ -86,25 +94,25 @@ const pillBoxFieldSchema = z.object({
 // must be at least one. The unit is free text ("mg", "ml", "tablet"), so one
 // capsule never has to borrow another's unit.
 const medicationDoseSchema = z.object({
-	name: z.string(),
+	name: limitedTextSchema,
 	startDose: z.number().int().nonnegative(),
 	doseStep: z.number().int().positive(),
-	unit: z.string(),
+	unit: limitedTextSchema,
 });
 
 const medicationFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Medication),
 	medications: z.array(medicationDoseSchema),
 });
 
 const markdownFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Markdown),
 });
@@ -115,13 +123,13 @@ const markdownFieldSchema = z.object({
 // narrow them to the sub-field's defined options.
 const weatherSubFieldSchema = z.object({
 	enabled: z.boolean(),
-	unit: z.string(),
+	unit: limitedTextSchema,
 });
 
 const weatherFieldSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	label: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
+	label: limitedTextSchema,
 	summary: z.boolean().default(false),
 	type: z.literal(FieldType.Weather),
 	mode: z.enum(["manual", "api"]).default("manual"),
@@ -132,7 +140,10 @@ const weatherFieldSchema = z.object({
 		humidity: weatherSubFieldSchema.default({ enabled: true, unit: "%" }),
 		wind: weatherSubFieldSchema.default({ enabled: true, unit: "kmh" }),
 		pressure: weatherSubFieldSchema.default({ enabled: true, unit: "hpa" }),
-		precipitation: weatherSubFieldSchema.default({ enabled: false, unit: "mm" }),
+		precipitation: weatherSubFieldSchema.default({
+			enabled: false,
+			unit: "mm",
+		}),
 	}),
 });
 
@@ -149,34 +160,38 @@ const formFieldConfigurationSchema = z.discriminatedUnion("type", [
 ]);
 
 const fieldGroupSchema = z.object({
-	id: z.string(),
-	name: z.string(),
+	id: limitedTextSchema,
+	name: limitedTextSchema,
 	fields: z.array(formFieldConfigurationSchema),
 });
 
 const formConfigurationSchema = z.object({
-	id: z.string(),
-	name: z.string().min(1, "form name must not be empty"),
-	icon: z.string().optional(),
+	id: limitedTextSchema,
+	name: limitedTextSchema.min(1, "form name must not be empty"),
+	icon: limitedTextSchema.optional(),
 	groups: z.array(fieldGroupSchema),
 });
 
 export const journalConfigSchema = z.object({
-	id: z.string(),
-	name: z.string().min(1, "name must not be empty"),
+	id: limitedTextSchema,
+	name: limitedTextSchema.min(1, "name must not be empty"),
 	dailyForms: z.array(formConfigurationSchema),
 	quickForms: z.array(formConfigurationSchema),
 });
 
 const fieldSubmissionSchema = z.object({
-	id: z.string(),
-	fieldId: z.string(),
-	value: z.union([z.string(), z.boolean(), z.array(z.string())]),
+	id: limitedTextSchema,
+	fieldId: limitedTextSchema,
+	value: z.union([
+		limitedValueSchema,
+		z.boolean(),
+		z.array(limitedValueSchema),
+	]),
 });
 
 export const formEntrySchema = z.object({
-	id: z.string(),
-	formId: z.string(),
+	id: limitedTextSchema,
+	formId: limitedTextSchema,
 	formConfiguration: formConfigurationSchema,
 	submissions: z.array(fieldSubmissionSchema),
 });
@@ -192,7 +207,7 @@ export const quickFormEntrySchema = formEntrySchema.extend({
 });
 
 export const dayRecordSchema = z.object({
-	id: z.string(),
+	id: limitedTextSchema,
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 	dailyFormEntries: z.array(formEntrySchema),
 	quickFormEntries: z.array(quickFormEntrySchema),
@@ -202,7 +217,7 @@ export const dayRecordSchema = z.object({
 // which journal holds the record can still find it by scanning. Kept separate
 // from getDayRecordByIdInputSchema, which can scope the search.
 export const dayRecordByIdInputSchema = z.object({
-	dayRecordId: z.string(),
+	dayRecordId: limitedTextSchema,
 });
 
 export const journalExistsInputSchema = z.object({
@@ -215,12 +230,12 @@ export const journalExistsInputSchema = z.object({
 // reading the whole list in one call.
 export const listDayRecordsInputSchema = z.object({
 	journalId: journalIdSchema,
-	cursor: z.string().optional(),
+	cursor: limitedTextSchema.optional(),
 	limit: z.number().int().positive().max(500).optional(),
 });
 
 export const journalExistsByNameInputSchema = z.object({
-	name: z.string().min(1, "name must not be empty"),
+	name: limitedTextSchema.min(1, "name must not be empty"),
 });
 
 const formEntryTargetSchema = z.object({
@@ -247,7 +262,7 @@ export const storeDayRecordInputSchema = z.object({
 export const getDayRecordInputSchema = z.object({
 	journalId: journalIdSchema,
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
-	id: z.string().optional(),
+	id: limitedTextSchema.optional(),
 });
 
 export const storeJournalConfigInputSchema = z.object({
@@ -329,7 +344,7 @@ export const dayRecordListItemSchema: z.ZodType<DayRecordListItem> = z.object({
 // account, but the caller always knows which journal it is browsing, so naming
 // it lets the lookup skip every other journal's files.
 export const getDayRecordByIdInputSchema = z.object({
-	dayRecordId: z.string(),
+	dayRecordId: limitedTextSchema,
 	journalId: journalIdSchema.optional(),
 });
 

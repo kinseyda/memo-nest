@@ -169,7 +169,7 @@ export default defineComponent({
 				:id="nameId"
 				v-model="field.name"
 				type="text"
-				maxlength="60"
+				maxlength="1024"
 				placeholder="Field name"
 			/>
 		</div>

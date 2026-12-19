@@ -73,7 +73,7 @@ export default defineComponent({
 				:id="nameId"
 				v-model="form.name"
 				type="text"
-				maxlength="60"
+				maxlength="1024"
 				placeholder="e.g. Morning check-in"
 			/>
 		</div>
