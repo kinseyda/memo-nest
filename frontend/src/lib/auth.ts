@@ -23,6 +23,13 @@ let onSessionExpiredCallback: (() => void) | undefined;
 
 let initialized = false;
 
+// Reset links put the token in the hash route (#/reset-password?token=...), so
+// it never reaches server logs or Referer headers.
+function resetLinkParams(): URLSearchParams {
+	const [, query = ""] = window.location.hash.split("?");
+	return new URLSearchParams(query);
+}
+
 // SuperTokens is a process-wide singleton; init exactly once, even if several
 // modules (main.ts bootstrap, App.vue) call this. Init is synchronous in this
 // SDK, so returning void is safe for callers that `await` it.
@@ -36,7 +43,17 @@ export function initAuth(): void {
 			apiBasePath: "/auth",
 		},
 		recipeList: [
-			EmailPassword.init(),
+			EmailPassword.init({
+				override: {
+					functions: (originalImplementation) => ({
+						...originalImplementation,
+						getResetPasswordTokenFromURL: () =>
+							resetLinkParams().get("token") ?? "",
+						getTenantIdFromURL: () =>
+							resetLinkParams().get("tenantId") ?? undefined,
+					}),
+				},
+			}),
 			Session.init({
 				// Bearer-header sessions (matching the tRPC backend); the SDK attaches
 				// the Authorization header itself and refreshes the session on 401s.
@@ -282,9 +299,6 @@ export function signUpErrorText(result: SignUpResult): string {
 }
 
 export function resetEmailErrorText(result: SendResetEmailResult): string {
-	if (result.status === "PASSWORD_RESET_NOT_ALLOWED") {
-		return result.reason;
-	}
 	if (result.status === "FIELD_ERROR") {
 		return fieldErrors(result.formFields);
 	}

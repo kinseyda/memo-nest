@@ -10,9 +10,10 @@ import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import AuthShell from "@/components/auth/AuthShell.vue";
 
 function clearResetTokenFromUrl() {
-	// The token stays in the query string while submitNewPassword reads it;
-	// once the flow completes, drop it so the router guard stops redirecting here.
-	window.history.replaceState(null, "", window.location.pathname);
+	// The token stays in the hash query while submitNewPassword reads it; once
+	// the flow completes, drop it so the router guard stops redirecting here.
+	const { pathname, search } = window.location;
+	window.history.replaceState(null, "", `${pathname}${search}#/reset-password`);
 }
 
 export default defineComponent({

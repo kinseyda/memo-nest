@@ -192,7 +192,10 @@ export default defineComponent({
 						/>
 					</template>
 				</FormFieldGroup>
-				<FormFieldGroup label="Confirm new password" for="recovery-confirm-password">
+				<FormFieldGroup
+					label="Confirm new password"
+					for="recovery-confirm-password"
+				>
 					<template #default="{ inputId }">
 						<Input
 							:id="inputId"
@@ -220,11 +223,8 @@ export default defineComponent({
 			<p class="text-sm text-foreground">
 				If an account exists for
 				<span class="font-medium">{{ identifier }}</span
-				>, a reset link has been sent.
-			</p>
-			<p class="text-xs text-muted-foreground">
-				Your email provider may not be configured yet, so the link is also
-				printed to the backend console in development.
+				>, a reset link has been sent. Accounts without an email address can use
+				a recovery code instead.
 			</p>
 		</div>
 

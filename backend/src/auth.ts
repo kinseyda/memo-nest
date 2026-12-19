@@ -12,6 +12,7 @@ import UserMetadata from "supertokens-node/recipe/usermetadata";
 import type { AuthenticatedUser } from "../../shared/trpc.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAccount, setAccount } from "./userStore.js";
+import { isEmailResetConfigured, sendPasswordResetEmail } from "./email.js";
 
 const connectionURI =
 	process.env.SUPERTOKENS_CONNECTION_URI ?? "http://localhost:3567";
@@ -32,12 +33,27 @@ const ACTUAL_EMAIL_FIELD = "actualEmail";
 
 let initialized = false;
 
+// Moves the reset token out of the query string and into the hash route:
+// browsers never send the fragment to the server, so access logs and Referer
+// headers stay free of the token.
+function resetLinkWithFragment(passwordResetLink: string): string {
+	const url = new URL(passwordResetLink);
+	const basePath = url.pathname.replace(/\/reset-password$/, "/");
+	return `${url.origin}${basePath}#/reset-password${url.search}`;
+}
+
 // supertokens.init is a global singleton; only run it once per process.
 export function initAuth(): void {
 	if (initialized) {
 		return;
 	}
 	initialized = true;
+
+	if (!isEmailResetConfigured()) {
+		console.warn(
+			"[auth] Email reset is off: set RESEND_API_KEY and EMAIL_FROM to send reset emails.",
+		);
+	}
 
 	supertokens.init({
 		framework: "express",
@@ -89,21 +105,36 @@ export function initAuth(): void {
 						},
 					],
 				},
-				// No SMTP provider yet: log the reset link so it can be opened locally.
+				// SuperTokens addresses reset mail to the username; the real address
+				// lives in our account metadata. Without email settings the link is
+				// printed only in development so local testing still works.
 				emailDelivery: {
 					service: {
 						sendEmail: async (input) => {
 							if (input.type !== "PASSWORD_RESET") {
 								return;
 							}
-							// The recipe addresses the email to the username; resolve the
-							// real address from the account metadata so the link goes (or is
-							// logged) to the right place.
 							const account = await getAccount(input.user.id);
-							const recipient = account?.email ?? input.user.email;
-							console.log(
-								`[auth] Password reset link for ${recipient}:\n${input.passwordResetLink}\n`,
-							);
+							if (account?.email === undefined) {
+								return;
+							}
+							const resetLink = resetLinkWithFragment(input.passwordResetLink);
+							if (!isEmailResetConfigured()) {
+								if (process.env.NODE_ENV !== "production") {
+									console.log(
+										`[auth] Password reset link for ${account.email}:\n${resetLink}\n`,
+									);
+								}
+								return;
+							}
+							try {
+								await sendPasswordResetEmail(account.email, resetLink);
+							} catch (error) {
+								console.error(
+									"[auth] Password reset email failed",
+									error instanceof Error ? error.name : "unknown",
+								);
+							}
 						},
 					},
 				},
@@ -177,17 +208,24 @@ export function initAuth(): void {
 
 							const account = await getAccount(userId);
 							// Accounts created without an email have to use recovery codes.
+							// They get the same OK response as every other username so the
+							// endpoint cannot be used to learn which accounts have email.
 							if (account?.email === undefined) {
-								return {
-									status: "PASSWORD_RESET_NOT_ALLOWED",
-									reason:
-										"This account has no email address, so its password cannot be recovered. If you set up recovery codes, use one of them instead.",
-								};
+								return { status: "OK" };
 							}
 
 							return originalImplementation.generatePasswordResetTokenPOST!(
 								input,
 							);
+						},
+						passwordResetPOST: async (input) => {
+							const result =
+								await originalImplementation.passwordResetPOST!(input);
+							// A reset password must end other sessions at once.
+							if (result.status === "OK") {
+								await Session.revokeAllSessionsForUser(result.user.id);
+							}
+							return result;
 						},
 					}),
 				},
@@ -221,7 +259,10 @@ export async function resolveSession(
 	let session:
 		import("supertokens-node/recipe/session").SessionContainer | undefined;
 	try {
-		session = await Session.getSession(req, res, { sessionRequired: false });
+		session = await Session.getSession(req, res, {
+			sessionRequired: false,
+			checkDatabase: true,
+		});
 	} catch {
 		return null;
 	}

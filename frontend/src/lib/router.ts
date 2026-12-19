@@ -181,16 +181,21 @@ router.afterEach((to) => {
 	// journal pointer without claiming a form.
 	const kind = to.params.kind;
 	const formId = to.params.formId;
-	if ((kind === "daily" || kind === "quick") && typeof formId === "string" && formId) {
+	if (
+		(kind === "daily" || kind === "quick") &&
+		typeof formId === "string" &&
+		formId
+	) {
 		void rememberLastForm({ journalId, kind, formId });
 	}
 });
 
-// Emailed reset links arrive as /reset-password?token=… in the real query
-// string (ignored by hash history); both the guard and the reset view read the
-// token from there.
+// Emailed reset links arrive as #/reset-password?token=… in the hash query so
+// the token never reaches server logs; both the guard and the reset view read
+// it from there.
 export function getResetToken(): string | null {
-	return new URLSearchParams(window.location.search).get("token");
+	const [, query = ""] = window.location.hash.split("?");
+	return new URLSearchParams(query).get("token");
 }
 
 // SuperTokens' doesSessionExist() refreshes an expired token over the network
@@ -284,9 +289,9 @@ let coldStartPending = true;
 router.beforeEach(async (to) => {
 	const resetToken = getResetToken();
 	if (resetToken && to.name !== "resetPassword") {
-		// supertokens-web-js reads the token from the query string itself. Left
-		// as-is, so all reads agree on where the token lives.
-		return { name: "resetPassword" };
+		// Keep the hash query: SuperTokens reads the token from there through the
+		// EmailPassword override in auth.ts.
+		return { name: "resetPassword", query: to.query };
 	}
 
 	const sessionStore = useSessionStore();

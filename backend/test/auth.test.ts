@@ -72,6 +72,11 @@ describe("resolveSession", () => {
 			email: "demo@memo-nest.local",
 			email_verified: true,
 		});
+		expect(mocks.getSession).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.anything(),
+			{ sessionRequired: false, checkDatabase: true },
+		);
 	});
 
 	it("maps only the username for accounts without an email", async () => {
