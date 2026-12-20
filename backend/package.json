@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "tsx watch src/index.ts",
+		"invite": "tsx src/inviteCli.ts",
 		"build": "tsc -p tsconfig.build.json",
 		"start": "node dist/backend/src/index.js",
 		"typecheck": "tsc --noEmit",

@@ -46,6 +46,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       SEED_DEMO_USER: "0"
+      # Sign-up needs a single-use invite code created on the server.
+      SIGNUP_MODE: ${SIGNUP_MODE:-invite}
     volumes:
       - memonest-data:/data
     depends_on:

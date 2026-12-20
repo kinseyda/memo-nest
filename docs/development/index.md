@@ -11,6 +11,8 @@ Everything you need to build, test, and extend MemoNest.
 │   │   ├── index.ts    # HTTP bootstrap + demo-user seed
 │   │   ├── app.ts      # express app, CORS, SuperTokens middleware, /trpc, /health
 │   │   ├── auth.ts     # SuperTokens init + session→user resolution
+│   │   ├── inviteStore.ts  # invite-code gate for sign-up (hashes in data/)
+│   │   ├── inviteCli.ts    # admin CLI: create/list/revoke invite codes
 │   │   ├── fsStore.ts  # server FileStore: envelopes under data/
 │   │   ├── trpc.ts     # tRPC context (resolves the bearer session)
 │   │   └── userStore.ts# account metadata + recovery codes in UserMetadata

@@ -13,6 +13,7 @@ import type { AuthenticatedUser } from "../../shared/trpc.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAccount, setAccount } from "./userStore.js";
 import { isEmailResetConfigured, sendPasswordResetEmail } from "./email.js";
+import { releaseInviteCode, reserveInviteCode } from "./inviteStore.js";
 
 const connectionURI =
 	process.env.SUPERTOKENS_CONNECTION_URI ?? "http://localhost:3567";
@@ -28,8 +29,38 @@ const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // The number of configured form fields is validated against what the client
-// sends, so the optional email field must be declared for sign-up to accept it.
+// sends, so the optional email and invite-code fields must be declared for
+// sign-up to accept them.
 const ACTUAL_EMAIL_FIELD = "actualEmail";
+const INVITE_CODE_FIELD = "inviteCode";
+
+export type SignupMode = "open" | "invite" | "closed";
+
+let warnedInvalidSignupMode = false;
+
+// Production defaults to invite-only so a deploy without SIGNUP_MODE cannot
+// accept open registrations. Development defaults to open so local and e2e
+// sign-up flows work without creating codes. An unknown value fails closed.
+export function getSignupMode(): SignupMode {
+	const configured = process.env.SIGNUP_MODE?.trim().toLowerCase();
+	if (configured === undefined || configured === "") {
+		return process.env.NODE_ENV === "production" ? "invite" : "open";
+	}
+	if (
+		configured === "open" ||
+		configured === "invite" ||
+		configured === "closed"
+	) {
+		return configured;
+	}
+	if (!warnedInvalidSignupMode) {
+		warnedInvalidSignupMode = true;
+		console.warn(
+			`[auth] Unknown SIGNUP_MODE "${configured}"; sign-ups are closed.`,
+		);
+	}
+	return "closed";
+}
 
 let initialized = false;
 
@@ -103,6 +134,19 @@ export function initAuth(): void {
 								return undefined;
 							},
 						},
+						{
+							id: INVITE_CODE_FIELD,
+							optional: true,
+							validate: async (value) => {
+								if (typeof value !== "string" || value.trim().length === 0) {
+									return undefined;
+								}
+								if (value.trim().length > 64) {
+									return "That invite code is too long.";
+								}
+								return undefined;
+							},
+						},
 					],
 				},
 				// SuperTokens addresses reset mail to the username; the real address
@@ -171,13 +215,77 @@ export function initAuth(): void {
 									? actualEmailField.value.trim().toLowerCase()
 									: undefined;
 
-							const result = await originalImplementation.signUpPOST!(input);
-							if (result.status === "OK") {
-								await setAccount(result.user.id, {
-									username,
-									email: actualEmail,
-								});
+							const mode = getSignupMode();
+							if (mode === "closed") {
+								return {
+									status: "SIGN_UP_NOT_ALLOWED",
+									reason: "Sign-up is closed on this server.",
+								};
 							}
+							let reservedInviteId: string | undefined;
+							if (mode === "invite") {
+								const inviteField = input.formFields.find(
+									(field) => field.id === INVITE_CODE_FIELD,
+								);
+								const inviteCode =
+									typeof inviteField?.value === "string"
+										? inviteField.value
+										: "";
+								if (inviteCode.trim().length === 0) {
+									return {
+										status: "SIGN_UP_NOT_ALLOWED",
+										reason: "This server requires an invite code to sign up.",
+									};
+								}
+								// Reserve before creating the account so two simultaneous
+								// requests cannot spend the same single-use code.
+								const reserved = await reserveInviteCode(inviteCode, username);
+								if (reserved.status === "used") {
+									return {
+										status: "SIGN_UP_NOT_ALLOWED",
+										reason: "That invite code has already been used.",
+									};
+								}
+								if (reserved.status === "invalid") {
+									return {
+										status: "SIGN_UP_NOT_ALLOWED",
+										reason: "That invite code is not valid.",
+									};
+								}
+								reservedInviteId = reserved.id;
+							}
+
+							let result: Awaited<
+								ReturnType<NonNullable<typeof originalImplementation.signUpPOST>>
+							>;
+							try {
+								result = await originalImplementation.signUpPOST!(input);
+							} catch (error) {
+								if (reservedInviteId) {
+									await releaseInviteCode(reservedInviteId, username).catch(
+										() => {},
+									);
+								}
+								throw error;
+							}
+							if (result.status !== "OK") {
+								// A failed sign-up (taken username, weak password) must not
+								// burn the invite.
+								if (reservedInviteId) {
+									await releaseInviteCode(reservedInviteId, username).catch(
+										(error) =>
+											console.error(
+												"[invite] Could not release the invite code:",
+												error,
+											),
+									);
+								}
+								return result;
+							}
+							await setAccount(result.user.id, {
+								username,
+								email: actualEmail,
+							});
 							return result;
 						},
 						generatePasswordResetTokenPOST: async (input) => {

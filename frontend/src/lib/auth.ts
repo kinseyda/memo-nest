@@ -127,6 +127,7 @@ export async function signInUser(identifier: string, password: string) {
 export async function signUpUser(input: {
 	username: string;
 	email?: string;
+	inviteCode?: string;
 	password: string;
 }) {
 	return timeBound(
@@ -136,6 +137,8 @@ export async function signUpUser(input: {
 				// the optional real email in "actualEmail" (our own registry).
 				{ id: "email", value: input.username },
 				{ id: "actualEmail", value: input.email ?? "" },
+				// Checked by the backend when sign-up is invite-only.
+				{ id: "inviteCode", value: input.inviteCode ?? "" },
 				{ id: "password", value: input.password },
 			],
 		}),

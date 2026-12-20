@@ -47,6 +47,7 @@ export default defineComponent({
 			// Account-creation fields.
 			username: "",
 			email: "",
+			inviteCode: "",
 			confirmPassword: "",
 			// Pre-filled with the active backend; on native the user can point
 			// the app at a different instance (web renders no field for it).
@@ -111,9 +112,11 @@ export default defineComponent({
 						toast.error("Passwords do not match.");
 						return;
 					}
+					const inviteCode = this.inviteCode.trim();
 					const result = await signUpUser({
 						username,
 						email: email.length > 0 ? email : undefined,
+						inviteCode: inviteCode.length > 0 ? inviteCode : undefined,
 						password: this.password,
 					});
 					if (result.status !== "OK") {
@@ -292,6 +295,22 @@ export default defineComponent({
 						type="email"
 						autocomplete="email"
 						placeholder="you@example.com"
+						:disabled="submitting"
+					/>
+				</template>
+			</FormFieldGroup>
+			<FormFieldGroup
+				label="Invite code"
+				for="connect-invite-code"
+				hint="Required on servers that only allow invited sign-ups. Ask the server admin for a code."
+			>
+				<template #default="{ inputId }">
+					<Input
+						:id="inputId"
+						v-model="inviteCode"
+						type="text"
+						autocomplete="off"
+						placeholder="xxxx-xxxx-xxxx"
 						:disabled="submitting"
 					/>
 				</template>

@@ -98,6 +98,28 @@ frontend calls the backend directly at `VITE_BACKEND_URL`
   **recovery codes**: one-time codes generated from **Settings**,
   shown exactly once, stored server-side only as salted hashes. They work for
   every account.
+- Sign-up is controlled by `SIGNUP_MODE`. In production it defaults to
+  `invite`: a new account needs a single-use invite code, and the code is
+  required before the account is created. `closed` turns sign-up off entirely;
+  `open` allows sign-up without a code (the default outside production).
+- Only an admin with server access can create invite codes. Codes live next to
+  the journal data and are stored as hashes; the code is printed once:
+
+  ```bash
+  # Production (Docker Compose)
+  docker compose -f docker-compose.prod.yml exec backend \
+    node dist/backend/src/inviteCli.js create "for Sam"
+  docker compose -f docker-compose.prod.yml exec backend \
+    node dist/backend/src/inviteCli.js list
+  docker compose -f docker-compose.prod.yml exec backend \
+    node dist/backend/src/inviteCli.js revoke <id>
+
+  # Local development
+  npm run invite --workspace backend -- create "for Sam"
+  ```
+
+  The sign-up form has an **Invite code** field. A failed sign-up does not use
+  the code, so a taken username or weak password can be fixed and retried.
 - To send password reset emails, a deployment needs its own Resend account.
   Verify a sending domain (SPF and DKIM DNS records), create a sending-only API
   key limited to that domain, and set `RESEND_API_KEY` and `EMAIL_FROM` on the
@@ -143,6 +165,7 @@ and terminate TLS there; see the security notes in
 | `SEED_DEMO_USER`                | on                      | Set to `0` to skip the demo-user seed |
 | `RESEND_API_KEY`                | unset                   | Resend API key for reset emails       |
 | `EMAIL_FROM`                    | unset                   | Verified sender for reset emails      |
+| `SIGNUP_MODE`                   | `invite` in production  | `open`, `invite`, or `closed`         |
 
 ### Frontend (`frontend/.env`)
 
