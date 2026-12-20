@@ -15,36 +15,11 @@ concurrency:
   group: container-images
   cancel-in-progress: false
 
-env:
-  # Baked into the web build. Set the repository variable MEMONEST_PUBLIC_URL,
-  # for example https://journal.example.com.
-  VITE_BACKEND_URL: ${{ vars.MEMONEST_PUBLIC_URL }}
-
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check build settings
-        run: |
-          if [ -z "$VITE_BACKEND_URL" ]; then
-            echo "::error::Set the repository variable MEMONEST_PUBLIC_URL, for example https://journal.example.com"
-            exit 1
-          fi
-          case "$VITE_BACKEND_URL" in
-            https://*) ;;
-            *)
-              echo "::error::MEMONEST_PUBLIC_URL must start with https://"
-              exit 1
-              ;;
-          esac
-          case "$VITE_BACKEND_URL" in
-            */)
-              echo "::error::MEMONEST_PUBLIC_URL must not end with /"
-              exit 1
-              ;;
-          esac
 
       # Container image names on GitHub Container Registry must be lowercase.
       - name: Set image owner
@@ -99,7 +74,5 @@ jobs:
           platforms: linux/amd64
           tags: ${{ steps.frontend-meta.outputs.tags }}
           labels: ${{ steps.frontend-meta.outputs.labels }}
-          build-args: |
-            VITE_BACKEND_URL=${{ vars.MEMONEST_PUBLIC_URL }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend

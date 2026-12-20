@@ -2,14 +2,20 @@ import SuperTokens from "supertokens-web-js";
 import Session from "supertokens-web-js/recipe/session";
 import EmailPassword from "supertokens-web-js/recipe/emailpassword";
 import { errorMessage } from "./errors";
+import { isNative } from "./platform";
 
-let backendUrl = import.meta.env.VITE_BACKEND_URL ?? "http://localhost:3000";
+// Web builds call the instance that served the page; its nginx forwards the
+// API paths to the backend. The Vite dev server does not proxy, so local dev
+// keeps the explicit URL. Native builds allow the user to choose an external
+// server from the login screen; main.ts applies the saved value here before
+// SuperTokens initialises, so auth and the tRPC API agree on one host for the
+// whole session.
+function initialBackendUrl(): string {
+	if (!isNative() && import.meta.env.PROD) return window.location.origin;
+	return import.meta.env.VITE_BACKEND_URL ?? "http://localhost:3000";
+}
 
-// The backend the app talks to. Web builds fix this at build time — the page
-// always talks to the same instance that served it. Native builds let the user
-// choose an external/backup instance from the login screen; main.ts applies the
-// saved value here before SuperTokens initialises, so auth and the tRPC API
-// agree on one host for the whole session.
+let backendUrl = initialBackendUrl();
 export function getBackendUrl(): string {
 	return backendUrl;
 }

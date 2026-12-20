@@ -79,8 +79,8 @@ cp frontend/.env.example frontend/.env   # optional; defaults already point at l
 npm run dev --workspace frontend
 ```
 
-Open `http://localhost:5173`. The Vite dev server proxies nothing — the
-frontend calls the backend directly at `VITE_BACKEND_URL`
+Open `http://localhost:5173`. The Vite dev server proxies nothing, so the dev
+build calls the backend directly at `VITE_BACKEND_URL`
 (`http://localhost:3000` by default).
 
 > In development, when `RESEND_API_KEY` and `EMAIL_FROM` are not set, the
@@ -138,9 +138,10 @@ docker build -f backend/Dockerfile --target build -t memonest-backend .
 
 - The backend image compiles TypeScript and runs the API on port `3000`.
 - The frontend image builds the Vite bundle and serves it with unprivileged
-  nginx on port `8080`. The backend URL is baked in at build time via the
-  `VITE_BACKEND_URL` build arg, and nginx falls back to `index.html` so emailed
-  reset links (`/#/reset-password?token=...`) reach the app.
+  nginx on port `8080`. The web app calls the backend on the same origin that
+  served it, and nginx forwards the API paths to the backend, so the image
+  works on any domain without a rebuild. nginx falls back to `index.html` so
+  emailed reset links (`/#/reset-password?token=...`) reach the app.
 
 For a production deployment put a reverse proxy in front of the compose stack
 and terminate TLS there; see the security notes in
@@ -173,8 +174,9 @@ and terminate TLS there; see the security notes in
 | ------------------ | ----------------------- | ---------------- |
 | `VITE_BACKEND_URL` | `http://localhost:3000` | Backend base URL |
 
-In Docker Compose the same variable is set on the container; in production
-image builds it is passed as a build arg and baked into the bundle.
+In Docker Compose the same variable is set on the container for the dev
+server. Production web builds ignore it and use the page's own origin. Native
+builds bake it into the bundle from the platform env files.
 
 ## Data and backups
 

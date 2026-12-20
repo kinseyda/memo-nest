@@ -1,9 +1,6 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 
-ARG VITE_BACKEND_URL=http://localhost:3000
-ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
-
 COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/
 COPY backend/package.json ./backend/
