@@ -11,7 +11,7 @@ services:
   # Serves the built frontend and forwards API traffic to the backend. This is
   # the only service with a published port, intended for the host nginx proxy.
   frontend:
-    image: ${MEMONEST_IMAGE_PREFIX:?Set MEMONEST_IMAGE_PREFIX, for example docker.io/your-user}/memonest-frontend:${MEMONEST_IMAGE_TAG:?Set MEMONEST_IMAGE_TAG to a sha- tag}
+    image: ${MEMONEST_IMAGE_PREFIX:?Set MEMONEST_IMAGE_PREFIX, for example ghcr.io/your-user}/memonest-frontend:${MEMONEST_IMAGE_TAG:?Set MEMONEST_IMAGE_TAG to a sha- tag}
     restart: unless-stopped
     ports:
       - "${MEMONEST_BIND_ADDRESS:-127.0.0.1}:${MEMONEST_PORT:-8080}:8080"

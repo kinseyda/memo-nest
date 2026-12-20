@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 # Do not cancel an image push partway through. Deployments can pin the
 # sha-* tag from each successful run.
@@ -26,9 +27,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check build settings
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           if [ -z "$VITE_BACKEND_URL" ]; then
             echo "::error::Set the repository variable MEMONEST_PUBLIC_URL, for example https://journal.example.com"
@@ -47,24 +45,26 @@ jobs:
               exit 1
               ;;
           esac
-          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::Set the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN"
-            exit 1
-          fi
+
+      # Container image names on GitHub Container Registry must be lowercase.
+      - name: Set image owner
+        id: owner
+        run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Sign in to Docker Hub
+      - name: Sign in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Read backend image metadata
         id: backend-meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/memonest-backend
+          images: ghcr.io/${{ steps.owner.outputs.name }}/memonest-backend
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
@@ -85,7 +85,7 @@ jobs:
         id: frontend-meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/memonest-frontend
+          images: ghcr.io/${{ steps.owner.outputs.name }}/memonest-frontend
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
