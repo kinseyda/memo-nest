@@ -10,16 +10,25 @@ x-logging: &default-logging
 services:
   # Serves the built frontend and forwards API traffic to the backend. This is
   # the only service with a published port, intended for the host nginx proxy.
+  # The container is named memonest and joins SWAG-Network so a SWAG proxy conf
+  # can reach it by name on MEMONEST_PORT (default 8080).
   frontend:
+    container_name: memonest
     image: ${MEMONEST_IMAGE_PREFIX:?Set MEMONEST_IMAGE_PREFIX, for example ghcr.io/your-user}/memonest-frontend:${MEMONEST_IMAGE_TAG:?Set MEMONEST_IMAGE_TAG to a sha- tag}
     restart: unless-stopped
+    networks:
+      - default
+      - swag
+    environment:
+      # nginx listens on this port inside the container; it must be above 1024.
+      MEMONEST_PORT: ${MEMONEST_PORT:-8080}
     ports:
-      - "${MEMONEST_BIND_ADDRESS:-127.0.0.1}:${MEMONEST_PORT:-8080}:8080"
+      - "${MEMONEST_BIND_ADDRESS:-127.0.0.1}:${MEMONEST_PORT:-8080}:${MEMONEST_PORT:-8080}"
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:$$MEMONEST_PORT/ || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -123,6 +132,12 @@ services:
     security_opt:
       - no-new-privileges:true
     logging: *default-logging
+
+networks:
+  # Shared network that SWAG uses to reach proxied containers by name.
+  swag:
+    external: true
+    name: SWAG-Network
 
 volumes:
   # Plain journal JSON. Restrict host access and include this volume in backups.

@@ -138,9 +138,11 @@ docker build -f backend/Dockerfile --target build -t memonest-backend .
 
 - The backend image compiles TypeScript and runs the API on port `3000`.
 - The frontend image builds the Vite bundle and serves it with unprivileged
-  nginx on port `8080`. The web app calls the backend on the same origin that
-  served it, and nginx forwards the API paths to the backend, so the image
-  works on any domain without a rebuild. nginx falls back to `index.html` so
+  nginx on the port from `MEMONEST_PORT`, which defaults to `8080`. The port
+  must be above `1024` because nginx runs as a non-root user. The web app calls
+  the backend on the same origin that served it, and nginx forwards the API
+  paths to the backend, so the image works on any domain without a rebuild and
+  on any port without changing the image. nginx falls back to `index.html` so
   emailed reset links (`/#/reset-password?token=...`) reach the app.
 
 For a production deployment put a reverse proxy in front of the compose stack
@@ -177,6 +179,16 @@ and terminate TLS there; see the security notes in
 In Docker Compose the same variable is set on the container for the dev
 server. Production web builds ignore it and use the page's own origin. Native
 builds bake it into the bundle from the platform env files.
+
+### Frontend container (`docker-compose.prod.yml`)
+
+| Variable                 | Default     | Purpose                                                       |
+| ------------------------ | ----------- | ------------------------------------------------------------- |
+| `MEMONEST_BIND_ADDRESS`  | `127.0.0.1` | Host address for the published frontend port                  |
+| `MEMONEST_PORT`          | `8080`      | Container nginx port, host port, and healthcheck port         |
+
+Set `MEMONEST_PORT` above `1024`, and point your reverse proxy at the same
+port. See `production.env.example` and `deploy/nginx/memonest.conf.example`.
 
 ## Data and backups
 
