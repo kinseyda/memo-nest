@@ -17,6 +17,7 @@ import { HIDDEN, VISIBLE, MotionLi, staggerTransition } from "@/lib/motion";
 import type { Transition } from "@/lib/motion";
 import { FieldType } from "@shared/types";
 import type { FieldGroup, FormFieldConfiguration } from "@shared/types";
+import { randomUUID } from "@shared/uuid";
 
 // A group is a heading with its fields beneath it. The header stays in view
 // while the group scrolls, and collapses to a single row so a long form stays
@@ -80,7 +81,7 @@ export default defineComponent({
 		},
 		addField() {
 			const field: FormFieldConfiguration = {
-				id: crypto.randomUUID(),
+				id: randomUUID(),
 				name: "",
 				label: "",
 				summary: false,

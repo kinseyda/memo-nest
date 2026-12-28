@@ -1,6 +1,7 @@
 import { FieldType } from "./types.js";
 import type { DayRecord, FormEntry, QuickFormEntry } from "./types.js";
 import { weatherSummary } from "./weather.js";
+import { randomUUID } from "./uuid.js";
 
 // Canonical day-record merge logic, shared by the backend router and the
 // frontend's offline cache/replay so there is exactly one implementation.
@@ -18,7 +19,7 @@ export type FormEntryWrite =
 
 export function emptyDayRecord(date: string): DayRecord {
 	return {
-		id: crypto.randomUUID(),
+		id: randomUUID(),
 		date,
 		// No daily entries yet: they only exist once a form is filled in.
 		dailyFormEntries: [],

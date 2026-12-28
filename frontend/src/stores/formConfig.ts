@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { errorMessage } from "@/lib/errors";
+import { randomUUID } from "@shared/uuid";
 import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import { getFormPreset } from "@/lib/formPresets";
 import {
@@ -239,7 +240,7 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 
 	function addBlankForm(kind: FormKind): string {
 		const form: FormConfiguration = {
-			id: crypto.randomUUID(),
+			id: randomUUID(),
 			name: uniqueFormName(kind, "New form"),
 			icon: DEFAULT_FORM_ICON,
 			groups: [],

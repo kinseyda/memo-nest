@@ -5,6 +5,7 @@ import {
 } from "@aparajita/capacitor-biometric-auth";
 import { getPref, removePref, setPref } from "./preferences";
 import type { MePayload } from "@shared/router";
+import { randomUUID } from "@shared/uuid";
 
 const OFFLINE_ACCOUNT_KEY = "offline";
 // The name last given to a device-local account. Held apart from the account
@@ -119,7 +120,7 @@ export async function createLocalAccount(input: {
 		throw new Error("An offline journal needs a name.");
 	}
 	const account = await writeOfflineAccount({
-		userId: crypto.randomUUID(),
+		userId: randomUUID(),
 		kind: "local",
 		username: name,
 		displayName: name,

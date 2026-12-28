@@ -6,6 +6,7 @@ import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { isNative } from "@/lib/platform";
 import { createDefaultJournal } from "@shared/defaults";
+import { randomUUID } from "@shared/uuid";
 import { useSessionStore } from "@/stores/session";
 import { useSyncStore } from "@/stores/sync";
 import { Button } from "@/components/ui/button";
@@ -129,7 +130,7 @@ export default defineComponent({
 			}
 			this.creating = true;
 			try {
-				const journalId = crypto.randomUUID();
+				const journalId = randomUUID();
 				const config = {
 					...createDefaultJournal(),
 					id: journalId,

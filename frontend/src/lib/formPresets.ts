@@ -1,4 +1,5 @@
 import { optionAnswers, scaleAnswers } from "@shared/answerSet";
+import { randomUUID } from "@shared/uuid";
 import {
 	FieldType,
 	type FormConfiguration,
@@ -49,7 +50,7 @@ function makePreset(config: PresetConfig): FormPreset {
 }
 
 function ids() {
-	return crypto.randomUUID();
+	return randomUUID();
 }
 
 // Every preset field takes its id and its label from its name; only the kind

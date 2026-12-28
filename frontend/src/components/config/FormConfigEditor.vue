@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import FormConfigGroup from "@/components/config/FormConfigGroup.vue";
 import SortableList from "@/components/config/SortableList.vue";
 import type { FieldGroup, FormConfiguration } from "@shared/types";
+import { randomUUID } from "@shared/uuid";
 
 // The form's outline: its groups in order, each with its compact field rows.
 // Groups and fields are edited in place, like the rest of the configurator.
@@ -26,7 +27,7 @@ export default defineComponent({
 	methods: {
 		addGroup() {
 			this.form.groups.push({
-				id: crypto.randomUUID(),
+				id: randomUUID(),
 				name: "",
 				fields: [],
 			});

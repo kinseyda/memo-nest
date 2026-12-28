@@ -30,6 +30,7 @@ import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
 import { FieldType } from "@shared/types";
 import { findJournalForm, formsFor } from "@shared/forms";
+import { randomUUID } from "@shared/uuid";
 import { formatTimeOfDay } from "@shared/time";
 import type {
 	DayRecord,
@@ -428,7 +429,7 @@ export default defineComponent({
 				if (!form) throw new Error("The journal form is not loaded.");
 				const fields = form.groups.flatMap((group) => group.fields);
 				const submissions = fields.map((field) => ({
-					id: crypto.randomUUID(),
+					id: randomUUID(),
 					// The entry snapshot above is the single source of field
 					// configuration; the answer only points at its field.
 					fieldId: field.id,
@@ -440,7 +441,7 @@ export default defineComponent({
 					id:
 						this.isEditingQuick && this.quickEntryId
 							? this.quickEntryId
-							: crypto.randomUUID(),
+							: randomUUID(),
 					formId: form.id,
 					// Record the layout being edited, so reopening the entry later
 					// can show this form again even if the journal configuration

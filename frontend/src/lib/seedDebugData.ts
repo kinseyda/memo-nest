@@ -2,6 +2,7 @@ import * as repository from "@/lib/repository";
 import { snapshotFormConfiguration } from "@/lib/formConfig";
 import { FieldType } from "@shared/types";
 import { formatTimeOfDay } from "@shared/time";
+import { randomUUID } from "@shared/uuid";
 import {
 	WEATHER_SUB_FIELDS,
 	serializeWeatherReading,
@@ -144,12 +145,12 @@ function buildEntry(form: FormConfiguration): FormEntry {
 	const submissions = form.groups
 		.flatMap((group) => group.fields)
 		.map((field) => ({
-			id: crypto.randomUUID(),
+			id: randomUUID(),
 			fieldId: field.id,
 			value: randomFieldValue(field),
 		}));
 	return {
-		id: crypto.randomUUID(),
+		id: randomUUID(),
 		formId: form.id,
 		formConfiguration: snapshotFormConfiguration(form),
 		submissions,
