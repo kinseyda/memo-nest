@@ -162,6 +162,7 @@ and terminate TLS there; see the security notes in
 | `SUPERTOKENS_WEBSITE_DOMAIN`    | `http://localhost:5173` | Public URL of the frontend            |
 | `SUPERTOKENS_API_BASE_PATH`     | `/auth`                 | Base path for auth APIs               |
 | `SUPERTOKENS_WEBSITE_BASE_PATH` | `/`                     | Base path of the frontend             |
+| `CORS_ORIGINS`                  | unset                   | Extra allowed browser origins, comma separated; the public site and native app origins are always allowed |
 | `SUPERTOKENS_DEMO_USERNAME`     | `demo`                  | Demo user username                    |
 | `SUPERTOKENS_DEMO_EMAIL`        | `demo@memo-nest.local`  | Demo user email                       |
 | `SUPERTOKENS_DEMO_PASSWORD`     | `demopassword1`         | Demo user password                    |

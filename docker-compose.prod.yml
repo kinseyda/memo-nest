@@ -49,8 +49,9 @@ services:
       SUPERTOKENS_API_BASE_PATH: /auth
       SUPERTOKENS_WEBSITE_BASE_PATH: /
       SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?Set SUPERTOKENS_API_KEY to a long random value}
-      # The public site is allowed by default; add native app origins here when
-      # needed, for example capacitor://localhost,http://localhost,https://localhost.
+      # Extra allowed browser origins, comma separated. The public site and the
+      # native app origins (https://localhost, http://localhost,
+      # capacitor://localhost) are allowed by default.
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}

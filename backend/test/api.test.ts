@@ -51,6 +51,54 @@ const validUser = {
 	email_verified: true,
 };
 
+describe("production CORS", () => {
+	it("allows the public site, native app origins, and extra origins, and rejects others", async () => {
+		const previous = {
+			nodeEnv: process.env.NODE_ENV,
+			websiteDomain: process.env.SUPERTOKENS_WEBSITE_DOMAIN,
+			corsOrigins: process.env.CORS_ORIGINS,
+		};
+		process.env.NODE_ENV = "production";
+		process.env.SUPERTOKENS_WEBSITE_DOMAIN = "https://journal.example.com";
+		process.env.CORS_ORIGINS = "https://extra.example.com";
+		const { createApp } = await import("../src/app.js");
+		const server = createApp().listen(0, "127.0.0.1");
+		await new Promise<void>((resolve) => server.once("listening", resolve));
+		const address = server.address();
+		if (address === null || typeof address === "string") {
+			throw new Error("Failed to bind CORS test server");
+		}
+		const url = `http://127.0.0.1:${address.port}/health`;
+		try {
+			for (const origin of [
+				"https://journal.example.com",
+				"https://extra.example.com",
+				"https://localhost",
+				"http://localhost",
+				"capacitor://localhost",
+			]) {
+				const res = await fetch(url, { headers: { Origin: origin } });
+				expect(res.status).toBe(200);
+				expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+			}
+			const denied = await fetch(url, {
+				headers: { Origin: "https://evil.example.com" },
+			});
+			expect(denied.status).toBe(403);
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+			if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+			else process.env.NODE_ENV = previous.nodeEnv;
+			if (previous.websiteDomain === undefined)
+				delete process.env.SUPERTOKENS_WEBSITE_DOMAIN;
+			else process.env.SUPERTOKENS_WEBSITE_DOMAIN = previous.websiteDomain;
+			if (previous.corsOrigins === undefined)
+				delete process.env.CORS_ORIGINS;
+			else process.env.CORS_ORIGINS = previous.corsOrigins;
+		}
+	});
+});
+
 describe("HTTP API", () => {
 	it("reports health without authentication and hides Express", async () => {
 		const res = await fetch(`${baseUrl}/health`);

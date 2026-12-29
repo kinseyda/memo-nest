@@ -25,23 +25,39 @@ const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
 
 const appRouter = createAppRouter({ storage: serverFsStore });
 
+// Origins of the Capacitor WebViews that host the native apps. They are always
+// allowed because the app lets the user point it at any server, and the server
+// cannot know which instance the app will choose.
+const NATIVE_APP_ORIGINS = [
+	"https://localhost",
+	"http://localhost",
+	"capacitor://localhost",
+];
+
+// The website domain, the built-in native app origins, and any extra origins in
+// CORS_ORIGINS may call the API from a browser. Extra origins add to the list
+// instead of replacing the website domain.
+function getAllowedOrigins(): string[] {
+	const origins = new Set<string>(NATIVE_APP_ORIGINS);
+	const websiteDomain = process.env.SUPERTOKENS_WEBSITE_DOMAIN?.trim();
+	if (websiteDomain) origins.add(websiteDomain.replace(/\/+$/, ""));
+	for (const origin of (process.env.CORS_ORIGINS ?? "").split(",")) {
+		const trimmed = origin.trim().replace(/\/+$/, "");
+		if (trimmed) origins.add(trimmed);
+	}
+	return [...origins];
+}
+
 export function createApp(): express.Express {
 	initAuth();
 
 	const app = express();
 	app.disable("x-powered-by");
 
-	// In production only the website domain and any listed app origins may call
-	// the API from a browser. Development keeps the permissive default so the
-	// Vite host and local tools work without extra configuration.
-	const allowedOrigins = (
-		process.env.CORS_ORIGINS?.trim() ||
-		process.env.SUPERTOKENS_WEBSITE_DOMAIN ||
-		""
-	)
-		.split(",")
-		.map((origin) => origin.trim())
-		.filter(Boolean);
+	// In production only the allowed origins may call the API from a browser.
+	// Development keeps the permissive default so the Vite host and local tools
+	// work without extra configuration.
+	const allowedOrigins = getAllowedOrigins();
 	// Reject disallowed browser origins outright in production. Requests without
 	// an Origin header (server-to-server, health checks) pass through.
 	if (process.env.NODE_ENV === "production") {
