@@ -5,6 +5,7 @@ import { errorMessage } from "./lib/errors";
 import { getMe } from "./lib/repository";
 import { discardServerChangedNotice } from "./lib/serverConfig";
 import { syncEngine } from "./lib/sync";
+import { hasSeenTour, startTour } from "./lib/tutorial";
 import { ensureLocalApi, isNative, setLocalUser } from "./lib/localApi";
 import { saveOfflineAccount, type OfflineAccount } from "./lib/offlineAuth";
 import { useAnimationsStore } from "./stores/animations";
@@ -102,6 +103,11 @@ export default defineComponent({
 				this.loadMe();
 			}
 		},
+		// The tour starts on the Journals screen, so a user who lands elsewhere
+		// (for example after replaying it from Settings) gets it on arrival.
+		"$route.name"() {
+			void this.maybeStartTour();
+		},
 	},
 	mounted() {
 		onSessionExpired(() => {
@@ -150,7 +156,19 @@ export default defineComponent({
 			// the public screens never pays for a profile it will not show.
 			if (this.$route.meta.public !== true) {
 				await this.loadMe();
+				await this.maybeStartTour();
 			}
+		},
+		// Offers the first-launch tour once per device. It waits for the Journals
+		// screen because every anchor lives there.
+		async maybeStartTour() {
+			if (!this.booted || this.isPublicRoute) return;
+			if (this.$route.name !== "entries") return;
+			if (await hasSeenTour()) return;
+			// Let the view render before querying its anchors.
+			await this.$nextTick();
+			if (this.$route.name !== "entries") return;
+			startTour();
 		},
 		async loadMe() {
 			this.meError = null;

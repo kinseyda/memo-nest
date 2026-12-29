@@ -101,7 +101,10 @@ export default defineComponent({
 							:size="'lg'"
 							class="relative overflow-visible px-4 py-2 group-data-[collapsible=icon]:px-4! group-data-[collapsible=icon]:py-0! group-data-[collapsible=icon]:gap-0 data-[active=true]:bg-transparent"
 						>
-							<RouterLink :to="{ name: item.routeName }">
+							<RouterLink
+								:to="{ name: item.routeName }"
+								:data-tour="`nav-${item.routeName}`"
+							>
 								<NavActiveHighlight
 									v-if="isActive(item)"
 									surface="sidebar"

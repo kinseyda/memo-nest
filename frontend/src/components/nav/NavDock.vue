@@ -46,6 +46,7 @@ export default defineComponent({
 				class="nav-link relative flex h-full w-full flex-col items-center gap-1"
 				:class="{ 'text-accent-foreground': isActive(item) }"
 				:aria-current="isActive(item) ? 'page' : undefined"
+				:data-tour="`nav-${item.routeName}`"
 				:to="{ name: item.routeName }"
 			>
 				<NavActiveHighlight

@@ -14,6 +14,7 @@ import { clearReminder } from "@/lib/reminders";
 import { isNative } from "@/lib/platform";
 import { getPref, getServerUrlSetting, setPref } from "@/lib/preferences";
 import { reconnectToServer } from "@/lib/serverConfig";
+import { clearTourSeen } from "@/lib/tutorial";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -272,6 +273,12 @@ export default defineComponent({
 			this.debugStore.set(false);
 			toast.success("Debug mode disabled.");
 		},
+		// Replaying clears the seen flag and opens the Journals list, where the
+		// tour starts on its own.
+		async replayTutorial() {
+			await clearTourSeen();
+			await this.$router.push({ name: "entries", query: { all: "1" } });
+		},
 		// Debug-only factory reset: wipe this device's journal data directory
 		// and, when signed into a server account, delete that account (and its
 		// server-side data) entirely. Ends on the sign-in screen.
@@ -321,6 +328,7 @@ export default defineComponent({
 				// survive: the configuration store's cached list would otherwise
 				// re-show journals that no longer exist to the next account.
 				this.formConfigStore.clear();
+				await clearTourSeen();
 				await this.$router.push({ name: "signIn" });
 				if (accountError) {
 					toast.warning(
@@ -431,6 +439,17 @@ export default defineComponent({
 				<SettingsRow label="Language">English</SettingsRow>
 
 				<ReminderSection />
+
+				<SettingsSection
+					title="Tutorial"
+					description="Show the welcome tour again. It points out the main parts of MemoNest and what you can change."
+				>
+					<template #actions>
+						<Button variant="outline-muted" @click="replayTutorial">
+							Show tutorial again
+						</Button>
+					</template>
+				</SettingsSection>
 
 				<SettingsSection
 					title="Form selection mechanism"

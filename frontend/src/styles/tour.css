@@ -1,0 +1,100 @@
+/* Driver.js popover styled with the app's theme tokens so the tour follows the
+   active colour theme and dark mode. Loaded after driver.css so these rules
+   win over its light defaults. */
+
+.driver-popover.memonest-tour {
+	background-color: var(--popover);
+	color: var(--popover-foreground);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	max-width: 340px;
+	padding: 18px;
+	font-family: inherit;
+	box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.driver-popover.memonest-tour .driver-popover-title {
+	font-family: var(--font-heading);
+	font-size: 1.05rem;
+	font-weight: 600;
+	line-height: 1.4;
+	color: var(--popover-foreground);
+}
+
+.driver-popover.memonest-tour .driver-popover-description {
+	margin-top: 6px;
+	font-size: 0.875rem;
+	line-height: 1.5;
+	color: var(--muted-foreground);
+}
+
+.driver-popover.memonest-tour .driver-popover-footer {
+	margin-top: 14px;
+	gap: 8px;
+}
+
+.driver-popover.memonest-tour .driver-popover-progress-text {
+	color: var(--muted-foreground);
+	font-size: 0.75rem;
+}
+
+.driver-popover.memonest-tour .driver-popover-footer-btn,
+.driver-popover.memonest-tour .memonest-tour-skip {
+	all: unset;
+	box-sizing: border-box;
+	cursor: pointer;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	padding: 5px 10px;
+	font-size: 0.8rem;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--popover-foreground);
+	background-color: transparent;
+}
+
+.driver-popover.memonest-tour .driver-popover-footer-btn:hover,
+.driver-popover.memonest-tour .driver-popover-footer-btn:focus-visible,
+.driver-popover.memonest-tour .memonest-tour-skip:hover,
+.driver-popover.memonest-tour .memonest-tour-skip:focus-visible {
+	background-color: var(--accent);
+	color: var(--accent-foreground);
+}
+
+.driver-popover.memonest-tour .driver-popover-next-btn {
+	background-color: var(--primary);
+	border-color: var(--primary);
+	color: var(--primary-foreground);
+}
+
+.driver-popover.memonest-tour .driver-popover-next-btn:hover,
+.driver-popover.memonest-tour .driver-popover-next-btn:focus-visible {
+	background-color: var(--primary);
+	color: var(--primary-foreground);
+	opacity: 0.9;
+}
+
+.driver-popover.memonest-tour .driver-popover-btn-disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.driver-popover.memonest-tour .driver-popover-arrow {
+	border-color: transparent;
+}
+
+.driver-popover.memonest-tour .driver-popover-arrow-side-bottom {
+	border-bottom-color: var(--popover);
+}
+
+.driver-popover.memonest-tour .driver-popover-arrow-side-top {
+	border-top-color: var(--popover);
+}
+
+.driver-popover.memonest-tour .driver-popover-arrow-side-left {
+	border-left-color: var(--popover);
+}
+
+.driver-popover.memonest-tour .driver-popover-arrow-side-right {
+	border-right-color: var(--popover);
+}

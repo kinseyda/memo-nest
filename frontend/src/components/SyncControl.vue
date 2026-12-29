@@ -179,6 +179,7 @@ export default defineComponent({
 		class="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 		:title="title"
 		:data-sync-status="status"
+		data-tour="sync"
 		@click="sync"
 	>
 		<MotionSpan

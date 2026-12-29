@@ -233,7 +233,11 @@ export default defineComponent({
 		     overlay slot, so the button sits outside the animated section whose
 		     transform would otherwise become its containing block. -->
 		<template #overlay>
-			<FloatingActionButton label="Add journal" @click="addOpen = true">
+			<FloatingActionButton
+				label="Add journal"
+				data-tour="add-journal"
+				@click="addOpen = true"
+			>
 				<PlusIcon class="size-8" />
 			</FloatingActionButton>
 		</template>
