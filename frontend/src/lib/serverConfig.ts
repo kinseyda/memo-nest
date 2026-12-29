@@ -7,14 +7,28 @@ import {
 	saveServerUrlSetting,
 	setPref,
 } from "./preferences";
+import {
+	activeServerError as activeServerErrorFor,
+	isCurrentServerUrl as isCurrentFor,
+	isServerReachable,
+	normalizeServerUrl,
+	serverUrlError,
+	UNREACHABLE_SERVER_ERROR,
+} from "./serverUrl";
 import { toast } from "vue-sonner";
 
 // On web the app always talks to the same instance that served the page, so
 // the server choice is a native-only concept. Native builds let the user pick
-// an external/backup instance from the login screen; the choice is persisted
-// and reapplied on every boot before anything talks to a server.
+// an external/backup instance; the choice is persisted and reapplied on every
+// boot before anything talks to a server.
 
-const SERVER_URL_PATTERN = /^https?:\/\/[^/]+/i;
+export {
+	INVALID_SERVER_URL_ERROR,
+	SERVER_NOT_CONNECTED_ERROR,
+	UNREACHABLE_SERVER_ERROR,
+	normalizeServerUrl,
+	serverUrlError,
+} from "./serverUrl";
 
 // How long the reconnect notice stays up before the page restarts. Long enough
 // to read on a phone, short enough not to feel like a hang.
@@ -31,13 +45,12 @@ const RELOAD_WATCHDOG_MS = 3_000;
 // failed attempt.
 const SERVER_CHANGED_KEY = "serverJustChanged";
 
-function normalizeServerUrl(url: string): string {
-	return url.trim().replace(/\/+$/, "");
+export function isCurrentServerUrl(url: string): boolean {
+	return isCurrentFor(url, getBackendUrl());
 }
 
-export interface ServerUrlSubmitResult {
-	reload: boolean;
-	error?: string;
+export function activeServerError(url: string): string | null {
+	return activeServerErrorFor(url, getBackendUrl());
 }
 
 // Applies the saved server before SuperTokens initialises so auth and the
@@ -48,45 +61,46 @@ export async function applySavedServerUrl(): Promise<void> {
 	if (saved) setBackendUrl(normalizeServerUrl(saved));
 }
 
-// Called by the login/sign-up submit before anything else. Returns
-// reload=true when the URL changed and the app restarted against it (the
-// caller should abort its submit); error carries a message that also aborts.
-export async function saveServerUrlForNextBoot(
-	url: string,
-): Promise<ServerUrlSubmitResult> {
-	if (!isNative()) return { reload: false };
+export type ReconnectResult =
+	| { status: "unchanged" }
+	| { status: "invalid"; error: string }
+	| { status: "unreachable"; error: string }
+	| { status: "restarting" };
+
+// Validates and tests a new server address, saves it for the next boot, and
+// restarts the app against it. SuperTokens and the tRPC client fix their host
+// at startup, so the new address starts a fresh page.
+export async function reconnectToServer(url: string): Promise<ReconnectResult> {
+	if (!isNative()) return { status: "unchanged" };
 	const next = normalizeServerUrl(url);
-	if (next === getBackendUrl()) return { reload: false };
-	if (!SERVER_URL_PATTERN.test(next)) {
-		return {
-			reload: false,
-			error: "Enter a valid server address, like http://192.168.1.10:3000.",
-		};
+	if (next === normalizeServerUrl(getBackendUrl())) {
+		return { status: "unchanged" };
+	}
+	const error = serverUrlError(next);
+	if (error) return { status: "invalid", error };
+	if (!(await isServerReachable(next))) {
+		return { status: "unreachable", error: UNREACHABLE_SERVER_ERROR };
 	}
 	await saveServerUrlSetting(next);
 	await setPref(SERVER_CHANGED_KEY, next).catch(() => {});
-	// SuperTokens freezes apiDomain when the recipe initialises, so a new host
-	// can only take effect from a fresh page. Announce the restart before it
-	// happens: the submit ends here without an error, so without a message the
-	// button just springs back and the reload looks like a dead button. The
-	// short pause gives the toast a frame to paint before the page unloads.
-	// The toast names the next step because the restart drops the user back on
-	// this same form, where they sign in against the new host.
+	// Announce the restart before it happens: without a message the reload looks
+	// like a dead button. The short pause gives the toast a frame to paint before
+	// the page unloads.
 	toast.info(`Connecting to ${next}. Sign in again when the app reopens.`);
 	await new Promise((resolve) => setTimeout(resolve, RELOAD_NOTICE_MS));
 	try {
 		location.reload();
 	} catch {
 		toast.error(`Could not restart. Reopen the app, then sign in to ${next}.`);
-		return { reload: true };
+		return { status: "restarting" };
 	}
 	// A reload unloads the page and kills its timers, so this only fires when
-	// the call was swallowed: without it the button just re-enables with no
-	// failure message, which is indistinguishable from a silent login failure.
+	// the call was swallowed: without it the button re-enables with no failure
+	// message, which is indistinguishable from a silent failure.
 	setTimeout(() => {
 		toast.error(`The app did not restart. Reopen it, then sign in to ${next}.`);
 	}, RELOAD_WATCHDOG_MS);
-	return { reload: true };
+	return { status: "restarting" };
 }
 
 // Reads and clears the one-shot notice, returning the new host or null when no
@@ -114,16 +128,4 @@ export async function showServerChangedNotice(): Promise<void> {
 // naming a host the user has long since moved on from.
 export async function discardServerChangedNotice(): Promise<void> {
 	await removePref(SERVER_CHANGED_KEY).catch(() => {});
-}
-
-// Shared by the sign-in and sign-up submit paths. Returns false when the caller
-// should abort the submit: either the server URL failed validation (already
-// toasted) or it changed, in which case the app reloaded against the new host.
-export async function ensureServerUrl(url: string): Promise<boolean> {
-	const connection = await saveServerUrlForNextBoot(url);
-	if (connection.error) {
-		toast.error(connection.error);
-		return false;
-	}
-	return !connection.reload;
 }

@@ -13,7 +13,7 @@ import { resetDeviceDataStore } from "@/lib/capacitorStore";
 import { clearReminder } from "@/lib/reminders";
 import { isNative } from "@/lib/platform";
 import { getPref, getServerUrlSetting, setPref } from "@/lib/preferences";
-import { saveServerUrlForNextBoot } from "@/lib/serverConfig";
+import { reconnectToServer } from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -239,22 +239,23 @@ export default defineComponent({
 			this.sessionStore.requestServerSignIn();
 			this.$router.push({ name: "connectServer" });
 		},
-		// Pointing the app at another instance stores the address and restarts,
-		// because SuperTokens freezes its API host at init and a session only
-		// carries over to a server that issued it. Anything still needed is
-		// re-fetched on the next boot, so the reconnect can end in a sign-in.
+		// Pointing the app at another instance tests the address, stores it, and
+		// restarts, because SuperTokens freezes its API host at init and a
+		// session only carries over to a server that issued it. Anything still
+		// needed is re-fetched on the next boot, so the reconnect can end in a
+		// sign-in.
 		async saveServerUrl() {
 			this.savingServerUrl = true;
 			try {
-				const result = await saveServerUrlForNextBoot(this.serverUrl);
-				if (result.error) {
+				const result = await reconnectToServer(this.serverUrl);
+				if (result.status === "invalid" || result.status === "unreachable") {
 					toast.error(result.error);
 					return;
 				}
 				// A reload unloads the page, so a success toast here would only
 				// ever be seen when the restart did not happen (alongside the
 				// watchdog error) — saying nothing then keeps the failure clear.
-				if (!result.reload) {
+				if (result.status === "unchanged") {
 					toast.success("Server address saved.");
 				}
 			} finally {
@@ -379,7 +380,7 @@ export default defineComponent({
 							autocapitalize="off"
 							spellcheck="false"
 							autocomplete="off"
-							placeholder="http://192.168.1.10:3000"
+							placeholder="https://journal.example.com"
 							:disabled="serverUrlLoading || savingServerUrl"
 							@keyup.enter="saveServerUrl"
 						/>

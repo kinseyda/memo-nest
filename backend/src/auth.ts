@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAccount, setAccount } from "./userStore.js";
 import { isEmailResetConfigured, sendPasswordResetEmail } from "./email.js";
 import { releaseInviteCode, reserveInviteCode } from "./inviteStore.js";
+import { emailError, usernameError } from "../../shared/validation.js";
 
 const connectionURI =
 	process.env.SUPERTOKENS_CONNECTION_URI ?? "http://localhost:3567";
@@ -25,8 +26,7 @@ const websiteBasePath = process.env.SUPERTOKENS_WEBSITE_BASE_PATH ?? "/";
 
 // Usernames are stored in SuperTokens' "email" field, so they share its
 // constraints: trimmed, lowercased, and 3–32 chars of letters/numbers/._-.
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// The rules and messages live in shared/validation.ts so the app matches them.
 
 // The number of configured form fields is validated against what the client
 // sends, so the optional email and invite-code fields must be declared for
@@ -126,8 +126,9 @@ export function initAuth(): void {
 								if (typeof value !== "string" || value.trim().length === 0) {
 									return undefined;
 								}
-								if (!EMAIL_PATTERN.test(value.trim())) {
-									return "Please enter a valid email address.";
+								const error = emailError(value);
+								if (error) {
+									return error;
 								}
 								// No uniqueness check: the email is not a sign-in identifier
 								// (only usernames are), and UserMetadata is not searchable.
@@ -193,14 +194,14 @@ export function initAuth(): void {
 								typeof emailField?.value === "string"
 									? emailField.value.trim().toLowerCase()
 									: "";
-							if (!USERNAME_PATTERN.test(username)) {
+							const usernameErrorText = usernameError(username);
+							if (usernameErrorText) {
 								throw new EmailPassword.Error({
 									type: EmailPassword.Error.FIELD_ERROR,
 									payload: [
 										{
 											id: "email",
-											error:
-												"Username must be 3–32 characters and can only contain letters, numbers, dots, underscores, or dashes.",
+											error: usernameErrorText,
 										},
 									],
 									message: "Error in input formFields",

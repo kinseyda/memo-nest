@@ -3,6 +3,7 @@ import { defineComponent } from "vue";
 import { newPasswordErrorText, submitNewPassword } from "@/lib/auth";
 import { getResetToken } from "@/lib/router";
 import { errorMessage } from "@/lib/errors";
+import { confirmPasswordError } from "@shared/validation";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,8 +34,12 @@ export default defineComponent({
 	},
 	methods: {
 		async submit() {
-			if (this.password !== this.confirmPassword) {
-				toast.error("Passwords do not match.");
+			const passwordError = confirmPasswordError(
+				this.password,
+				this.confirmPassword,
+			);
+			if (passwordError) {
+				toast.error(passwordError);
 				return;
 			}
 			this.submitting = true;

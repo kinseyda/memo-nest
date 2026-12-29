@@ -20,8 +20,7 @@ import {
 } from "./userStore.js";
 import Session from "supertokens-node/recipe/session";
 import EmailPassword from "supertokens-node/recipe/emailpassword";
-
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
+import { usernameError } from "../../shared/validation.js";
 
 const appRouter = createAppRouter({ storage: serverFsStore });
 
@@ -123,7 +122,7 @@ export function createApp(): express.Express {
 				return;
 			}
 			const normalizedUsername = username.trim().toLowerCase();
-			if (!USERNAME_PATTERN.test(normalizedUsername)) {
+			if (usernameError(normalizedUsername)) {
 				res.status(400).json({ error: "Invalid username." });
 				return;
 			}

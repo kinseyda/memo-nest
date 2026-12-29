@@ -6,6 +6,7 @@ import {
 	sendResetPasswordEmail,
 } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
+import { confirmPasswordError, usernameError } from "@shared/validation";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,8 +14,6 @@ import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
 import SegmentedToggle from "@/components/forms/SegmentedToggle.vue";
 import AuthShell from "@/components/auth/AuthShell.vue";
 import AuthSwitchLink from "@/components/auth/AuthSwitchLink.vue";
-
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
 
 export default defineComponent({
 	name: "ForgotPasswordView",
@@ -65,10 +64,9 @@ export default defineComponent({
 		},
 		async submitRecovery() {
 			const username = this.username.trim();
-			if (!USERNAME_PATTERN.test(username)) {
-				toast.error(
-					"Username must be 3–32 characters and can only contain letters, numbers, dots, underscores, or dashes.",
-				);
+			const usernameErrorText = usernameError(username);
+			if (usernameErrorText) {
+				toast.error(usernameErrorText);
 				return;
 			}
 			if (this.code.trim().length === 0) {
@@ -79,8 +77,12 @@ export default defineComponent({
 				toast.error("The new password must be at least 8 characters long.");
 				return;
 			}
-			if (this.newPassword !== this.confirmPassword) {
-				toast.error("Passwords do not match.");
+			const passwordError = confirmPasswordError(
+				this.newPassword,
+				this.confirmPassword,
+			);
+			if (passwordError) {
+				toast.error(passwordError);
 				return;
 			}
 			this.submitting = true;

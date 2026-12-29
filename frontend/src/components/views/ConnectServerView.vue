@@ -9,20 +9,25 @@ import {
 	signUpErrorText,
 	signUpUser,
 } from "@/lib/auth";
-import { ensureServerUrl, showServerChangedNotice } from "@/lib/serverConfig";
+import {
+	activeServerError,
+	showServerChangedNotice,
+} from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ServerAddressField from "@/components/auth/ServerAddressField.vue";
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
+import SegmentedToggle from "@/components/forms/SegmentedToggle.vue";
 import { attachLocalAccountToSession } from "@/lib/attach";
-import { enterApp, isNative } from "@/lib/localApi";
-import { errorMessage, isNetworkFailure } from "@/lib/errors";
+import { authFailureText, enterServerAccount } from "@/lib/authFlow";
+import {
+	confirmPasswordError,
+	emailError,
+	usernameError,
+} from "@shared/validation";
 import { useSessionStore } from "@/stores/session";
 import AuthShell from "@/components/auth/AuthShell.vue";
-
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // The dedicated "connect to a server" screen. Distinct from signing in: it only
 // exists to move a device-local journal onto a server account, and it says so
@@ -34,6 +39,7 @@ export default defineComponent({
 		Input,
 		ServerAddressField,
 		FormFieldGroup,
+		SegmentedToggle,
 		RouterLink,
 		AuthShell,
 	},
@@ -41,6 +47,10 @@ export default defineComponent({
 		return {
 			// Whether the user links an existing account or creates a new one.
 			mode: "signIn" as "signIn" | "signUp",
+			modeOptions: [
+				{ value: "signIn", label: "I have an account" },
+				{ value: "signUp", label: "Create an account" },
+			],
 			// Sign-in fields.
 			identifier: "",
 			password: "",
@@ -75,16 +85,19 @@ export default defineComponent({
 		this.sessionStore.consumeServerSignIn();
 	},
 	methods: {
-		setMode(mode: "signIn" | "signUp") {
-			this.mode = mode;
+		// SegmentedToggle emits a loose string; coerce to the two modes.
+		setMode(value: unknown) {
+			this.mode = value === "signUp" ? "signUp" : "signIn";
 		},
 		async submit() {
 			this.submitting = true;
 			try {
-				// A changed server address takes effect on the next boot, so
-				// persist it (toasting any validation error) and reload instead
-				// of attempting an auth call against the old server.
-				if (!(await ensureServerUrl(this.serverUrl))) return;
+				// A changed address needs its own Connect step before continuing.
+				const serverError = activeServerError(this.serverUrl);
+				if (serverError) {
+					toast.error(serverError);
+					return;
+				}
 				// The account this screen ends up attached to, kept for the
 				// offline record enterApp writes once the link succeeds.
 				let authenticated: string;
@@ -97,19 +110,23 @@ export default defineComponent({
 					authenticated = this.identifier.trim();
 				} else {
 					const username = this.username.trim();
-					if (!USERNAME_PATTERN.test(username)) {
-						toast.error(
-							"Username must be 3–32 characters and can only contain letters, numbers, dots, underscores, or dashes.",
-						);
+					const usernameErrorText = usernameError(username);
+					if (usernameErrorText) {
+						toast.error(usernameErrorText);
 						return;
 					}
 					const email = this.email.trim();
-					if (email.length > 0 && !EMAIL_PATTERN.test(email)) {
-						toast.error("Please enter a valid email address.");
+					const emailErrorText = emailError(email);
+					if (emailErrorText) {
+						toast.error(emailErrorText);
 						return;
 					}
-					if (this.password !== this.confirmPassword) {
-						toast.error("Passwords do not match.");
+					const passwordError = confirmPasswordError(
+						this.password,
+						this.confirmPassword,
+					);
+					if (passwordError) {
+						toast.error(passwordError);
 						return;
 					}
 					const inviteCode = this.inviteCode.trim();
@@ -138,20 +155,13 @@ export default defineComponent({
 					);
 					return;
 				}
-				toast.success("Linked to your server account.");
-				this.sessionStore.noteSignedIn();
-				// Unlock the device journal store before the router leaves the
-				// public shell, then land on the entries list.
-				await enterApp(this.$router, authenticated);
+				await enterServerAccount(this.$router, authenticated, {
+					linked: true,
+				});
 			} catch (error) {
-				const message = errorMessage(error);
-				// On native, a transport failure usually means the server field
-				// points at the wrong address, so point the user at it.
-				const hint =
-					isNative() && isNetworkFailure(error)
-						? " (check the server address above)"
-						: "";
-				toast.error(`Could not connect to the server: ${message}${hint}`);
+				toast.error(
+					authFailureText("Could not connect to the server", error),
+				);
 			} finally {
 				this.submitting = false;
 			}
@@ -181,34 +191,13 @@ export default defineComponent({
 		</div>
 
 		<div class="mb-4">
-			<div
-				class="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/30 p-1"
-			>
-				<button
-					type="button"
-					:class="
-						mode === 'signIn'
-							? 'rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground'
-							: 'rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground'
-					"
-					:aria-pressed="mode === 'signIn'"
-					@click="setMode('signIn')"
-				>
-					I have an account
-				</button>
-				<button
-					type="button"
-					:class="
-						mode === 'signUp'
-							? 'rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground'
-							: 'rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground'
-					"
-					:aria-pressed="mode === 'signUp'"
-					@click="setMode('signUp')"
-				>
-					Create an account
-				</button>
-			</div>
+			<SegmentedToggle
+				:model-value="mode"
+				:options="modeOptions"
+				variant="filled"
+				:disabled="submitting"
+				@update:model-value="setMode"
+			/>
 		</div>
 
 		<form

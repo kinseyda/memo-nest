@@ -1,21 +1,24 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { getBackendUrl, signUpErrorText, signUpUser } from "@/lib/auth";
-import { ensureServerUrl, showServerChangedNotice } from "@/lib/serverConfig";
+import {
+	activeServerError,
+	showServerChangedNotice,
+} from "@/lib/serverConfig";
 import { toast } from "vue-sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ServerAddressField from "@/components/auth/ServerAddressField.vue";
 import FormFieldGroup from "@/components/forms/FormFieldGroup.vue";
-import { enterApp, isNative } from "@/lib/localApi";
-import { errorMessage, isNetworkFailure } from "@/lib/errors";
 import { attachLocalAccountToSession } from "@/lib/attach";
-import { useSessionStore } from "@/stores/session";
+import { authFailureText, enterServerAccount } from "@/lib/authFlow";
+import {
+	confirmPasswordError,
+	emailError,
+	usernameError,
+} from "@shared/validation";
 import AuthShell from "@/components/auth/AuthShell.vue";
 import AuthSwitchLink from "@/components/auth/AuthSwitchLink.vue";
-
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/i;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default defineComponent({
 	name: "SignUpView",
@@ -38,7 +41,6 @@ export default defineComponent({
 			// the app at a different instance (web renders no field for it).
 			serverUrl: getBackendUrl(),
 			submitting: false,
-			sessionStore: useSessionStore(),
 		};
 	},
 	async mounted() {
@@ -50,24 +52,30 @@ export default defineComponent({
 		async submit() {
 			this.submitting = true;
 			try {
-				// A changed server address takes effect on the next boot, so
-				// persist it (toasting any validation error) and reload instead
-				// of submitting against the old server.
-				if (!(await ensureServerUrl(this.serverUrl))) return;
+				// A changed address needs its own Connect step before signing up.
+				const serverError = activeServerError(this.serverUrl);
+				if (serverError) {
+					toast.error(serverError);
+					return;
+				}
 				const username = this.username.trim();
-				if (!USERNAME_PATTERN.test(username)) {
-					toast.error(
-						"Username must be 3–32 characters and can only contain letters, numbers, dots, underscores, or dashes.",
-					);
+				const usernameErrorText = usernameError(username);
+				if (usernameErrorText) {
+					toast.error(usernameErrorText);
 					return;
 				}
 				const email = this.email.trim();
-				if (email.length > 0 && !EMAIL_PATTERN.test(email)) {
-					toast.error("Please enter a valid email address.");
+				const emailErrorText = emailError(email);
+				if (emailErrorText) {
+					toast.error(emailErrorText);
 					return;
 				}
-				if (this.password !== this.confirmPassword) {
-					toast.error("Passwords do not match.");
+				const passwordError = confirmPasswordError(
+					this.password,
+					this.confirmPassword,
+				);
+				if (passwordError) {
+					toast.error(passwordError);
 					return;
 				}
 				const inviteCode = this.inviteCode.trim();
@@ -78,30 +86,18 @@ export default defineComponent({
 					password: this.password,
 				});
 				if (result.status === "OK") {
-					this.sessionStore.consumeServerSignIn();
 					// A device-local account, if present, is adopted by this
 					// account so its on-device journal migrates into the new
 					// server account's sync scope.
 					const linked = await attachLocalAccountToSession();
-					if (linked) {
-						toast.success("Linked to your server account.");
-					}
-					// Unlock the device journal store before the router leaves the
-					// public shell, or the first view hits a locked local store, and
-					// record the account for offline unlock.
-					await enterApp(this.$router, username);
+					await enterServerAccount(this.$router, username, { linked });
 					return;
 				}
 				toast.error(signUpErrorText(result));
 			} catch (error) {
-				const message = errorMessage(error);
-				// On native, a transport failure usually means the server field
-				// points at the wrong address, so point the user at it.
-				const hint =
-					isNative() && isNetworkFailure(error)
-						? " (check the server address above)"
-						: "";
-				toast.error(`Could not create your account: ${message}${hint}`);
+				toast.error(
+					authFailureText("Could not create your account", error),
+				);
 			} finally {
 				this.submitting = false;
 			}

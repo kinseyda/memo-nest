@@ -1,5 +1,5 @@
+import { computed, ref } from "vue";
 import { defineStore } from "pinia";
-import { ref } from "vue";
 import { Network } from "@capacitor/network";
 import { getBackendUrl } from "@/lib/auth";
 
@@ -10,6 +10,15 @@ import { getBackendUrl } from "@/lib/auth";
 
 const PROBE_TIMEOUT_MS = 4_000;
 const OFFLINE_RETRY_MS = 30_000;
+
+// What the app knows about the connection. "noNetwork" means the device has no
+// network at all; "unreachable" means the device has a network but the server
+// did not answer. The two lead to different advice on the sign-in screen.
+export type ConnectionState =
+	| "unknown"
+	| "reachable"
+	| "unreachable"
+	| "noNetwork";
 
 // Reactive connectivity state shared across the app. The banner, the
 // repository layer and the sync engine all read from here. The
@@ -22,6 +31,16 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 	// that reports "the server answered" has to be able to tell the guess from a
 	// real result.
 	const settled = ref(false);
+	// Whether the device reports any network at all, separate from whether the
+	// server answers. A failed request with a network present is an unreachable
+	// server, not an offline device.
+	const networkConnected = ref(true);
+
+	const state = computed<ConnectionState>(() => {
+		if (!settled.value) return "unknown";
+		if (isOnline.value) return "reachable";
+		return networkConnected.value ? "unreachable" : "noNetwork";
+	});
 
 	let started = false;
 	let activeProbe: Promise<void> | null = null;
@@ -36,6 +55,12 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 	const ready: Promise<void> = new Promise((resolve) => {
 		settleReady = resolve;
 	});
+
+	function settle() {
+		settled.value = true;
+		settleReady?.();
+		settleReady = undefined;
+	}
 
 	// The sync engine subscribes here so it can flush the outbox the moment a
 	// connection comes back. A simple callback set avoids coupling the store to
@@ -70,14 +95,13 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 				signal: controller.signal,
 				cache: "no-store",
 			});
+			networkConnected.value = true;
 			setOnline(true);
 		} catch {
 			setOnline(false);
 		} finally {
 			clearTimeout(timer);
-			settled.value = true;
-			settleReady?.();
-			settleReady = undefined;
+			settle();
 			// Keep probing every OFFLINE_RETRY_MS while offline so a backend
 			// that returns (with no OS network change) is eventually detected;
 			// a successful probe cancels this via setOnline(true).
@@ -108,8 +132,10 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 		started = true;
 		try {
 			const status = await Network.getStatus();
+			networkConnected.value = status.connected;
 			setOnline(status.connected);
 			Network.addListener("networkStatusChange", (status) => {
+				networkConnected.value = status.connected;
 				setOnline(status.connected);
 				// OS re-connect is not proof of reachability; re-probe so a
 				// blackholed link does not sit "online" until a request fails.
@@ -120,17 +146,13 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 			} else {
 				// No link yet; nothing to probe. Settle immediately so offline
 				// navigation is instant instead of waiting out a probe.
-				settled.value = true;
-				settleReady?.();
-				settleReady = undefined;
+				settle();
 			}
 		} catch {
 			// The plugin is unavailable (e.g. a plain web build without the
 			// package). Leave the optimistic default in place; requests that
 			// fail will flip the flag via markOffline().
-			settled.value = true;
-			settleReady?.();
-			settleReady = undefined;
+			settle();
 		}
 	}
 
@@ -145,6 +167,8 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 	}
 
 	function markOnline() {
+		// A server response proves the device also has a network.
+		networkConnected.value = true;
 		settled.value = true;
 		setOnline(true);
 	}
@@ -166,6 +190,7 @@ export const useConnectivityStore = defineStore("connectivity", () => {
 	return {
 		isOnline,
 		settled,
+		state,
 		ready,
 		start,
 		onOnline,
