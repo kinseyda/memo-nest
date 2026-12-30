@@ -23,6 +23,19 @@ export function entryTileBackgroundClass(entry: DayRecordListItem): string {
 // The colour alone is not announced by a screen reader, so the signal reading
 // is carried in the label.
 export function entryTileLabel(entry: DayRecordListItem): string {
-	if (entry.signal === null) return entry.date;
-	return `${entry.date}, ${entry.signal.value} of ${entry.signal.max}`;
+	const parts = [entry.date];
+	if (entry.dailyCount > 0) {
+		parts.push(
+			`${entry.dailyCount} daily ${entry.dailyCount === 1 ? "entry" : "entries"}`,
+		);
+	}
+	if (entry.quickCount > 0) {
+		parts.push(
+			`${entry.quickCount} quick ${entry.quickCount === 1 ? "entry" : "entries"}`,
+		);
+	}
+	if (entry.signal !== null) {
+		parts.push(`${entry.signal.value} of ${entry.signal.max}`);
+	}
+	return parts.join(", ");
 }

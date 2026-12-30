@@ -165,7 +165,7 @@ export default defineComponent({
 			);
 		},
 		optionLabel(form: FormConfiguration): string {
-			return this.isFilled(form) ? `${form.name}, filled` : form.name;
+			return this.isFilled(form) ? `${form.name}, done today` : form.name;
 		},
 		close() {
 			this.$emit("update:open", false);

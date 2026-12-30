@@ -135,7 +135,7 @@ export default defineComponent({
 				const entry = entries.find((e) => e.id === this.dayRecordId);
 				if (!entry) {
 					throw new Error(
-						`No entry found with id ${this.dayRecordId} in journal ${this.journalId}`,
+						`No day found with id ${this.dayRecordId} in journal ${this.journalId}`,
 					);
 				}
 				const [record, journal] = await Promise.all([
@@ -270,7 +270,7 @@ export default defineComponent({
 					size="icon"
 					class="shrink-0"
 					:disabled="!previousRecord"
-					aria-label="Previous entry"
+					aria-label="Previous day"
 					@click="openRecord(previousRecord)"
 				>
 					<ChevronLeft class="size-4" />
@@ -289,7 +289,7 @@ export default defineComponent({
 										variant="ghost"
 										size="icon-xs"
 										class="absolute left-full ml-1 top-1/2 -translate-y-1/2"
-										aria-label="Entry actions"
+										aria-label="Day actions"
 										@click.stop
 										@keydown.stop
 									>
@@ -311,7 +311,7 @@ export default defineComponent({
 					size="icon"
 					class="shrink-0"
 					:disabled="!nextRecord"
-					aria-label="Next entry"
+					aria-label="Next day"
 					@click="openRecord(nextRecord)"
 				>
 					<ChevronRight class="size-4" />
@@ -319,10 +319,10 @@ export default defineComponent({
 			</div>
 
 			<div class="flex flex-col gap-3">
-				<h3 class="heading">Daily Forms</h3>
+				<h3 class="heading">Daily forms</h3>
 				<EmptyState
 					v-if="record.dailyFormEntries.length === 0"
-					text="No daily entry yet."
+					text="No daily entries yet."
 				/>
 				<div v-else class="flex flex-col gap-3">
 					<FadeTransition
@@ -337,12 +337,13 @@ export default defineComponent({
 								</p>
 								<Button
 									v-if="canEditDaily(entry)"
-									variant="ghost"
-									size="icon-sm"
+									variant="outline"
+									size="sm"
 									:aria-label="`Edit ${entry.formConfiguration.name}`"
 									@click="editDailyEntry(entry)"
 								>
 									<Pencil class="size-4" />
+									Edit
 								</Button>
 							</div>
 							<EntryFieldRow
@@ -355,10 +356,10 @@ export default defineComponent({
 					</FadeTransition>
 				</div>
 
-				<h3 class="heading">Quick Forms</h3>
+				<h3 class="heading">Quick forms</h3>
 				<EmptyState
 					v-if="record.quickFormEntries.length === 0"
-					text="No quick form entries."
+					text="No quick entries yet."
 				/>
 				<div v-else class="flex flex-col gap-3">
 					<FadeTransition
@@ -373,12 +374,13 @@ export default defineComponent({
 								</p>
 								<Button
 									v-if="canEditQuick(entry)"
-									variant="ghost"
-									size="icon-sm"
+									variant="outline"
+									size="sm"
 									:aria-label="`Edit ${entry.formConfiguration.name} from ${entry.time}`"
 									@click="editQuickEntry(entry)"
 								>
 									<Pencil class="size-4" />
+									Edit
 								</Button>
 							</div>
 							<EntryFieldRow
@@ -416,11 +418,11 @@ export default defineComponent({
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle
-						>Delete the entry for {{ record?.date }}?</AlertDialogTitle
+						>Delete the day for {{ record?.date }}?</AlertDialogTitle
 					>
 					<AlertDialogDescription>
-						This will permanently delete the day record and its form
-						submissions.
+						This deletes the day and all of its entries. You cannot undo
+						this.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

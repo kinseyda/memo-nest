@@ -194,7 +194,7 @@ export default defineComponent({
 				<DialogHeader>
 					<DialogTitle>Add journal</DialogTitle>
 					<DialogDescription>
-						Give the journal a name to keep its entries apart.
+						Give the journal a name to keep its days apart.
 					</DialogDescription>
 				</DialogHeader>
 

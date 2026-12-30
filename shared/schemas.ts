@@ -338,6 +338,8 @@ export const dayRecordListItemSchema: z.ZodType<DayRecordListItem> = z.object({
 	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD"),
 	summary: z.string().nullable(),
 	signal: entrySignalSchema.nullable(),
+	dailyCount: z.number().int().nonnegative(),
+	quickCount: z.number().int().nonnegative(),
 });
 
 // The journal a record id belongs to. Day record ids are unique across the

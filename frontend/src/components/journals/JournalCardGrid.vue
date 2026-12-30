@@ -69,7 +69,7 @@ export default defineComponent({
 			type: String as () => string | null,
 			default: null,
 		},
-		// Entry count per journal id, shown as a card subtitle when present.
+		// Day count per journal id, shown as a card subtitle when present.
 		entryCounts: {
 			type: Object as () => Record<string, number>,
 			default: () => ({}),
@@ -120,7 +120,7 @@ export default defineComponent({
 		entryLabel(journal: JournalListItem): string | null {
 			const count = this.entryCounts[journal.id];
 			if (count === undefined) return null;
-			return `${count} ${count === 1 ? "entry" : "entries"}`;
+			return `${count} ${count === 1 ? "day" : "days"}`;
 		},
 	},
 });
@@ -196,7 +196,7 @@ export default defineComponent({
 						>Delete "{{ deleteTarget?.name }}"?</AlertDialogTitle
 					>
 					<AlertDialogDescription>
-						This will permanently delete the journal and all of its entries.
+						This will permanently delete the journal and all of its days.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

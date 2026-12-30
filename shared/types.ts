@@ -46,6 +46,10 @@ export interface DayRecordListItem {
 	// The tile signal of that summary field, or null when it carries none.
 	// Tiles colour each entry against the form it actually answered.
 	signal: EntrySignal | null;
+	// How many daily and quick form entries the day holds, so a list row can
+	// show what the day contains without loading the whole record.
+	dailyCount: number;
+	quickCount: number;
 }
 
 export interface FormConfiguration extends Entity {

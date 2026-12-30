@@ -184,7 +184,7 @@ export default defineComponent({
 </script>
 
 <template>
-	<EmptyState v-if="entries.length === 0" text="No entries yet." />
+	<EmptyState v-if="entries.length === 0" text="No days yet." />
 
 	<!-- pb-24 reserves the band the form FABs occupy so the last rows can be
 	     scrolled clear of them. The capped, centred width keeps the seven

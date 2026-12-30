@@ -184,7 +184,7 @@ export default defineComponent({
 				Your journal currently lives only on this device.
 			</p>
 			<p class="text-muted-foreground">
-				Linking it copies your entries into the server account you sign in with
+				Linking it copies your days into the server account you sign in with
 				(or create), and keeps them in sync from then on. Afterwards your
 				account is a server account, not a local one.
 			</p>

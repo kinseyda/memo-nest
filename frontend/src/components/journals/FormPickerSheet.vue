@@ -96,7 +96,7 @@ export default defineComponent({
 						class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
 					>
 						<Check class="size-4" />
-						Filled
+						Done today
 					</span>
 				</Button>
 			</div>

@@ -417,6 +417,8 @@ export function createAppRouter({ storage }: RouterDeps) {
 							date: parsed.data.date,
 							summary: reading.summary,
 							signal: reading.signal,
+							dailyCount: parsed.data.dailyFormEntries.length,
+							quickCount: parsed.data.quickFormEntries.length,
 						});
 					}
 				}

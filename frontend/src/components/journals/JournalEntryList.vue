@@ -99,12 +99,22 @@ export default defineComponent({
 			if (!entry) return;
 			this.$emit("delete", entry);
 		},
+		dailyLabel(entry: DayRecordListItem): string {
+			return `${entry.dailyCount} daily ${
+				entry.dailyCount === 1 ? "entry" : "entries"
+			}`;
+		},
+		quickLabel(entry: DayRecordListItem): string {
+			return `${entry.quickCount} quick ${
+				entry.quickCount === 1 ? "entry" : "entries"
+			}`;
+		},
 	},
 });
 </script>
 
 <template>
-	<EmptyState v-if="entries.length === 0" text="No entries yet." />
+	<EmptyState v-if="entries.length === 0" text="No days yet." />
 
 	<!-- pb-24 reserves the band the form FABs occupy (2rem offset plus their
 	     4rem height) so the last rows can always be scrolled clear of them
@@ -118,7 +128,21 @@ export default defineComponent({
 			:entrance-index="entranceStep(index)"
 			@select="openEntry(entry)"
 		>
-			<span class="text-sm text-foreground">{{ entry.date }}</span>
+			<span class="shrink-0 text-sm text-foreground">{{ entry.date }}</span>
+
+			<!-- What the day holds, named so the counts are not bare numbers. -->
+			<span
+				v-if="entry.dailyCount > 0"
+				class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+			>
+				{{ dailyLabel(entry) }}
+			</span>
+			<span
+				v-if="entry.quickCount > 0"
+				class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+			>
+				{{ quickLabel(entry) }}
+			</span>
 
 			<!-- Always rendered: the flex-1 here is what holds the actions menu
 			     against the right edge, so conditionally dropping the element
@@ -133,7 +157,7 @@ export default defineComponent({
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						:aria-label="`Entry actions for ${entry.date}`"
+						:aria-label="`Day actions for ${entry.date}`"
 						@click.stop
 						@keydown.stop
 					>
@@ -154,10 +178,10 @@ export default defineComponent({
 		<AlertDialogContent>
 			<AlertDialogHeader>
 				<AlertDialogTitle
-					>Delete the entry for {{ deleteTarget?.date }}?</AlertDialogTitle
+					>Delete the day for {{ deleteTarget?.date }}?</AlertDialogTitle
 				>
 				<AlertDialogDescription>
-					This will permanently delete the day record and its form submission.
+					This deletes the day and all of its entries. You cannot undo this.
 				</AlertDialogDescription>
 			</AlertDialogHeader>
 			<AlertDialogFooter>
