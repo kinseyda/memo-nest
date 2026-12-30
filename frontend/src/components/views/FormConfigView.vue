@@ -117,8 +117,8 @@ export default defineComponent({
 		// What the chosen kind is for, in the words the journal itself uses.
 		kindHint(): string {
 			return this.kind === "daily"
-				? "One entry a day. The same form stays open all day, so an answer can change."
-				: "One entry for every submission. Use it for things that happen more than once a day.";
+				? "One entry each day. You can edit today's answers until the day ends."
+				: "One entry every time you add it. Use it for things that happen more than once a day.";
 		},
 		kindLabel(): string {
 			return this.kind === "daily" ? "Daily" : "Quick";
@@ -307,6 +307,7 @@ export default defineComponent({
 				     enough to keep the journal name readable beside them. -->
 				<div
 					class="flex flex-wrap items-center gap-x-3 gap-y-3 rounded-xl border border-border bg-card p-4 sm:gap-x-4"
+					data-tour="config-journal"
 				>
 					<div
 						class="grid size-10 shrink-0 place-items-center rounded-lg bg-muted"
@@ -355,7 +356,7 @@ export default defineComponent({
 					<section
 						class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
 					>
-						<div class="flex flex-col gap-3">
+						<div class="flex flex-col gap-3" data-tour="config-kind">
 							<h2 class="heading">Forms</h2>
 							<SegmentedToggle
 								:model-value="kind"
@@ -380,7 +381,7 @@ export default defineComponent({
 							</Button>
 						</div>
 
-						<ul class="flex flex-col gap-1">
+						<ul class="flex flex-col gap-1" data-tour="config-forms">
 							<li v-for="form in forms" :key="form.id">
 								<div
 									class="flex items-center gap-1 rounded-lg p-1 transition-colors hover:bg-accent/40"
@@ -410,7 +411,7 @@ export default defineComponent({
 											v-if="isDirty(form)"
 											class="hidden shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground sm:inline"
 										>
-											{{ isSaved(form) ? "Unsaved" : "Not saved yet" }}
+											{{ isSaved(form) ? "Unsaved changes" : "Not saved yet" }}
 										</span>
 										<ChevronRightIcon
 											class="size-4 shrink-0 text-muted-foreground"
@@ -443,7 +444,11 @@ export default defineComponent({
 						</ul>
 					</section>
 
-					<FormPresetPanel :kind="kind" @create="create" />
+					<FormPresetPanel
+						:kind="kind"
+						data-tour="config-new"
+						@create="create"
+					/>
 				</div>
 			</template>
 		</template>
@@ -455,7 +460,7 @@ export default defineComponent({
 						>Delete "{{ deleteTarget?.name }}"?</AlertDialogTitle
 					>
 					<AlertDialogDescription>
-						This will permanently delete the journal and all of its entries.
+						This will permanently delete the journal and all of its days.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

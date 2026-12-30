@@ -14,6 +14,7 @@
 }
 
 .driver-popover.memonest-tour .driver-popover-title {
+	padding-right: 28px;
 	font-family: var(--font-heading);
 	font-size: 1.05rem;
 	font-weight: 600;
@@ -28,9 +29,40 @@
 	color: var(--muted-foreground);
 }
 
+/* Same size, radius, and hover fill as the app's icon-sm ghost button that
+   closes dialogs. */
+.driver-popover.memonest-tour .driver-popover-close-btn {
+	all: unset;
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	cursor: pointer;
+	border-radius: var(--radius-md);
+	color: var(--muted-foreground);
+	/* Keeps the button above the positioned title so the whole box is clickable. */
+	z-index: 2;
+	transition: background-color 150ms, color 150ms;
+}
+
+.driver-popover.memonest-tour .driver-popover-close-btn:hover,
+.driver-popover.memonest-tour .driver-popover-close-btn:focus-visible {
+	background-color: var(--accent);
+	color: var(--accent-foreground);
+}
+
+.driver-popover.memonest-tour .driver-popover-close-btn svg {
+	width: 16px;
+	height: 16px;
+}
+
 .driver-popover.memonest-tour .driver-popover-footer {
-	margin-top: 14px;
-	gap: 8px;
+	margin-top: 16px;
+	gap: 12px;
 }
 
 .driver-popover.memonest-tour .driver-popover-progress-text {
@@ -38,25 +70,36 @@
 	font-size: 0.75rem;
 }
 
-.driver-popover.memonest-tour .driver-popover-footer-btn,
-.driver-popover.memonest-tour .memonest-tour-skip {
+.driver-popover.memonest-tour .driver-popover-navigation-btns {
+	gap: 8px;
+}
+
+.driver-popover.memonest-tour .driver-popover-navigation-btns button + button {
+	margin-inline-start: 0;
+}
+
+/* Footer buttons match the app's default Button size and spacing. */
+.driver-popover.memonest-tour .driver-popover-footer-btn {
 	all: unset;
 	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 36px;
+	padding: 0 16px;
 	cursor: pointer;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-md);
-	padding: 5px 10px;
-	font-size: 0.8rem;
-	font-weight: 500;
-	line-height: 1.3;
-	color: var(--popover-foreground);
 	background-color: transparent;
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25;
+	color: var(--popover-foreground);
+	transition: background-color 150ms, color 150ms;
 }
 
 .driver-popover.memonest-tour .driver-popover-footer-btn:hover,
-.driver-popover.memonest-tour .driver-popover-footer-btn:focus-visible,
-.driver-popover.memonest-tour .memonest-tour-skip:hover,
-.driver-popover.memonest-tour .memonest-tour-skip:focus-visible {
+.driver-popover.memonest-tour .driver-popover-footer-btn:focus-visible {
 	background-color: var(--accent);
 	color: var(--accent-foreground);
 }
@@ -97,4 +140,69 @@
 
 .driver-popover.memonest-tour .driver-popover-arrow-side-right {
 	border-right-color: var(--popover);
+}
+
+/* Ring around the spotlighted element. It lives inside the tour overlay SVG,
+   so it paints above the dark overlay and the page, below the popover. It
+   fades in with the overlay, then pulses so the selection is easy to find. */
+@keyframes memonest-tour-highlight-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes memonest-tour-highlight-pulse {
+	0%,
+	100% {
+		stroke: var(--primary);
+		stroke-width: 3px;
+	}
+	50% {
+		stroke: color-mix(in oklab, var(--primary) 60%, transparent);
+		stroke-width: 4.5px;
+	}
+}
+
+.memonest-tour-ring {
+	fill: none;
+	stroke: var(--primary);
+	stroke-width: 3px;
+	pointer-events: none;
+	transition:
+		x var(--driver-animation-duration, 0.4s) ease-in-out,
+		y var(--driver-animation-duration, 0.4s) ease-in-out,
+		width var(--driver-animation-duration, 0.4s) ease-in-out,
+		height var(--driver-animation-duration, 0.4s) ease-in-out;
+	animation:
+		memonest-tour-highlight-in var(--driver-animation-duration, 0.4s) ease-in-out,
+		memonest-tour-highlight-pulse 1.8s ease-in-out 0.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.memonest-tour-ring {
+		transition: none;
+		animation: none;
+	}
+}
+
+/* The tour spotlights one nav item at a time, so hide the route's own active
+   marker while a tour runs. Without this, the current screen stays lit as a
+   second highlight as the tour moves to the next item. */
+body.driver-active [data-nav-active-highlight] {
+	opacity: 0;
+}
+
+body.driver-active .nav-link {
+	color: var(--muted-foreground);
+}
+
+body.driver-active [data-sidebar="menu-button"][data-active="true"] {
+	color: var(--sidebar-foreground);
+}
+
+body.driver-active [data-tour^="nav-"] .inline-flex {
+	transform: none !important;
 }

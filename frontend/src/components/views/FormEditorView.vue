@@ -311,6 +311,7 @@ export default defineComponent({
 		     band above the outline rather than as loose text on the page. -->
 		<header
 			class="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-sm"
+			data-tour="editor-header"
 		>
 			<div class="flex items-center gap-2">
 				<Button variant="ghost" size="sm" @click="backToForms">
@@ -410,6 +411,7 @@ export default defineComponent({
 		>
 			<FormEditorRail
 				class="hidden lg:flex lg:min-h-0 lg:overflow-y-auto"
+				data-tour="editor-rail"
 				:journal-name="journalName"
 				:kind="presetKind"
 				:forms="forms"
@@ -446,7 +448,11 @@ export default defineComponent({
 					<ChevronRightIcon class="size-4 text-muted-foreground" />
 				</button>
 
-				<FormDetailsCard :form="form" class="hidden lg:block" />
+				<FormDetailsCard
+					:form="form"
+					class="hidden lg:block"
+					data-tour="editor-details"
+				/>
 
 				<div class="flex flex-col gap-1">
 					<div class="flex flex-wrap items-baseline gap-2">
@@ -465,6 +471,7 @@ export default defineComponent({
 				<FormConfigEditor
 					:form="form"
 					:selected-field-id="fieldId"
+					data-tour="editor-outline"
 					@select-field="openField"
 				/>
 			</section>
@@ -473,6 +480,7 @@ export default defineComponent({
 			     nothing selected it only says so. -->
 			<aside
 				class="hidden xl:flex xl:min-h-0 xl:flex-col xl:gap-4 xl:overflow-y-auto"
+				data-tour="editor-inspector"
 			>
 				<FormConfigInspector
 					v-if="context"
@@ -484,7 +492,7 @@ export default defineComponent({
 				<div v-else class="rounded-xl border border-dashed border-border p-5">
 					<p class="heading">No field selected</p>
 					<p class="mt-1 text-sm text-muted-foreground">
-						Select a field in the outline to edit its name, type and answers.
+						Select a field in the list to edit its name, type and answers.
 					</p>
 				</div>
 			</aside>

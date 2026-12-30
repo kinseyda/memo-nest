@@ -273,8 +273,8 @@ export default defineComponent({
 			this.debugStore.set(false);
 			toast.success("Debug mode disabled.");
 		},
-		// Replaying clears the seen flag and opens the Journals list, where the
-		// tour starts on its own.
+		// Replaying clears every screen's seen flag and opens the Journals list,
+		// where the tours start again on their own.
 		async replayTutorial() {
 			await clearTourSeen();
 			await this.$router.push({ name: "entries", query: { all: "1" } });
@@ -364,7 +364,7 @@ export default defineComponent({
 				<SettingsSection
 					v-if="native"
 					title="Server"
-					description="The MemoNest instance this device connects to. Saving a different address reconnects the app to it, so the app restarts and asks you to sign in again."
+					description="The MemoNest server this device connects to. A new address restarts the app. You then sign in again."
 				>
 					<template #actions>
 						<Button
@@ -398,7 +398,7 @@ export default defineComponent({
 				<SettingsSection
 					v-if="!isLocalAccount"
 					title="Recovery codes"
-					description="One-time codes that can reset your password if you ever forget it. Generating a new set invalidates the previous one. They are shown only once — store them somewhere safe."
+					description="One-time codes that reset your password if you forget it. A new set replaces the old set. Store them in a safe place."
 				>
 					<template #actions>
 						<Button
@@ -423,7 +423,7 @@ export default defineComponent({
 				<SettingsSection
 					v-if="isLocalAccount"
 					title="Link to a server account"
-					description="Your journal currently exists only on this device. Linking it to a MemoNest server account copies your entries into that account and keeps them in sync from then on. Signing in (or creating an account) on the next screen performs the link."
+					description="Your journal is on this device only. Link it to a server account to copy your days and keep them in sync. Sign in on the next screen to finish."
 				>
 					<template #actions>
 						<Button @click="connectToServer">Connect to a server</Button>
@@ -442,7 +442,7 @@ export default defineComponent({
 
 				<SettingsSection
 					title="Tutorial"
-					description="Show the welcome tour again. It points out the main parts of MemoNest and what you can change."
+					description="Show the tours again. They point out the main parts of MemoNest. Each tour starts the next time you open that screen."
 				>
 					<template #actions>
 						<Button variant="outline-muted" @click="replayTutorial">
@@ -452,14 +452,14 @@ export default defineComponent({
 				</SettingsSection>
 
 				<SettingsSection
-					title="Form selection mechanism"
-					description="The chooser shown when an entry kind has more than one form. The choice is stored on this device and is not synced to your account."
+					title="Form chooser"
+					description="How to choose when a journal has more than one form. The choice is stored on this device and is not synced to your account."
 				>
 					<Select
 						:model-value="formSelectionId"
 						@update:model-value="changeFormSelection"
 					>
-						<SelectTrigger class="w-full" aria-label="Form selection mechanism">
+						<SelectTrigger class="w-full" aria-label="Form chooser">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>

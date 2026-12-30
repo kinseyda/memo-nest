@@ -33,6 +33,7 @@ export default defineComponent({
 	<Motion
 		:layout-id="layoutId"
 		:transition="transition"
+		data-nav-active-highlight
 		class="pointer-events-none absolute inset-0"
 	/>
 </template>

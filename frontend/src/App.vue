@@ -5,7 +5,8 @@ import { errorMessage } from "./lib/errors";
 import { getMe } from "./lib/repository";
 import { discardServerChangedNotice } from "./lib/serverConfig";
 import { syncEngine } from "./lib/sync";
-import { hasSeenTour, startTour } from "./lib/tutorial";
+import { startScreenTour } from "./lib/tutorial";
+import type { TourScreen } from "./lib/tutorial";
 import { ensureLocalApi, isNative, setLocalUser } from "./lib/localApi";
 import { saveOfflineAccount, type OfflineAccount } from "./lib/offlineAuth";
 import { useAnimationsStore } from "./stores/animations";
@@ -24,6 +25,17 @@ import {
 	INSTANT_TRANSITION,
 } from "./lib/motion";
 import type { Transition } from "./lib/motion";
+
+// Which tour belongs to each route. The configuration picker and overview share
+// one tour; the form editor has its own, for the second part of the
+// configuration area.
+const ROUTE_TOURS: Record<string, TourScreen> = {
+	entries: "journals",
+	journalEntries: "entries",
+	config: "config",
+	formConfig: "config",
+	formEditor: "formEditor",
+};
 
 // The profile view of a cached offline record: the same fields /me returns,
 // minus anything that needs a round-trip to fill in.
@@ -159,16 +171,20 @@ export default defineComponent({
 				await this.maybeStartTour();
 			}
 		},
-		// Offers the first-launch tour once per device. It waits for the Journals
-		// screen because every anchor lives there.
+		// Offers each screen's tour once per device. The tour module waits for its
+		// screen's anchor so a view still loading its data is not skipped; a
+		// navigation away cancels the wait.
 		async maybeStartTour() {
 			if (!this.booted || this.isPublicRoute) return;
-			if (this.$route.name !== "entries") return;
-			if (await hasSeenTour()) return;
-			// Let the view render before querying its anchors.
-			await this.$nextTick();
-			if (this.$route.name !== "entries") return;
-			startTour();
+			const routeName = this.$route.name;
+			if (typeof routeName !== "string") return;
+			const screen = ROUTE_TOURS[routeName];
+			if (!screen) return;
+			const path = this.$route.fullPath;
+			await startScreenTour(
+				screen,
+				() => this.$route.fullPath !== path || this.isPublicRoute,
+			);
 		},
 		async loadMe() {
 			this.meError = null;
