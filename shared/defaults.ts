@@ -6,7 +6,7 @@ export function createDefaultDayformConfiguration(): FormConfiguration {
 	return {
 		id: randomUUID(),
 		name: "Daily Reflection",
-		icon: "sunrise",
+		icon: "sun",
 		groups: [
 			{
 				id: randomUUID(),

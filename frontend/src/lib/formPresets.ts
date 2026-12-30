@@ -123,8 +123,8 @@ export const FORM_PRESETS: FormPreset[] = [
 	makePreset({
 		key: "daily-reflection",
 		name: "Daily Reflection",
-		description: "Mood, energy, sleep and highlights.",
-		icon: "sunrise",
+		description: "A daily check-in for mood, energy, sleep and highlights.",
+		icon: "sun",
 		kind: "daily",
 		groups: () => [
 			{
@@ -171,7 +171,7 @@ export const FORM_PRESETS: FormPreset[] = [
 	makePreset({
 		key: "meal-tracker",
 		name: "Meal Tracker",
-		description: "Meals, water and notes.",
+		description: "A daily log for meals, water and notes.",
 		icon: "utensils-crossed",
 		kind: "quick",
 		groups: () => [
@@ -197,7 +197,7 @@ export const FORM_PRESETS: FormPreset[] = [
 	makePreset({
 		key: "medication-log",
 		name: "Medication Log",
-		description: "Five common medications and the dose taken.",
+		description: "A log for five common medications and the dose taken.",
 		icon: "pill",
 		kind: "quick",
 		groups: () => [
@@ -223,7 +223,7 @@ export const FORM_PRESETS: FormPreset[] = [
 	makePreset({
 		key: "reading-log",
 		name: "Reading Log",
-		description: "Book, pages and takeaways.",
+		description: "A log for the book, the pages read and takeaways.",
 		icon: "book-open",
 		kind: "daily",
 		groups: () => [
@@ -241,7 +241,7 @@ export const FORM_PRESETS: FormPreset[] = [
 	makePreset({
 		key: "gratitude-practice",
 		name: "Gratitude Practice",
-		description: "Three gratitudes and a good moment.",
+		description: "A daily practice for three gratitudes and a good moment.",
 		icon: "heart",
 		kind: "daily",
 		groups: () => [

@@ -7,7 +7,7 @@ import { getPref, setPref } from "@/lib/preferences";
 import { seedJournalDays } from "@/lib/seedDebugData";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
-import { Bug, Library, Sun, X, Zap } from "@lucide/vue";
+import { Bug, Library, X } from "@lucide/vue";
 import {
 	AnimatePresence,
 	MotionSpan,
@@ -16,6 +16,7 @@ import {
 	exitTransition,
 } from "@/lib/motion";
 import FloatingActionButton from "@/components/FloatingActionButton.vue";
+import FormIcon from "@/components/FormIcon.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import FadeTransition from "@/components/FadeTransition.vue";
@@ -68,10 +69,9 @@ export default defineComponent({
 		SelectTrigger,
 		SelectValue,
 		Library,
-		Sun,
 		X,
-		Zap,
 		Bug,
+		FormIcon,
 		AnimatePresence,
 		MotionSpan,
 		FloatingActionButton,
@@ -111,8 +111,8 @@ export default defineComponent({
 			pickerOpen: false,
 			pickerType: "daily" as "daily" | "quick",
 			pickerForms: [] as FormConfiguration[],
-			// Daily forms that already have an entry today, shown as "Filled" in
-			// the chooser so selecting one edits it instead of starting blank.
+			// Daily forms that already have an entry today, marked "Done today"
+			// in the chooser so selecting one edits it instead of starting blank.
 			pickerFilledFormIds: [] as string[],
 		};
 	},
@@ -356,11 +356,19 @@ export default defineComponent({
 		// or dismissing the radial chooser while it shows the close icon.
 		fabLabel(entryType: "daily" | "quick"): string {
 			if (this.fabShowsClose(entryType)) return "Close form picker";
-			return entryType === "daily"
-				? "Add daily form entry"
-				: "Add quick form entry";
+			return entryType === "daily" ? "Daily entry" : "Quick entry";
 		},
-		// The Sun/Zap buttons keep their meaning: one form of that kind opens
+		// The button shows the setup glyph (sun for daily, lightning bolt for
+		// quick) unless the journal has exactly one form of that kind. Then it
+		// shows that form's icon, since the button opens it directly.
+		fabIcon(entryType: "daily" | "quick"): string {
+			const fallback = entryType === "daily" ? "sun" : "zap";
+			if (!this.journal) return fallback;
+			const forms = formsFor(this.journal, entryType);
+			if (forms.length !== 1) return fallback;
+			return forms[0].icon ?? fallback;
+		},
+		// The entry buttons keep their meaning: one form of that kind opens
 		// immediately, several open the chooser, and none offers the configurator
 		// instead of a dead end.
 		openForm(entryType: "daily" | "quick") {
@@ -518,7 +526,10 @@ export default defineComponent({
 					<Library />
 				</Button>
 
-				<div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+				<div
+					class="flex min-w-0 flex-1 flex-col items-start gap-1"
+					data-tour="entries-journal"
+				>
 					<Select :model-value="journalId" @update:model-value="switchJournal">
 						<SelectTrigger class="w-full" aria-label="Journal">
 							<SelectValue placeholder="Select journal" />
@@ -547,7 +558,7 @@ export default defineComponent({
 						{{ seeding ? "Seeding…" : "Seed a year" }}
 					</Button>
 
-					<div class="min-w-0 flex-1">
+					<div class="min-w-0 flex-1" data-tour="entries-display">
 						<Select
 							:model-value="displayModeId"
 							@update:model-value="changeDisplayMode"
@@ -616,6 +627,7 @@ export default defineComponent({
 			<FloatingActionButton
 				:label="fabLabel('daily')"
 				position="left"
+				data-tour="fab-daily"
 				@click="onFabButton('daily')"
 			>
 				<AnimatePresence mode="popLayout" :initial="false">
@@ -628,12 +640,13 @@ export default defineComponent({
 						:transition="fabIconTransition"
 					>
 						<X v-if="fabShowsClose('daily')" class="size-8" />
-						<Sun v-else class="size-8" />
+						<FormIcon v-else :icon="fabIcon('daily')" class="size-8" />
 					</MotionSpan>
 				</AnimatePresence>
 			</FloatingActionButton>
 			<FloatingActionButton
 				:label="fabLabel('quick')"
+				data-tour="fab-quick"
 				@click="onFabButton('quick')"
 			>
 				<AnimatePresence mode="popLayout" :initial="false">
@@ -646,7 +659,7 @@ export default defineComponent({
 						:transition="fabIconTransition"
 					>
 						<X v-if="fabShowsClose('quick')" class="size-8" />
-						<Zap v-else class="size-8" />
+						<FormIcon v-else :icon="fabIcon('quick')" class="size-8" />
 					</MotionSpan>
 				</AnimatePresence>
 			</FloatingActionButton>
