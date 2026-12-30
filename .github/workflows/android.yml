@@ -3,10 +3,11 @@ name: Build Android APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-apk
@@ -78,3 +79,16 @@ jobs:
           name: memonest-android-sha-${{ github.sha }}
           path: frontend/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
+
+      - name: Upload APK to GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            # The images workflow can create the same release at the same time.
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes || true
+          fi
+          cp frontend/android/app/build/outputs/apk/release/app-release.apk "memonest-${TAG}-android.apk"
+          gh release upload "$TAG" "memonest-${TAG}-android.apk" --clobber
