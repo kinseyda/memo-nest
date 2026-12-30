@@ -16,7 +16,7 @@ first time.
 ## 1. Run the full stack with Docker Compose
 
 ```bash
-docker compose up --build
+docker compose -f docker-compose.dev.yml up --build
 ```
 
 This starts four services and is the fastest way to try everything:
@@ -62,7 +62,7 @@ For a mobile deep-dive (offline editing, offline unlock), see the
 You still need the SuperTokens core running:
 
 ```bash
-docker compose up -d supertokens
+docker compose -f docker-compose.dev.yml up -d supertokens
 npm install
 ```
 

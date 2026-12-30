@@ -6,7 +6,10 @@ const endpoints = [
 	"http://localhost:5173",
 ];
 
-const up = spawnSync("docker", ["compose", "up", "-d"], {
+const up = spawnSync(
+	"docker",
+	["compose", "-f", "docker-compose.dev.yml", "up", "-d"],
+	{
 	stdio: "inherit",
 	shell: true,
 });

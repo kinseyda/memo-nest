@@ -3,7 +3,7 @@ import { createInvite, listInvites, revokeInvite } from "./inviteStore.js";
 // Admin-only invite-code tool. It runs where the backend runs so it can read
 // the same DATA_DIR; there is no network endpoint for managing codes.
 //   Development: npm run invite --workspace backend -- create "for Sam"
-//   Production:  docker compose exec backend node dist/backend/src/inviteCli.js create "for Sam"
+//   Production:  docker compose -f docker-compose.prod.yml exec backend node dist/backend/src/inviteCli.js create "for Sam"
 
 function usage(): void {
 	console.error(

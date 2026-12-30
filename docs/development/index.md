@@ -27,7 +27,7 @@ Everything you need to build, test, and extend MemoNest.
 ├── e2e/                # Playwright end-to-end tests
 ├── docs/               # VitePress site + OpenAPI generator
 ├── data/               # runtime JSON data (gitignored)
-└── docker-compose.yml
+└── docker-compose.dev.yml
 ```
 
 ## Prerequisites and commands
@@ -39,7 +39,7 @@ From the repo root (`npm` workspaces):
 | Install everything   | `npm install`                                     |
 | Backend dev (watch)  | `npm run dev --workspace backend`                 |
 | Frontend dev         | `npm run dev --workspace frontend`                |
-| Full stack (Docker)  | `docker compose up --build`                       |
+| Full stack (Docker)  | `docker compose -f docker-compose.dev.yml up --build` |
 | Backend tests        | `npm test --workspace backend`                    |
 | Typecheck backend    | `npm run typecheck --workspace backend`           |
 | Typecheck frontend   | `npm run typecheck --workspace frontend`          |
@@ -48,8 +48,8 @@ From the repo root (`npm` workspaces):
 | Docs build / preview | `npm run docs:build` · `npm run docs:preview`     |
 | Regenerate OpenAPI   | `npm run openapi:generate`                        |
 
-Local development still needs the SuperTokens core running (`docker compose up
--d supertokens`), and the e2e suite needs the whole Docker stack. See
+Local development still needs the SuperTokens core running (`docker compose -f
+docker-compose.dev.yml up -d supertokens`), and the e2e suite needs the whole Docker stack. See
 [Getting Started](/getting-started/).
 
 ## Conventions
@@ -177,7 +177,7 @@ platform-specific env files:
 | `frontend/.env.ios`     | `npm run build:ios`     | `http://localhost:3000` (simulator shares host network)   |
 
 ```bash
-docker compose up -d          # device reaches the backend on your host
+docker compose -f docker-compose.dev.yml up -d          # device reaches the backend on your host
 npm run sync:android          # vite build --mode android && cap sync android
 npx cap run android           # or open frontend/android in Android Studio
 npm run sync:ios              # macOS: vite build --mode ios && cap sync ios

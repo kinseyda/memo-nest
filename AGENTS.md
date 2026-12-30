@@ -16,7 +16,7 @@ disk for storage, and tRPC shared types in `shared/`. Deployed with Docker.
 - Shared tRPC router/types: `shared/`
 - Documentation (VitePress + generated OpenAPI spec): `docs/`
 - End-to-end tests: `e2e/` (Playwright)
-- Auth: SuperTokens core + Postgres via `docker-compose.yml`; auth API surface in `backend/src/auth.ts` and `frontend/src/lib/auth.ts`
+- Auth: SuperTokens core + Postgres via `docker-compose.dev.yml`; auth API surface in `backend/src/auth.ts` and `frontend/src/lib/auth.ts`
 
 ## Commands (run from repo root)
 
@@ -25,7 +25,7 @@ disk for storage, and tRPC shared types in `shared/`. Deployed with Docker.
 - Backend type checking: `npm run typecheck --workspace backend`
 - Frontend dev: `npm run dev --workspace frontend`
 - Frontend build: `npm run build --workspace frontend`
-- Full stack: `docker compose up --build`
+- Full stack: `docker compose -f docker-compose.dev.yml up --build`
 - E2e tests: `npm run test:e2e`
 - Docs dev server: `npm run docs:dev`
 - Docs static build: `npm run docs:build` (output in `docs/.vitepress/dist/`)
