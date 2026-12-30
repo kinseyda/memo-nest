@@ -150,6 +150,7 @@ export default defineComponent({
 			immediate: true,
 			handler(id: string | null) {
 				if (id) void this.store.load(id);
+				else void this.store.loadJournals();
 			},
 		},
 	},

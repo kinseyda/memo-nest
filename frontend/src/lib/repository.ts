@@ -5,6 +5,7 @@ import { syncEngine } from "./sync";
 import { forgetLastJournal } from "./lastJournal";
 import { forgetLastForm } from "./lastForm";
 import { getOfflineAccount } from "./offlineAuth";
+import { noteJournalChanged, noteJournalDeleted } from "./journalChanges";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { isNetworkFailure } from "./errors";
 import type { MePayload } from "@shared/router";
@@ -114,14 +115,16 @@ export function getDayRecord(input: {
 	return withSync(() => client().getDayRecord.query(input));
 }
 
-export function storeJournalConfig(input: {
+export async function storeJournalConfig(input: {
 	journalId: string;
 	config: JournalConfiguration;
 }): Promise<{ path: string }> {
-	return nativeWrite(
+	const result = await nativeWrite(
 		() => client().storeJournalConfig.mutate(input),
 		(result) => [result.path],
 	);
+	noteJournalChanged(input.journalId);
+	return result;
 }
 
 export function storeDayRecord(input: {
@@ -166,13 +169,31 @@ export function deleteDayRecord(input: {
 	);
 }
 
-export function deleteJournal(input: {
+export async function deleteJournal(input: {
 	journalId: string;
 }): Promise<{ path: string }> {
-	return nativeWrite(
+	// The delete tombstones every file the journal holds, but its result names
+	// only the config path. Read the live day record paths first so every local
+	// tombstone joins the sync queue and reaches the server too.
+	const dayRecordPaths = isNative()
+		? await client()
+				.listDayRecords.query({ journalId: input.journalId })
+				.then((records) =>
+					records.map(
+						(record) => `${input.journalId}/${record.fileName}`,
+					),
+				)
+				.catch(() => [] as string[])
+		: [];
+	const result = await nativeWrite(
 		() => client().deleteJournal.mutate(input),
 		(result) => [result.path],
 	);
+	if (dayRecordPaths.length > 0) {
+		await syncEngine.noteLocalChange(dayRecordPaths);
+	}
+	noteJournalDeleted(input.journalId);
+	return result;
 }
 
 // Deletes the journal on the backing store and returns the surviving list, so

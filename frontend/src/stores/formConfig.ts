@@ -1,6 +1,10 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { onScopeDispose, ref } from "vue";
 import { errorMessage } from "@/lib/errors";
+import {
+	journalChangesRevision,
+	subscribeToJournalChanges,
+} from "@/lib/journalChanges";
 import { randomUUID } from "@shared/uuid";
 import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import { getFormPreset } from "@/lib/formPresets";
@@ -52,6 +56,18 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 	// Tags every load so a response for a journal the user has already left is
 	// dropped instead of overwriting newer drafts.
 	let loadToken = 0;
+	// The journal-change revision the cached list was read at. A different
+	// revision means a write happened since, so the next load fetches again.
+	let loadedJournalsRevision = -1;
+
+	const unsubscribeJournalChanges = subscribeToJournalChanges((change) => {
+		if (!change.deleted) return;
+		journals.value = journals.value.filter(
+			(entry) => entry.id !== change.journalId,
+		);
+		if (journal.value?.id === change.journalId) reset();
+	});
+	onScopeDispose(unsubscribeJournalChanges);
 
 	function formsOf(kind: FormKind): FormConfiguration[] {
 		return kind === "daily" ? dailyForms.value : quickForms.value;
@@ -127,21 +143,25 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 	}
 
 	// A data reset erases every journal on the device, so the cached list names
-	// journals that no longer exist. Dropping it is what makes the next picker
-	// read the empty store instead of re-showing them; loadJournals() serves an
-	// existing list without asking the store again, so clearing it here is the
-	// only thing that forces a re-read.
+	// journals that no longer exist. Dropping it and marking it unread forces
+	// the next picker to read the store again.
 	function clear() {
 		reset();
 		journals.value = [];
+		loadedJournalsRevision = -1;
 		loadingJournals.value = false;
 	}
 
 	async function loadJournals(): Promise<void> {
-		if (journals.value.length > 0 || loadingJournals.value) return;
+		if (loadingJournals.value) return;
+		const revision = journalChangesRevision();
+		if (loadedJournalsRevision === revision) return;
 		loadingJournals.value = true;
 		try {
 			journals.value = await repository.listJournals();
+			// Keep the list marked stale when a write landed during the read, so
+			// the next load picks that change up instead of serving it as current.
+			loadedJournalsRevision = revision;
 			loadError.value = null;
 		} catch (error) {
 			loadError.value = errorMessage(error);
@@ -274,7 +294,7 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 		const target = journals.value.find((entry) => entry.id === journalId);
 		if (!target) return;
 		journals.value = await repository.removeJournal(target);
-		if (journal.value?.id === journalId) reset();
+		loadedJournalsRevision = journalChangesRevision();
 	}
 
 	return {
