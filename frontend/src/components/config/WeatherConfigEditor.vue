@@ -62,7 +62,7 @@ export default defineComponent({
 	computed: {
 		modeHelp(): string {
 			return this.field.mode === "api"
-				? "Fetches the current weather for your location with a Refresh button."
+				? "Gets the current weather for your location. Use Refresh to update it."
 				: "Shows editable sub-fields at entry time; any can be left blank.";
 		},
 	},

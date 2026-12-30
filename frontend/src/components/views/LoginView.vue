@@ -278,8 +278,8 @@ export default defineComponent({
 					Start journaling without a server.
 				</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					Your journal lives on this device. Your name is how the app greets
-					you, and your screen lock is what stands in for a password.
+					Your journal stays on this device. Your name is how the app greets
+					you. Your screen lock unlocks the journal.
 				</p>
 			</div>
 			<FormFieldGroup label="Your name" for="local-name">
@@ -326,7 +326,7 @@ export default defineComponent({
 				v-if="noNetwork"
 				class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
 			>
-				You're offline. Sign in needs a connection.
+				You're offline. Signing in needs a connection.
 				<button
 					v-if="showToggle"
 					type="button"

@@ -88,7 +88,7 @@ export default defineComponent({
 			:model-value="source"
 			rows="8"
 			class="w-full resize-y pt-10 text-left"
-			placeholder="Write Markdown…"
+			placeholder="Write your notes…"
 			@update:model-value="updateValue"
 		/>
 		<!-- The field label points `for` at the textarea, which preview mode

@@ -162,9 +162,6 @@ export default defineComponent({
 				this.historicFormConfiguration,
 			);
 		},
-		formVersionLabel(): string {
-			return this.showHistoricForm ? "Original" : "Current";
-		},
 		// The fields on screen: the captured form while its history is shown,
 		// otherwise the live journal configuration.
 		activeFormConfiguration(): FormConfiguration | null {
@@ -266,7 +263,7 @@ export default defineComponent({
 							? `Form ${this.formId} no longer exists in this journal.`
 							: forms.length === 0
 								? `This journal has no ${this.formEntryType} forms.`
-								: "Open this form from the journal.";
+								: "Go back and open a form from the journal.";
 					return;
 				}
 				await this.preloadEntry();
@@ -493,7 +490,7 @@ export default defineComponent({
 				);
 			} catch (error) {
 				this.error = errorMessage(error);
-				toast.error(this.error ?? "Failed to store entry.");
+				toast.error(this.error ?? "Could not save the entry.");
 				// Only a failed save leaves the form mounted; a successful one
 				// navigates away, so the FAB spinner stays up until it unmounts.
 				this.submitting = false;
@@ -549,31 +546,18 @@ export default defineComponent({
 								<span class="min-w-0">{{ formSubheading }}</span>
 							</button>
 						</div>
-						<div
+						<Button
 							v-if="canToggleHistoricForm"
-							class="flex shrink-0 items-center gap-2"
+							type="button"
+							:variant="showHistoricForm ? 'secondary' : 'outline'"
+							size="sm"
+							class="shrink-0"
+							:aria-pressed="showHistoricForm"
+							@click="toggleHistoricForm"
 						>
-							<span class="eyebrow">{{ formVersionLabel }}</span>
-							<Button
-								type="button"
-								:variant="showHistoricForm ? 'secondary' : 'outline'"
-								size="icon"
-								:aria-pressed="showHistoricForm"
-								:aria-label="
-									showHistoricForm
-										? 'Show current form'
-										: 'Show form as submitted'
-								"
-								:title="
-									showHistoricForm
-										? 'Show current form'
-										: 'Show form as submitted'
-								"
-								@click="toggleHistoricForm"
-							>
-								<Clock class="size-4" />
-							</Button>
-						</div>
+							<Clock class="size-4" />
+							{{ showHistoricForm ? "Show current form" : "Show original form" }}
+						</Button>
 					</div>
 
 					<div

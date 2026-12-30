@@ -19,8 +19,8 @@ export interface FormSelectionDefinition {
 export const FORM_SELECTION_PREF_KEY = "formSelectionMechanism";
 
 export const FORM_SELECTION_MECHANISMS: FormSelectionDefinition[] = [
-	{ id: "sheet", label: "Sheet", component: FormPickerSheet },
-	{ id: "radial", label: "Radial", component: FormPickerRadial },
+	{ id: "sheet", label: "Bottom sheet", component: FormPickerSheet },
+	{ id: "radial", label: "Radial menu", component: FormPickerRadial },
 ];
 
 export function resolveFormSelection(id: string): FormSelectionDefinition {

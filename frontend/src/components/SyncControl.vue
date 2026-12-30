@@ -24,19 +24,19 @@ type SyncStatus = "syncing" | "offline" | "signedOut" | "error" | "online";
 
 const STATUS: Record<SyncStatus, { label: string; dot: string }> = {
 	syncing: {
-		label: "Syncing...",
+		label: "Syncing…",
 		dot: "bg-amber-400",
 	},
 	offline: {
-		label: "Offline - Tap to retry",
+		label: "Offline · Select to retry",
 		dot: "bg-zinc-400",
 	},
 	signedOut: {
-		label: "Signed out - Tap to sign in",
+		label: "Signed out · Select to sign in",
 		dot: "bg-amber-500",
 	},
 	error: {
-		label: "Error - Tap to retry",
+		label: "Sync failed · Select to retry",
 		dot: "bg-red-400",
 	},
 	online: {

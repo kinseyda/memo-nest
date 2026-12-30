@@ -32,12 +32,12 @@ export const FORM_KIND_OPTIONS: { value: FormKind; label: string }[] = [
 export const FIELD_TYPE_OPTIONS: { value: FieldType; label: string }[] = [
 	{ value: FieldType.Text, label: "Text" },
 	{ value: FieldType.Number, label: "Number" },
-	{ value: FieldType.Boolean, label: "Boolean" },
-	{ value: FieldType.Multiselect, label: "Multiselect" },
+	{ value: FieldType.Boolean, label: "Yes / no" },
+	{ value: FieldType.Multiselect, label: "Checkboxes" },
 	{ value: FieldType.Mood, label: "Mood" },
 	{ value: FieldType.PillBox, label: "Pill box" },
 	{ value: FieldType.Medication, label: "Medication" },
-	{ value: FieldType.Markdown, label: "Markdown" },
+	{ value: FieldType.Markdown, label: "Long text" },
 	{ value: FieldType.Weather, label: "Weather" },
 ];
 

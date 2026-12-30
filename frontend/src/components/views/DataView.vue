@@ -25,15 +25,11 @@ import PageTransition from "@/components/PageTransition.vue";
 import type { ExportFormat } from "@shared/export";
 
 // The formats an export can be written in, as the export dialog offers them.
-// JSON (Direct) hands back the journal's records exactly as they are stored, in
-// the app's own JSON format.
+// JSON hands back the journal's records exactly as they are stored, in the
+// app's own JSON format.
 const EXPORT_FORMATS: { value: ExportFormat; label: string }[] = [
-	{ value: "json-direct", label: "JSON (Direct)" },
+	{ value: "json-direct", label: "JSON" },
 ];
-
-// Parameters that have no control to bind yet, listed so the dialog's shape is
-// settled before the parameters themselves are.
-const PENDING_EXPORT_PARAMETERS = ["Date range", "Journals"];
 
 export default defineComponent({
 	name: "DataView",
@@ -64,9 +60,6 @@ export default defineComponent({
 	computed: {
 		formats() {
 			return EXPORT_FORMATS;
-		},
-		pendingParameters() {
-			return PENDING_EXPORT_PARAMETERS;
 		},
 	},
 	methods: {
@@ -101,7 +94,7 @@ export default defineComponent({
 <template>
 	<PageTransition class="page page--wide">
 		<div class="flex flex-wrap items-start gap-3">
-			<PageHeader title="Data" lead="Overview of the last 30 days" />
+			<PageHeader title="Data" />
 
 			<Button class="ml-auto" @click="exportOpen = true">Export</Button>
 		</div>
@@ -134,19 +127,9 @@ export default defineComponent({
 							</Select>
 						</div>
 					</div>
-
-					<div
-						v-for="parameter in pendingParameters"
-						:key="parameter"
-						class="row-between"
-					>
-						<span class="text-sm font-medium text-foreground">
-							{{ parameter }}
-						</span>
-						<div class="flex w-52 justify-end">
-							<span class="muted">—</span>
-						</div>
-					</div>
+					<p class="text-xs text-muted-foreground">
+						A file of your raw journal data.
+					</p>
 				</div>
 
 				<DialogFooter>

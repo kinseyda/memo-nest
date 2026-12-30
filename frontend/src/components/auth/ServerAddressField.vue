@@ -95,8 +95,8 @@ export default defineComponent({
 			</Button>
 		</div>
 		<p class="mt-1 text-xs text-muted-foreground">
-			Enter a new address, then tap Connect. The app restarts against that
-			server.
+			Enter a new address, then select Connect. The app restarts and connects
+			to that server.
 		</p>
 	</div>
 </template>

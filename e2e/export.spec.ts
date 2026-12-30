@@ -77,7 +77,7 @@ test("the data screen exports the account as a zip attachment", async ({
 	await page.getByRole("button", { name: "Export" }).click();
 
 	const dialog = page.getByRole("dialog");
-	await expect(dialog.getByText("JSON (Direct)")).toBeVisible();
+	await expect(dialog.getByText("JSON")).toBeVisible();
 
 	const download = page.waitForEvent("download");
 	await dialog.getByRole("button", { name: "Export" }).click();

@@ -24,7 +24,7 @@ import {
 // whole section is native-only; web builds have no equivalent and would show a
 // toggle that could not do anything.
 const UNAVAILABLE_MESSAGE =
-	"Notifications are unavailable in this build of the app. Reinstall or rebuild it, then try again.";
+	"Notifications are unavailable in this version of the app. Update or reinstall the app, then try again.";
 
 export default defineComponent({
 	name: "ReminderSection",
@@ -218,8 +218,8 @@ export default defineComponent({
 		</div>
 
 		<p v-if="blocked" class="text-xs text-destructive">
-			Notifications are turned off for MemoNest. Turn them on in your device's
-			notification settings for MemoNest, then switch the reminder on.
+			Notifications are turned off for MemoNest. Turn them on in your device
+			settings, then switch the reminder on.
 		</p>
 	</SettingsSection>
 </template>

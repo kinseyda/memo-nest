@@ -142,8 +142,8 @@ export default defineComponent({
 			<DialogHeader>
 				<DialogTitle>Sign in to sync</DialogTitle>
 				<DialogDescription>
-					Your journal is on this device and your changes are queued. Enter your
-					password to send them to your account and pull anything new.
+					Your journal is on this device and your changes are waiting to be sent.
+					Enter your password to send them to your account and get anything new.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -197,7 +197,7 @@ export default defineComponent({
 					@click="changeServer"
 				>
 					<ArrowLeftIcon class="size-4" />
-					Sign out (Change Server URL)
+					Sign out and change server
 				</Button>
 			</form>
 		</DialogContent>

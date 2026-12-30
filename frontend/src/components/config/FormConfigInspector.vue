@@ -1,11 +1,16 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import type { PropType } from "vue";
-import { X as XIcon } from "@lucide/vue";
+import { CircleQuestionMark, X as XIcon } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import {
 	Select,
 	SelectContent,
@@ -36,8 +41,12 @@ export default defineComponent({
 		WeatherConfigEditor,
 		Button,
 		Checkbox,
+		CircleQuestionMark,
 		Input,
 		Label,
+		Popover,
+		PopoverContent,
+		PopoverTrigger,
 		Select,
 		SelectContent,
 		SelectItem,
@@ -175,6 +184,47 @@ export default defineComponent({
 		</div>
 
 		<div class="flex flex-col gap-1.5">
+			<span
+				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+				>Summary</span
+			>
+			<div class="flex items-center gap-2">
+				<label class="flex flex-1 items-center gap-2 text-sm">
+					<Checkbox
+						:model-value="field.summary"
+						@update:model-value="setSummary"
+					/>
+					Use as the entry summary
+				</label>
+				<Popover>
+					<PopoverTrigger as-child>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="shrink-0 text-muted-foreground"
+							aria-label="About summary"
+						>
+							<CircleQuestionMark />
+						</Button>
+					</PopoverTrigger>
+					<PopoverContent
+						side="bottom"
+						align="end"
+						:side-offset="6"
+						class="w-80 max-w-[calc(100vw-2rem)] text-sm text-muted-foreground"
+					>
+						When checked, this field's value will be used on the journal
+						page as the day's summary. The effect this has depends on the
+						viewing mode (for example, using a "mood" field as a summary
+						will result in the mood's colour being used for the day's
+						square in grid/calendar mode). Only one field per form can be
+						the summary.
+					</PopoverContent>
+				</Popover>
+			</div>
+		</div>
+
+		<div class="flex flex-col gap-1.5">
 			<Label
 				:for="typeId"
 				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
@@ -219,23 +269,6 @@ export default defineComponent({
 			</div>
 		</div>
 
-		<div class="flex flex-col gap-1.5">
-			<span
-				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
-				>Summary</span
-			>
-			<label class="flex items-center gap-2 text-sm">
-				<Checkbox
-					:model-value="field.summary"
-					@update:model-value="setSummary"
-				/>
-				Use as the entry summary
-			</label>
-			<p class="text-xs text-muted-foreground">
-				A summary answer is shown beside the entry in the entry list.
-			</p>
-		</div>
-
 		<AnswersEditor
 			v-if="answerField"
 			:field="answerField"
@@ -249,7 +282,7 @@ export default defineComponent({
 			@update:field="replaceField"
 		/>
 		<p v-else class="text-xs text-muted-foreground">
-			This field type takes a typed answer, so it needs no answers set up.
+			This field accepts text or numbers. It has no preset answers.
 		</p>
 
 		<Button

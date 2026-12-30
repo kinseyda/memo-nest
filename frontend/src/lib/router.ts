@@ -2,7 +2,6 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import { doesSessionExist } from "./auth";
 import { unlockLocalStore } from "./localApi";
 import { getLastJournalId, rememberLastJournal } from "./lastJournal";
-import { getLastForm, rememberLastForm } from "./lastForm";
 import { journalExists } from "./repository";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSessionStore } from "@/stores/session";
@@ -90,23 +89,11 @@ export const router = createRouter({
 			name: "config",
 			component: () => import("../components/views/FormConfigView.vue"),
 			// Configuration is a journal the device already chose, exactly like
-			// the entries list. A remembered form reopens straight into its
-			// editor; otherwise the remembered journal opens on its forms
-			// overview. ?all=1 is the explicit request for the picker.
+			// the entries list. Always land on that journal's forms overview so
+			// Configure shows every form; ?all=1 is the explicit request for the
+			// journal picker.
 			beforeEnter: async (to) => {
 				if (to.query.all === "1") return true;
-				const lastForm = await getLastForm();
-				if (lastForm && (await journalIsAvailable(lastForm.journalId))) {
-					return {
-						name: "formEditor",
-						params: {
-							journalId: lastForm.journalId,
-							kind: lastForm.kind,
-							formId: lastForm.formId,
-						},
-						replace: true,
-					};
-				}
 				const lastJournalId = await getLastJournalId();
 				// The remembered journal is gone, so the picker is the only place
 				// left to land.
@@ -177,17 +164,6 @@ router.afterEach((to) => {
 	const journalId = to.params.journalId;
 	if (typeof journalId !== "string" || journalId === "") return;
 	void rememberLastJournal(journalId);
-	// Only the editor carries all three ids, so the entries routes keep the
-	// journal pointer without claiming a form.
-	const kind = to.params.kind;
-	const formId = to.params.formId;
-	if (
-		(kind === "daily" || kind === "quick") &&
-		typeof formId === "string" &&
-		formId
-	) {
-		void rememberLastForm({ journalId, kind, formId });
-	}
 });
 
 // Emailed reset links arrive as #/reset-password?token=… in the hash query so
