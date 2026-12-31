@@ -36,7 +36,17 @@ export default defineComponent({
 	<!-- Read-only rows stack the label above the value, matching the editable
 	     form layout where the label sits top-left over a full-width control. -->
 	<div v-if="field" class="flex flex-col gap-1.5">
-		<Label>{{ field.label }}</Label>
+		<div class="flex items-center gap-2">
+			<Label>{{ field.label }}</Label>
+			<!-- Marks the field that represents the day on the journal list and
+			     tiles, matching the preview badge in the form configurator. -->
+			<span
+				v-if="field.summary"
+				class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground"
+			>
+				Preview
+			</span>
+		</div>
 		<FormField :field="field" :model-value="submission.value" readonly />
 	</div>
 </template>

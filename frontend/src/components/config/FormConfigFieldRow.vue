@@ -8,7 +8,7 @@ import { fieldTypeLabel } from "@/lib/formConfig";
 import type { FormFieldConfiguration } from "@shared/types";
 
 // One line in a group: the reorder grip, the field's name, its type, its
-// summary badge and the chevron into the inspector. The row selects the field;
+// preview badge and the chevron into the inspector. The row selects the field;
 // every input lives in the inspector so the outline stays scannable.
 export default defineComponent({
 	name: "FormConfigFieldRow",
@@ -90,7 +90,7 @@ export default defineComponent({
 				v-if="field.summary"
 				class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground"
 			>
-				Summary
+				Preview
 			</span>
 			<ChevronRightIcon
 				class="size-4 shrink-0"

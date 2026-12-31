@@ -574,9 +574,19 @@ export default defineComponent({
 							:key="field.id"
 							class="flex flex-col gap-1.5"
 						>
-							<Label :for="field.id">
-								{{ field.label }}
-							</Label>
+							<div class="flex items-center gap-2">
+								<Label :for="field.id">
+									{{ field.label }}
+								</Label>
+								<!-- Marks the field that represents the day on the journal list and
+								     tiles, matching the preview badge in the form configurator. -->
+								<span
+									v-if="field.summary"
+									class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground"
+								>
+									Preview
+								</span>
+							</div>
 
 							<FormField
 								:id="field.id"

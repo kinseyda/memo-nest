@@ -186,7 +186,7 @@ export default defineComponent({
 		<div class="flex flex-col gap-1.5">
 			<span
 				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
-				>Summary</span
+				>Preview</span
 			>
 			<div class="flex items-center gap-2">
 				<label class="flex flex-1 items-center gap-2 text-sm">
@@ -194,7 +194,7 @@ export default defineComponent({
 						:model-value="field.summary"
 						@update:model-value="setSummary"
 					/>
-					Use as the entry summary
+					Use as the day preview
 				</label>
 				<Popover>
 					<PopoverTrigger as-child>
@@ -202,7 +202,7 @@ export default defineComponent({
 							variant="ghost"
 							size="icon-sm"
 							class="shrink-0 text-muted-foreground"
-							aria-label="About summary"
+							aria-label="About preview"
 						>
 							<CircleQuestionMark />
 						</Button>
@@ -214,11 +214,11 @@ export default defineComponent({
 						class="w-80 max-w-[calc(100vw-2rem)] text-sm text-muted-foreground"
 					>
 						When checked, this field's value will be used on the journal
-						page as the day's summary. The effect this has depends on the
-						viewing mode (for example, using a "mood" field as a summary
+						page as the day's preview. The effect this has depends on the
+						viewing mode (for example, using a "mood" field as a preview
 						will result in the mood's colour being used for the day's
 						square in grid/calendar mode). Only one field per form can be
-						the summary.
+						the preview.
 					</PopoverContent>
 				</Popover>
 			</div>
