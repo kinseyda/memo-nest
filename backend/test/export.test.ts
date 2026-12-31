@@ -12,11 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { configPathFor, dayRecordPathFor } from "../../shared/paths.js";
-import { exportArchiveName } from "../../shared/export.js";
+import { exportArchiveName, exportFiles } from "../../shared/export.js";
 import { createZip } from "../src/zip.js";
 import { buildExportArchive } from "../src/export.js";
 import { nodeFsStore } from "../src/fsStore.js";
 import type { ExportFile } from "../../shared/export.js";
+import type { StoredEnvelope } from "../../shared/fileStore.js";
 
 // The route reads the store the app module created, which resolves its root
 // from DATA_DIR at import time — so the path has to be in place before the
@@ -262,6 +263,77 @@ describe("buildExportArchive", () => {
 			readZip(await buildExportArchive(store, userId, "json-direct")),
 		).toEqual([]);
 	});
+
+	// The metadata subset carries journal and form configurations, which live in
+	// each journal's config file, and never any day records.
+	it("keeps only configuration files for a metadata export", async () => {
+		const store = await makeStore();
+		const config = journalConfig("c1", "One");
+		await store.put(userId, configPathFor("journal-1"), config);
+		await store.put(
+			userId,
+			exportRecordPath("2026-09-01"),
+			dayRecord("r1", "2026-09-01"),
+		);
+		await store.put(
+			userId,
+			configPathFor("journal-2"),
+			journalConfig("c2", "Two"),
+		);
+
+		const files = readZip(
+			await buildExportArchive(store, userId, "json-direct", "metadata"),
+		);
+
+		expect(files.map((file) => file.path)).toEqual([
+			"memo-nest/journal-1/config.json",
+			"memo-nest/journal-2/config.json",
+		]);
+		expect(JSON.parse(files[0].contents)).toEqual(config);
+	});
+
+	it("leaves out tombstoned configuration files in a metadata export", async () => {
+		const store = await makeStore();
+		await store.put(
+			userId,
+			configPathFor("journal-1"),
+			journalConfig("c1", "One"),
+		);
+		await store.tombstone(userId, configPathFor("journal-2"));
+
+		const files = readZip(
+			await buildExportArchive(store, userId, "json-direct", "metadata"),
+		);
+
+		expect(files.map((file) => file.path)).toEqual([
+			"memo-nest/journal-1/config.json",
+		]);
+	});
+});
+
+describe("exportFiles", () => {
+	it("keeps only configuration files in a metadata export", () => {
+		const config = journalConfig("c1", "One");
+		const envelopes: Record<string, StoredEnvelope> = {
+			"memo-nest/journal-1/config.json": { updatedAt: 1, data: config },
+			"memo-nest/journal-1/2026-09-01_record.json": {
+				updatedAt: 2,
+				data: dayRecord("r1", "2026-09-01"),
+			},
+			"memo-nest/journal-2/config.json": { updatedAt: 3, deleted: true },
+		};
+
+		expect(exportFiles(envelopes, "metadata")).toEqual([
+			{
+				path: "memo-nest/journal-1/config.json",
+				contents: JSON.stringify(config, null, 2),
+			},
+		]);
+		expect(exportFiles(envelopes).map((file) => file.path)).toEqual([
+			"memo-nest/journal-1/2026-09-01_record.json",
+			"memo-nest/journal-1/config.json",
+		]);
+	});
 });
 
 describe("GET /export", () => {
@@ -323,6 +395,19 @@ describe("GET /export", () => {
 		});
 	});
 
+	it("rejects an unknown scope", async () => {
+		signIn();
+
+		const res = await fetch(
+			`${baseUrl}/export?format=json-direct&scope=entries`,
+		);
+
+		expect(res.status).toBe(400);
+		await expect(res.json()).resolves.toEqual({
+			error: "Unsupported export scope.",
+		});
+	});
+
 	it("sends the caller's data as a zip attachment", async () => {
 		signIn();
 		await seed();
@@ -333,6 +418,29 @@ describe("GET /export", () => {
 		expect(res.headers.get("content-type")).toBe("application/zip");
 		expect(res.headers.get("content-disposition")).toBe(
 			`attachment; filename="${exportArchiveName()}"`,
+		);
+		const files = readZip(Buffer.from(await res.arrayBuffer()));
+		expect(files.map((file) => file.path)).toEqual([
+			"memo-nest/journal-1/config.json",
+		]);
+	});
+
+	it("sends metadata-only exports without day records", async () => {
+		signIn();
+		await seed();
+		await nodeFsStore(dataDir).put(
+			userId,
+			exportRecordPath("2026-09-01"),
+			dayRecord("r1", "2026-09-01"),
+		);
+
+		const res = await fetch(
+			`${baseUrl}/export?format=json-direct&scope=metadata`,
+		);
+
+		expect(res.status).toBe(200);
+		expect(res.headers.get("content-disposition")).toBe(
+			`attachment; filename="${exportArchiveName(new Date(), "metadata")}"`,
 		);
 		const files = readZip(Buffer.from(await res.arrayBuffer()));
 		expect(files.map((file) => file.path)).toEqual([

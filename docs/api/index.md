@@ -107,28 +107,38 @@ at 1000 per call.
 
 ## Export
 
-`GET /export?format=json-direct` hands back the caller's entire data set as a
-ZIP attachment. It sits outside the tRPC router because the response is a binary
+`GET /export?format=json-direct` hands back the caller's data set as a ZIP
+attachment, either in full or as the metadata subset of journal and form
+configurations. It sits outside the tRPC router because the response is a binary
 body rather than a tRPC envelope, and so it is absent from the OpenAPI spec. It
 authenticates like any other protected route, so a client sends
 `Authorization: Bearer <accessToken>` itself.
 
 - `format` (query, required): `json-direct` is the only format. It yields the
   records exactly as the app stores them, in the app's own JSON.
-- **200:** `application/zip` with
-  `Content-Disposition: attachment; filename="memo-nest-export-<YYYY-MM-DD>.zip"`
-  (UTC date) and a `Content-Length`.
-- **400:** missing or unknown `format`; **401:** no valid session.
+- `scope` (query, optional): `full` (default) exports every journal
+  configuration and day record; `metadata` exports only the journal and form
+  configurations, with no day records.
+- **200:** `application/zip` with a `Content-Disposition` attachment filename of
+  `memo-nest-export-<YYYY-MM-DD>.zip` for `full` or
+  `memo-nest-metadata-<YYYY-MM-DD>.zip` for `metadata` (UTC date), and a
+  `Content-Length`.
+- **400:** missing or unknown `format`, or unknown `scope`; **401:** no valid
+  session.
 
 The archive holds one `memo-nest/` folder with the caller's journals in the
 server's own storage layout — `memo-nest/<journalId>/config.json` plus
-`memo-nest/<journalId>/<date>.json` per day record — so it can be dropped onto a
-server's data directory verbatim. Sync envelopes are unwrapped to their
-payloads, leaving plain JSON, and tombstoned files are left out. Entries are
-deflated when that is smaller than the file.
+`memo-nest/<journalId>/<date>.json` per day record for `full`, and only
+`memo-nest/<journalId>/config.json` for `metadata` — so a full export can be
+dropped onto a server's data directory verbatim. Sync envelopes are unwrapped to
+their payloads, leaving plain JSON, and tombstoned files are left out. Entries
+are deflated when that is smaller than the file.
 
 ```bash
 curl -o export.zip "http://localhost:3000/export?format=json-direct" \
+  -H "Authorization: Bearer <accessToken>"
+curl -o metadata.zip \
+  "http://localhost:3000/export?format=json-direct&scope=metadata" \
   -H "Authorization: Bearer <accessToken>"
 ```
 

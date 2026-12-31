@@ -1,5 +1,9 @@
 import Session from "supertokens-web-js/recipe/session";
-import { exportArchiveName, type ExportFormat } from "@shared/export";
+import {
+	exportArchiveName,
+	type ExportFormat,
+	type ExportScope,
+} from "@shared/export";
 import { fetchWithTimeout, getBackendUrl } from "./auth";
 import { isNative } from "./platform";
 import { syncEngine } from "./sync";
@@ -15,9 +19,12 @@ export type ExportResult =
 // build keeps a local copy that may hold edits the server has not seen, so it
 // converges first (a no-op on the web, which has no local store) — otherwise the
 // archive would silently miss the user's most recent entries.
-async function fetchArchive(format: ExportFormat): Promise<Blob> {
+async function fetchArchive(
+	format: ExportFormat,
+	scope: ExportScope,
+): Promise<Blob> {
 	await syncEngine.syncIfStale();
-	const query = new URLSearchParams({ format });
+	const query = new URLSearchParams({ format, scope });
 	const res = await fetchWithTimeout(`${getBackendUrl()}/export?${query}`, {
 		headers: { Authorization: `Bearer ${await Session.getAccessToken()}` },
 	});
@@ -70,12 +77,16 @@ async function saveOnDevice(blob: Blob, fileName: string): Promise<string> {
 }
 
 /**
- * Exports the signed-in user's whole data set and hands it to them in whatever
- * way the platform allows. Rejects with a message fit to show the user.
+ * Exports the signed-in user's data set in the chosen scope and hands it to
+ * them in whatever way the platform allows. Rejects with a message fit to show
+ * the user.
  */
-export async function exportData(format: ExportFormat): Promise<ExportResult> {
-	const blob = await fetchArchive(format);
-	const fileName = exportArchiveName();
+export async function exportData(
+	format: ExportFormat,
+	scope: ExportScope = "full",
+): Promise<ExportResult> {
+	const blob = await fetchArchive(format, scope);
+	const fileName = exportArchiveName(new Date(), scope);
 	if (!isNative()) {
 		downloadInBrowser(blob, fileName);
 		return { status: "downloaded", fileName };

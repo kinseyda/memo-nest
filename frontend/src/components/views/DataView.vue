@@ -22,13 +22,20 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { exportData as runExport } from "@/lib/export";
 import PageTransition from "@/components/PageTransition.vue";
-import type { ExportFormat } from "@shared/export";
+import type { ExportFormat, ExportScope } from "@shared/export";
 
 // The formats an export can be written in, as the export dialog offers them.
 // JSON hands back the journal's records exactly as they are stored, in the
 // app's own JSON format.
 const EXPORT_FORMATS: { value: ExportFormat; label: string }[] = [
 	{ value: "json-direct", label: "JSON" },
+];
+
+// The parts of the account an export can carry: everything, or only the
+// journal and form configurations without any day records.
+const EXPORT_SCOPES: { value: ExportScope; label: string }[] = [
+	{ value: "full", label: "All data" },
+	{ value: "metadata", label: "Metadata only" },
 ];
 
 export default defineComponent({
@@ -55,11 +62,20 @@ export default defineComponent({
 			exportOpen: false,
 			exporting: false,
 			formatId: EXPORT_FORMATS[0].value,
+			scopeId: EXPORT_SCOPES[0].value,
 		};
 	},
 	computed: {
 		formats() {
 			return EXPORT_FORMATS;
+		},
+		scopes() {
+			return EXPORT_SCOPES;
+		},
+		scopeDescription() {
+			return this.scopeId === "metadata"
+				? "Journal and form configurations, without any day records."
+				: "A file of your raw journal data.";
 		},
 	},
 	methods: {
@@ -68,13 +84,16 @@ export default defineComponent({
 		setFormat(value: unknown) {
 			if (typeof value === "string") this.formatId = value as ExportFormat;
 		},
+		setScope(value: unknown) {
+			if (typeof value === "string") this.scopeId = value as ExportScope;
+		},
 		// The server builds the archive, so the dialog's job is done once the file
 		// is on its way; it stays open if the export failed, keeping the chosen
-		// format in place for a retry.
+		// options in place for a retry.
 		async exportData() {
 			this.exporting = true;
 			try {
-				const result = await runExport(this.formatId);
+				const result = await runExport(this.formatId, this.scopeId);
 				toast.success(
 					result.status === "downloaded"
 						? "Export downloaded."
@@ -127,8 +146,27 @@ export default defineComponent({
 							</Select>
 						</div>
 					</div>
+					<div class="row-between">
+						<Label for="export-scope">Contents</Label>
+						<div class="flex w-52 justify-end">
+							<Select :model-value="scopeId" @update:model-value="setScope">
+								<SelectTrigger id="export-scope" class="w-full">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem
+										v-for="scope in scopes"
+										:key="scope.value"
+										:value="scope.value"
+									>
+										{{ scope.label }}
+									</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+					</div>
 					<p class="text-xs text-muted-foreground">
-						A file of your raw journal data.
+						{{ scopeDescription }}
 					</p>
 				</div>
 

@@ -3,7 +3,11 @@ import cors from "cors";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { deleteUser, getUser } from "supertokens-node";
 import { createAppRouter } from "../../shared/router.js";
-import { exportArchiveName, exportFormatSchema } from "../../shared/export.js";
+import {
+	exportArchiveName,
+	exportFormatSchema,
+	exportScopeSchema,
+} from "../../shared/export.js";
 import { createContext } from "./trpc.js";
 import { buildExportArchive } from "./export.js";
 import { deleteUserDataDir, serverFsStore } from "./fsStore.js";
@@ -198,8 +202,9 @@ export function createApp(): express.Express {
 		}),
 	);
 
-	// Hands the signed-in user their whole data set as a zip attachment. Lives
-	// outside the tRPC router because the response is a file rather than a JSON
+	// Hands the signed-in user their data as a zip attachment, either in full or
+	// as the metadata subset of journal and form configurations. Lives outside
+	// the tRPC router because the response is a file rather than a JSON
 	// envelope, which is what a browser needs in order to save it.
 	app.get("/export", async (req, res) => {
 		let session:
@@ -218,12 +223,18 @@ export function createApp(): express.Express {
 			res.status(400).json({ error: "Unsupported export format." });
 			return;
 		}
+		const scope = exportScopeSchema.safeParse(req.query.scope);
+		if (!scope.success) {
+			res.status(400).json({ error: "Unsupported export scope." });
+			return;
+		}
 		let archive: Buffer;
 		try {
 			archive = await buildExportArchive(
 				serverFsStore,
 				session!.getUserId(),
 				format.data,
+				scope.data,
 			);
 		} catch (error) {
 			console.error("[export] Could not build the archive:", error);
@@ -233,7 +244,7 @@ export function createApp(): express.Express {
 		res.setHeader("Content-Type", "application/zip");
 		res.setHeader(
 			"Content-Disposition",
-			`attachment; filename="${exportArchiveName()}"`,
+			`attachment; filename="${exportArchiveName(new Date(), scope.data)}"`,
 		);
 		res.setHeader("Content-Length", String(archive.byteLength));
 		res.end(archive);

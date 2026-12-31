@@ -95,3 +95,35 @@ test("the data screen exports the account as a zip attachment", async ({
 		JSON.parse(entry.contents.toString("utf8"));
 	}
 });
+
+test("the data screen exports only metadata when chosen", async ({ page }) => {
+	await signIn(page);
+
+	await page.goto("/#/data");
+	await page.getByRole("button", { name: "Export" }).click();
+
+	const dialog = page.getByRole("dialog");
+	await dialog.locator("#export-scope").click();
+	await page.getByRole("option", { name: "Metadata only" }).click();
+	await expect(
+		dialog.getByText(
+			"Journal and form configurations, without any day records.",
+		),
+	).toBeVisible();
+
+	const download = page.waitForEvent("download");
+	await dialog.getByRole("button", { name: "Export" }).click();
+	const file = await download;
+
+	expect(file.suggestedFilename()).toMatch(
+		/^memo-nest-metadata-\d{4}-\d{2}-\d{2}\.zip$/,
+	);
+	const path = await file.path();
+	expect(path).not.toBeNull();
+	// Every file must be a journal configuration and readable JSON; no day
+	// record may ride along.
+	for (const entry of readZip(readFileSync(path as string))) {
+		expect(entry.path).toMatch(/^memo-nest\/[^/]+\/config\.json$/);
+		JSON.parse(entry.contents.toString("utf8"));
+	}
+});
