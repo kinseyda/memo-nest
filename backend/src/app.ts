@@ -191,6 +191,10 @@ export function createApp(): express.Express {
 		createExpressMiddleware({
 			router: appRouter,
 			createContext,
+			// The client sends every procedure as POST so large inputs (the device
+			// sync manifest) stay out of the request line. tRPC rejects a POST to a
+			// query procedure unless method override is allowed.
+			allowMethodOverride: true,
 		}),
 	);
 

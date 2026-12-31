@@ -167,4 +167,32 @@ describe("HTTP API", () => {
 		});
 		expect(me.claims.sub).toBe("user-123");
 	});
+
+	it("accepts POST queries carrying a large sync manifest", async () => {
+		bearer = "valid.session.token";
+		mockedResolveSession.mockResolvedValue(validUser);
+		// Mirrors the app client: a query sent as POST must pass tRPC's method
+		// check, and a manifest too large for a GET URL must still be accepted.
+		const postClient = createTRPCClient<AppRouter>({
+			links: [
+				httpBatchLink({
+					url: `${baseUrl}/trpc`,
+					methodOverride: "POST",
+					headers: () => ({ authorization: `Bearer ${bearer}` }),
+				}),
+			],
+		});
+		const journalId = "12345678-1234-4123-8123-123456789abc";
+		const remoteManifest: Record<string, { updatedAt: number }> = {};
+		for (let day = 0; day < 80; day += 1) {
+			const date = new Date(Date.UTC(2026, 0, 1 + day))
+				.toISOString()
+				.slice(0, 10);
+			remoteManifest[
+				`${journalId}/${date}_12345678-1234-4123-8123-123456789abc.json`
+			] = { updatedAt: 1_767_225_600_000 + day };
+		}
+		const result = await postClient.sync.pull.query({ remoteManifest });
+		expect(Array.isArray(result.items)).toBe(true);
+	});
 });

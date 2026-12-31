@@ -21,6 +21,12 @@ function createClient() {
 		links: [
 			httpBatchLink({
 				url: `${getBackendUrl()}/trpc`,
+				// Queries otherwise travel as a GET with the input encoded in the URL,
+				// and sync.pull carries the whole device manifest there: a journal of a
+				// few dozen records overflows the proxy's request-line limit, so every
+				// sync fails. POST puts the input in the body instead (the backend
+				// enables method override for its query procedures).
+				methodOverride: "POST",
 				fetch: async (input, init) => {
 					const controller = new AbortController();
 					const timer = setTimeout(

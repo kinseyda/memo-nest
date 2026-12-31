@@ -2,6 +2,7 @@ import Session from "supertokens-web-js/recipe/session";
 import type { AuthenticatedUser } from "@shared/trpc";
 import { getOfflineAccount } from "./offlineAuth";
 import { adoptLocalData } from "./localApi";
+import { syncEngine } from "./sync";
 import { useSessionStore } from "@/stores/session";
 
 /**
@@ -14,7 +15,11 @@ export async function attachLocalAccountToSession(): Promise<boolean> {
 	const account = await getOfflineAccount();
 	if (account?.kind !== "local") return false;
 	const claims: AuthenticatedUser = { sub: await Session.getUserId() };
-	await adoptLocalData(claims);
+	const adopted = await adoptLocalData(claims);
 	await useSessionStore().attachServer(claims);
+	// Writes made while the account was local were never tracked as dirty, so the
+	// adopted paths have to be queued explicitly once the account is a server one
+	// or the next sync would only pull and never upload the journal.
+	if (adopted.length > 0) await syncEngine.noteLocalChange(adopted);
 	return true;
 }

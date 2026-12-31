@@ -9,6 +9,8 @@ import { getPref, setPref } from "./preferences";
 import { useConnectivityStore } from "@/stores/connectivity";
 import { useSyncStore } from "@/stores/sync";
 import { errorMessage, isNetworkFailure } from "./errors";
+import { configFileName } from "@shared/paths";
+import type { SyncEnvelope } from "@shared/schemas";
 
 const SYNC_DEBOUNCE_MS = 500;
 const POLL_INTERVAL_MS = 60_000;
@@ -22,16 +24,14 @@ const DIRTY_PATHS_KEY = "dirtySyncPaths";
 const MIN_CONVERGE_INTERVAL_MS = 15_000;
 // Paths are pushed in batches because the server's push input is capped.
 const MAX_PUSH_BATCH = 200;
+// The proxy and the JSON body parser cap a request at 2 MB, so a batch also
+// stops below that: a journal adopted from a local account arrives as one
+// backlog, and a batch of large day records can overshoot the cap long before
+// it reaches MAX_PUSH_BATCH items.
+const MAX_PUSH_BYTES = 1_500_000;
 
-// Splits a list into fixed-size batches, so a device with a large backlog of
-// unconfirmed writes pushes it in server-sized pieces instead of one oversized
-// request.
-function chunk<T>(items: readonly T[], size: number): T[][] {
-	const batches: T[][] = [];
-	for (let i = 0; i < items.length; i += size) {
-		batches.push(items.slice(i, i + size));
-	}
-	return batches;
+function jsonByteLength(value: unknown): number {
+	return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
 // Whole-file envelope sync. On native devices the journal lives in the local
@@ -296,30 +296,22 @@ class SyncEngine {
 			//    the edits rather than to the whole journal. Reporting current
 			//    state per path doubles as the confirmation needed to retire
 			//    tombstones below.
-			for (const batch of chunk([...this.dirty], MAX_PUSH_BATCH)) {
-				const pushItems: {
-					path: string;
-					updatedAt: number;
-					deleted?: boolean;
-					data?: unknown;
-				}[] = [];
-				for (const path of batch) {
-					const envelope = await deviceStore.get(userId, path);
-					// Physically retired or vanished between the write and now:
-					// there is nothing left to push, so stop tracking the path.
-					if (!envelope) {
-						this.dirty.delete(path);
-						continue;
-					}
-					pushItems.push({
-						path,
-						updatedAt: envelope.updatedAt,
-						deleted: envelope.deleted,
-						data: envelope.data,
-					});
-				}
-				if (pushItems.length === 0) continue;
-				const pushed = await getTrpc().sync.push.mutate({ items: pushItems });
+			//
+			//    Configs go first so every journal exists on the server before its
+			//    day records reach it, even when the backlog spans several batches.
+			const paths = [...this.dirty].sort((a, b) => {
+				const aConfig = a.endsWith(`/${configFileName}`) ? 0 : 1;
+				const bConfig = b.endsWith(`/${configFileName}`) ? 0 : 1;
+				return aConfig - bConfig;
+			});
+			let batch: SyncEnvelope[] = [];
+			let batchBytes = 0;
+			const pushBatch = async (): Promise<void> => {
+				if (batch.length === 0) return;
+				const items = batch;
+				batch = [];
+				batchBytes = 0;
+				const pushed = await getTrpc().sync.push.mutate({ items });
 
 				// 3. Tombstone cleanup: once the server confirms a path is
 				//    deleted, the local file can go too (the server retains the
@@ -340,7 +332,33 @@ class SyncEngine {
 						await deviceStore.deletePhysical(userId, result.path);
 					}
 				}
+			};
+			for (const path of paths) {
+				const envelope = await deviceStore.get(userId, path);
+				// Physically retired or vanished between the write and now:
+				// there is nothing left to push, so stop tracking the path.
+				if (!envelope) {
+					this.dirty.delete(path);
+					continue;
+				}
+				const item: SyncEnvelope = {
+					path,
+					updatedAt: envelope.updatedAt,
+					deleted: envelope.deleted,
+					data: envelope.data,
+				};
+				const itemBytes = jsonByteLength(item) + 1;
+				if (
+					batch.length > 0 &&
+					(batch.length >= MAX_PUSH_BATCH ||
+						batchBytes + itemBytes > MAX_PUSH_BYTES)
+				) {
+					await pushBatch();
+				}
+				batch.push(item);
+				batchBytes += itemBytes;
 			}
+			await pushBatch();
 			await this.saveDirty();
 
 			const lastSyncAt = Date.now();

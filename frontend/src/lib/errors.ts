@@ -3,16 +3,22 @@ import { TRPCClientError } from "@trpc/client";
 // Shared error classification for the repository (cache fallback) and the sync
 // engine (outbox replay).
 
-// tRPC only attaches an error shape when the server produced an error. A fetch
-// failure (offline, unreachable backend, timeout) surfaces with empty shape,
-// which is the signal to fall back to the local cache / keep an outbox item.
-// The http client wraps every rejected fetch in a TRPCClientError, so a value
-// that is not one never came from the wire: it is a local failure (the
-// in-process caller throws TRPCError, the device store throws its own plugin
-// errors) and must not be reported as the link being down.
+// A fetch failure (offline, unreachable backend, timeout) rejects the request
+// itself, so tRPC wraps it with no error shape and a transport cause; that is
+// the offline signal. A server reply tRPC could not parse as a tRPC error (a
+// proxy's HTML page, a plain JSON rejection) also lacks a shape but is a failed
+// request, not a down link. Non-TRPCClientError values never crossed the wire.
+function isTransportCause(cause: unknown): boolean {
+	if (cause instanceof TypeError) return true;
+	const name = (cause as { name?: unknown } | null | undefined)?.name;
+	return name === "AbortError" || name === "NetworkError";
+}
+
 export function isNetworkFailure(error: unknown): boolean {
 	if (error instanceof TRPCClientError) {
-		return error.shape == null || error.data == null;
+		// A shape means the server rendered a tRPC error, so the link is up.
+		if (error.shape != null) return false;
+		return isTransportCause(error.cause);
 	}
 	return false;
 }

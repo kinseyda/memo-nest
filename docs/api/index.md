@@ -143,16 +143,21 @@ curl -o export.zip "http://localhost:3000/export?format=json-direct" \
 - **`CONFLICT`**: a journal `name` that is already taken.
 - **Transport failures** (offline, unreachable host, timeout) never reach the
   server at all: tRPC clients surface them as network errors with no error
-  shape. The frontend treats exactly that case as the offline signal — see the
-  `isNetworkFailure`/`errorCode` helpers in `frontend/src/lib/errors.ts`.
+  shape and a transport cause, and the frontend treats that case as the offline
+  signal. A server reply that is not a tRPC error (a proxy's HTML error page, a
+  plain JSON rejection) also lacks a shape but is a failed request, not an
+  offline link — see the `isNetworkFailure`/`errorCode` helpers in
+  `frontend/src/lib/errors.ts`.
 
 ## Consuming the API
 
 Two perfectly normal ways, both type-safe:
 
 - **Remote:** `frontend/src/lib/trpc.ts` builds a `createTRPCClient<AppRouter>`
-  over `httpBatchLink` with a 10-second request timeout. The SuperTokens SDK's
-  fetch patch attaches the auth header automatically.
+  over `httpBatchLink` with a 10-second request timeout, sending every procedure
+  as POST so large query inputs (the device sync manifest) travel in the body
+  instead of the URL; the backend enables method override for query procedures.
+  The SuperTokens SDK's fetch patch attaches the auth header automatically.
 - **In-process (native offline mode):** `frontend/src/lib/localApi.ts` runs the
   _same_ router against the on-device JSON store and exposes it shaped like a
   tRPC client, so the app's repository layer (`frontend/src/lib/repository.ts`)

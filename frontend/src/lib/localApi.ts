@@ -151,24 +151,28 @@ export function getLocalUserId(): string {
  * Migrates a device-local account's journal store into the server account a
  * sign-in just authenticated against: every envelope is copied under the server
  * user id with its revision preserved (so last-write-wins behaves identically),
- * then the local copies are removed and the active caller is retargeted. Sync
- * takes over from there; safe to call once, at attach time only.
+ * then the local copies are removed and the active caller is retargeted. Returns
+ * the adopted paths so the caller can queue them for upload, which sync needs
+ * because it only pushes paths in its dirty set. Safe to call once, at attach
+ * time only.
  */
 export async function adoptLocalData(
 	serverUser: AuthenticatedUser,
-): Promise<void> {
-	if (activeUserId === null) return;
+): Promise<string[]> {
+	if (activeUserId === null) return [];
 	const manifest = await deviceStore.scan(activeUserId);
-	for (const path of Object.keys(manifest)) {
+	const paths = Object.keys(manifest);
+	for (const path of paths) {
 		const envelope = await deviceStore.get(activeUserId, path);
 		if (!envelope) continue;
 		await deviceStore.applyRemote(serverUser.sub, path, envelope);
 	}
-	for (const path of Object.keys(manifest)) {
+	for (const path of paths) {
 		await deviceStore.deletePhysical(activeUserId, path);
 	}
 	setLocalUser(serverUser);
 	await ensureLocalApi();
+	return paths;
 }
 
 // Shared post-auth step for the sign-in and sign-up screens: record which
