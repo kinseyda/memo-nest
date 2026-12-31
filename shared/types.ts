@@ -8,6 +8,10 @@ export interface Entity {
 // form's name labels it wherever the user has to choose one.
 export interface JournalConfiguration extends Entity {
 	name: string;
+	// Local wall-clock time (HH:mm) at which daily forms move to the next day.
+	// Absent means midnight. dailyFormDate() in shared/time.ts maps a moment to
+	// the date a daily form belongs to under this boundary.
+	dailyResetTime?: string;
 	dailyForms: FormConfiguration[];
 	quickForms: FormConfiguration[];
 }

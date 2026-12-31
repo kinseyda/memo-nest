@@ -62,6 +62,8 @@ than duplicating its configuration.
 ```
 JournalConfiguration
 ├─ name
+├─ dailyResetTime           "HH:mm" (optional; default midnight) — the local
+│                           time when daily forms move to the next day
 ├─ dailyForms               FormConfiguration[]
 └─ quickForms               FormConfiguration[] (same shape)
     FormConfiguration ── name (labels the form in the chooser)

@@ -40,6 +40,7 @@ import {
 } from "../journals/formSelection";
 import type { DailyFormProgress } from "../journals/formSelection";
 import { formsFor } from "@shared/forms";
+import { dailyFormDateForJournal } from "@shared/time";
 import type {
 	DayRecordListItem,
 	FormConfiguration,
@@ -472,12 +473,10 @@ export default defineComponent({
 				params: { journalId: this.journalId, entryType, formId },
 			});
 		},
+		// The day daily forms belong to right now, shifted by the journal's
+		// daily reset time.
 		todayDateString(): string {
-			const today = new Date();
-			const yyyy = today.getFullYear();
-			const mm = String(today.getMonth() + 1).padStart(2, "0");
-			const dd = String(today.getDate()).padStart(2, "0");
-			return `${yyyy}-${mm}-${dd}`;
+			return dailyFormDateForJournal(this.journal, new Date());
 		},
 		async deleteEntry(entry: DayRecordListItem) {
 			if (!this.journal || !this.entries) return;

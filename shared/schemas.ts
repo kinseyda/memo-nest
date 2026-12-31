@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { FieldType, DayRecordListItem, JournalListItem } from "./types.js";
 import { journalFileNamePattern, journalIdPattern } from "./paths.js";
-import { timeOfDayPattern } from "./time.js";
+import { dailyResetTimePattern, timeOfDayPattern } from "./time.js";
 import type { ScanEntry } from "./fileStore.js";
 
 // Shared limits for configuration text (names, labels, ids, options, units)
@@ -172,9 +172,17 @@ const formConfigurationSchema = z.object({
 	groups: z.array(fieldGroupSchema),
 });
 
+const dailyResetTimeSchema = z
+	.string()
+	.regex(
+		new RegExp(`^${dailyResetTimePattern}$`),
+		"daily reset time must be HH:mm",
+	);
+
 export const journalConfigSchema = z.object({
 	id: limitedTextSchema,
 	name: limitedTextSchema.min(1, "name must not be empty"),
+	dailyResetTime: dailyResetTimeSchema.optional(),
 	dailyForms: z.array(formConfigurationSchema),
 	quickForms: z.array(formConfigurationSchema),
 });

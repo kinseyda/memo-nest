@@ -9,7 +9,7 @@ import { getPref, removePref, setPref } from "./preferences";
 const TOUR_SCREEN_PREF_KEYS = {
 	journals: "onboarding.tour.v2.seen",
 	entries: "onboarding.tour.entries.seen",
-	config: "onboarding.tour.config.v2.seen",
+	config: "onboarding.tour.config.v3.seen",
 	formEditor: "onboarding.tour.formEditor.seen",
 } as const;
 
@@ -175,6 +175,14 @@ const CONFIG_SPOTS: TourSpot[] = [
 		title: "Daily and quick forms",
 		description:
 			"Daily forms hold one entry for each day, and quick forms hold any number of entries each day.<br>Switch between the two kinds here. Each side shows how many forms it holds.",
+		side: "bottom",
+		align: "center",
+	},
+	{
+		selector: '[data-tour="config-reset-time"]',
+		title: "Daily reset time",
+		description:
+			"Set the time when daily forms move to the next day.<br>With 02:00, a form opened at 01:05 still belongs to the previous day.<br>With 22:00, a form opened at 23:05 already belongs to the next day.",
 		side: "bottom",
 		align: "center",
 	},

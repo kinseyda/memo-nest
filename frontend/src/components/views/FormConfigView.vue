@@ -21,6 +21,8 @@ import LoadingState from "@/components/LoadingState.vue";
 import ErrorState from "@/components/ErrorState.vue";
 import PageTransition from "@/components/PageTransition.vue";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -63,7 +65,9 @@ export default defineComponent({
 		ErrorState,
 		FormIcon,
 		FormPresetPanel,
+		Input,
 		JournalCardGrid,
+		Label,
 		LibraryIcon,
 		LoadingState,
 		MoreVerticalIcon,
@@ -117,17 +121,34 @@ export default defineComponent({
 		// What the chosen kind is for, in the words the journal itself uses.
 		kindHint(): string {
 			return this.kind === "daily"
-				? "One entry each day. You can edit today's answers until the day ends."
+				? "One entry each day. You can edit today's answers until the daily reset time."
 				: "One entry every time you add it. Use it for things that happen more than once a day.";
 		},
 		kindLabel(): string {
 			return this.kind === "daily" ? "Daily" : "Quick";
 		},
+		hasUnsavedChanges(): boolean {
+			return (
+				this.dirtyForms.length > 0 ||
+				(this.kind === "daily" && this.store.dailyResetTimeDirty)
+			);
+		},
 		unsavedText(): string {
 			const count = this.dirtyForms.length;
-			return count === 1
-				? "1 form has changes that are not saved."
-				: `${count} forms have changes that are not saved.`;
+			const resetDirty =
+				this.kind === "daily" && this.store.dailyResetTimeDirty;
+			if (count === 0) {
+				return resetDirty
+					? "The daily reset time has changes that are not saved."
+					: "";
+			}
+			const formsText =
+				count === 1
+					? "1 form has changes that are not saved."
+					: `${count} forms have changes that are not saved.`;
+			return resetDirty
+				? `${formsText} The daily reset time also has changes that are not saved.`
+				: formsText;
 		},
 		saving(): boolean {
 			return this.store.saving === this.kind;
@@ -199,16 +220,28 @@ export default defineComponent({
 		deleteForm(form: FormConfiguration) {
 			this.store.deleteForm(this.kind, form.id);
 		},
+		setDailyResetTime(value: string | number | undefined) {
+			if (value === undefined) return;
+			this.store.setDailyResetTime(String(value));
+		},
 		// Saving writes the whole kind, so a form that fails validation is
 		// opened where its fields can be fixed.
 		async save() {
+			const resetOnly =
+				this.kind === "daily" &&
+				this.store.dailyResetTimeDirty &&
+				this.dirtyForms.length === 0;
 			const result = await this.store.save(this.kind);
 			if (!result.ok) {
 				toast.error(result.message);
 				if (result.formId) this.openFormById(result.formId);
 				return;
 			}
-			toast.success(`${this.kindLabel} forms saved.`);
+			toast.success(
+				resetOnly
+					? "Daily reset time saved."
+					: `${this.kindLabel} forms saved.`,
+			);
 		},
 		formName(form: FormConfiguration): string {
 			return form.name.trim() || "Untitled form";
@@ -368,10 +401,39 @@ export default defineComponent({
 							<p class="text-xs text-muted-foreground">{{ kindHint }}</p>
 						</div>
 
+						<!-- The daily reset time shifts which day a daily form belongs
+						     to; quick forms always use the calendar day. -->
+						<div
+							v-if="kind === 'daily'"
+							class="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+							data-tour="config-reset-time"
+						>
+							<div class="min-w-0">
+								<Label
+									for="daily-reset-time"
+									class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
+									>Daily reset time</Label
+								>
+								<p class="mt-1.5 text-xs text-muted-foreground">
+									Daily forms move to the next day at this time. Set it
+									after midnight to keep late-night entries on the
+									previous day, or before midnight to start the next day
+									early.
+								</p>
+							</div>
+							<Input
+								id="daily-reset-time"
+								type="time"
+								class="w-32 shrink-0"
+								:model-value="store.dailyResetTime"
+								@update:model-value="setDailyResetTime"
+							/>
+						</div>
+
 						<!-- The forms are saved as one kind, so the save control
 						     stands above the list it writes. -->
 						<div
-							v-if="dirtyForms.length"
+							v-if="hasUnsavedChanges"
 							class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-accent/50 px-3 py-2"
 						>
 							<p class="min-w-0 flex-1 text-xs text-accent-foreground">

@@ -31,7 +31,11 @@ import FadeTransition from "@/components/FadeTransition.vue";
 import { FieldType } from "@shared/types";
 import { findJournalForm, formsFor } from "@shared/forms";
 import { randomUUID } from "@shared/uuid";
-import { formatTimeOfDay } from "@shared/time";
+import {
+	dailyFormDateForJournal,
+	formatDateKey,
+	formatTimeOfDay,
+} from "@shared/time";
 import type {
 	DayRecord,
 	FormFieldConfiguration,
@@ -46,14 +50,6 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 // The picker's clock value, which the quick entry stamp extends with seconds.
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-function todayDateString(): string {
-	const today = new Date();
-	const yyyy = today.getFullYear();
-	const mm = String(today.getMonth() + 1).padStart(2, "0");
-	const dd = String(today.getDate()).padStart(2, "0");
-	return `${yyyy}-${mm}-${dd}`;
-}
 
 export default defineComponent({
 	name: "JournalFormView",
@@ -97,7 +93,7 @@ export default defineComponent({
 			// opened.
 			entryDateValue: DATE_PATTERN.test(this.date)
 				? this.date
-				: todayDateString(),
+				: formatDateKey(new Date()),
 			// Live form state keyed by field id: text binds as text, numbers
 			// bind natively, booleans as booleans, multiselects and pill boxes
 			// as option lists.
@@ -246,7 +242,7 @@ export default defineComponent({
 			// instead of carrying the previous form's picked moment.
 			this.entryDateValue = DATE_PATTERN.test(this.date)
 				? this.date
-				: todayDateString();
+				: formatDateKey(new Date());
 			this.submissionTime = formatTimeOfDay();
 			this.clockLocked = false;
 			this.pickerOpen = false;
@@ -265,6 +261,14 @@ export default defineComponent({
 								? `This journal has no ${this.formEntryType} forms.`
 								: "Go back and open a form from the journal.";
 					return;
+				}
+				// A daily form with no fixed route date opens on the journal's
+				// current day, which the daily reset time can shift.
+				if (
+					this.formEntryType === "daily" &&
+					!DATE_PATTERN.test(this.date)
+				) {
+					this.entryDateValue = this.todayDateString();
 				}
 				await this.preloadEntry();
 			} catch (error) {
@@ -322,8 +326,18 @@ export default defineComponent({
 			}
 			this.submissionTime = entry.time;
 		},
+		calendarTodayDate(): string {
+			return formatDateKey(new Date());
+		},
+		// The day the form's entry belongs to right now. Quick entries follow
+		// the calendar day; daily entries follow the journal's reset time, so
+		// a late-night form can still belong to yesterday or already to
+		// tomorrow.
 		todayDateString(): string {
-			return todayDateString();
+			if (this.formEntryType === "daily") {
+				return dailyFormDateForJournal(this.journal, new Date());
+			}
+			return this.calendarTodayDate();
 		},
 		// The clock's HH:mm, which is the precision the time input edits.
 		nowTimeOfDay(): string {
@@ -343,7 +357,7 @@ export default defineComponent({
 				toast.error("Choose a date.");
 				return;
 			}
-			if (date > todayDateString()) {
+			if (date > this.todayDateString()) {
 				toast.error("Choose today or an earlier date.");
 				return;
 			}
@@ -354,7 +368,7 @@ export default defineComponent({
 					return;
 				}
 				if (
-					date === todayDateString() &&
+					date === this.todayDateString() &&
 					this.draftTime > this.nowTimeOfDay()
 				) {
 					toast.error("Choose a time that has already passed.");
@@ -373,7 +387,7 @@ export default defineComponent({
 			this.pickerOpen = false;
 			this.clockLocked = false;
 			this.submissionTime = formatTimeOfDay();
-			await this.setEntryDate(todayDateString());
+			await this.setEntryDate(this.todayDateString());
 		},
 		// Moves the entry to another day and reads whatever that day already
 		// holds, so the answers on screen always belong to the date that will

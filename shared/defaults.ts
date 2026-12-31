@@ -1,5 +1,6 @@
 import { optionAnswers, scaleAnswers } from "./answerSet.js";
 import { FieldType, FormConfiguration, JournalConfiguration } from "./types.js";
+import { DEFAULT_DAILY_RESET_TIME } from "./time.js";
 import { randomUUID } from "./uuid.js";
 
 export function createDefaultDayformConfiguration(): FormConfiguration {
@@ -136,6 +137,7 @@ export function createDefaultJournal(): JournalConfiguration {
 	return {
 		id: randomUUID(),
 		name: "Default Journal",
+		dailyResetTime: DEFAULT_DAILY_RESET_TIME,
 		dailyForms: [createDefaultDayformConfiguration()],
 		quickForms: [createDefaultQuickformConfiguration()],
 	};

@@ -288,6 +288,10 @@ export default defineComponent({
 		async save() {
 			if (!this.formKind) return;
 			const kind = this.formKind;
+			const resetOnly =
+				kind === "daily" &&
+				this.store.dailyResetTimeDirty &&
+				this.dirtyIds.length === 0;
 			const result = await this.store.save(kind);
 			if (!result.ok) {
 				toast.error(result.message);
@@ -296,7 +300,11 @@ export default defineComponent({
 				}
 				return;
 			}
-			toast.success(`${this.kindLabel} form saved.`);
+			toast.success(
+				resetOnly
+					? "Daily reset time saved."
+					: `${this.kindLabel} form saved.`,
+			);
 		},
 	},
 });

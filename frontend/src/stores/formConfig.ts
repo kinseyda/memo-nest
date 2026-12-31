@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { onScopeDispose, ref } from "vue";
+import { computed, onScopeDispose, ref } from "vue";
 import { errorMessage } from "@/lib/errors";
 import {
 	journalChangesRevision,
@@ -16,6 +16,10 @@ import {
 } from "@/lib/formConfig";
 import type { FormKind } from "@/lib/formConfig";
 import * as repository from "@/lib/repository";
+import {
+	DEFAULT_DAILY_RESET_TIME,
+	normalizeDailyResetTime,
+} from "@shared/time";
 import type {
 	FieldGroup,
 	FormConfiguration,
@@ -48,6 +52,15 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 	// Snapshots of the serialized drafts at the last load or save.
 	const dailySaved = ref<FormConfiguration[]>([]);
 	const quickSaved = ref<FormConfiguration[]>([]);
+	// The journal's daily reset time, edited on the overview and written with
+	// the daily forms. The loaded journal config is the saved baseline, so an
+	// edit shows in the unsaved bar until Save writes it.
+	const dailyResetTime = ref(DEFAULT_DAILY_RESET_TIME);
+	const dailyResetTimeDirty = computed(
+		() =>
+			dailyResetTime.value !==
+			normalizeDailyResetTime(journal.value?.dailyResetTime),
+	);
 	const loadingJournals = ref(false);
 	const loadingConfig = ref(false);
 	const saving = ref<FormKind | null>(null);
@@ -105,6 +118,7 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 	}
 
 	function dirty(kind: FormKind): boolean {
+		if (kind === "daily" && dailyResetTimeDirty.value) return true;
 		return formsOf(kind).some((form) => formIsDirty(kind, form));
 	}
 
@@ -138,6 +152,7 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 		quickForms.value = [];
 		dailySaved.value = [];
 		quickSaved.value = [];
+		dailyResetTime.value = DEFAULT_DAILY_RESET_TIME;
 		loadError.value = null;
 		loadingConfig.value = false;
 	}
@@ -185,10 +200,12 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 			quickForms.value = [];
 			dailySaved.value = [];
 			quickSaved.value = [];
+			dailyResetTime.value = DEFAULT_DAILY_RESET_TIME;
 		}
 		try {
 			const config = await repository.getJournalConfig({ journalId });
 			if (token !== loadToken) return true;
+			const resetTime = normalizeDailyResetTime(config.dailyResetTime);
 			const daily = config.dailyForms.map(snapshotFormConfiguration);
 			const quick = config.quickForms.map(snapshotFormConfiguration);
 			for (const form of [...daily, ...quick]) {
@@ -200,6 +217,7 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 			journal.value = config;
 			dailyForms.value = daily;
 			quickForms.value = quick;
+			dailyResetTime.value = resetTime;
 			dailySaved.value = daily.map((form) =>
 				snapshotFormConfiguration(serializeForm(form)),
 			);
@@ -228,9 +246,10 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 		saving.value = kind;
 		try {
 			const forms = drafts.map(serializeForm);
+			const resetTime = normalizeDailyResetTime(dailyResetTime.value);
 			const updated: JournalConfiguration =
 				kind === "daily"
-					? { ...target, dailyForms: forms }
+					? { ...target, dailyForms: forms, dailyResetTime: resetTime }
 					: { ...target, quickForms: forms };
 			await repository.storeJournalConfig({
 				journalId: target.id,
@@ -241,6 +260,9 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 			if (kind === "daily") {
 				dailyForms.value = forms;
 				dailySaved.value = saved;
+				// Write the normalized value back so the draft matches the
+				// baseline even when a hand-edited value fell back to midnight.
+				dailyResetTime.value = resetTime;
 			} else {
 				quickForms.value = forms;
 				quickSaved.value = saved;
@@ -256,6 +278,10 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 		} finally {
 			saving.value = null;
 		}
+	}
+
+	function setDailyResetTime(value: string): void {
+		dailyResetTime.value = normalizeDailyResetTime(value);
 	}
 
 	function addBlankForm(kind: FormKind): string {
@@ -308,6 +334,9 @@ export const useFormConfigStore = defineStore("formConfig", () => {
 		loadingConfig,
 		saving,
 		loadError,
+		dailyResetTime,
+		dailyResetTimeDirty,
+		setDailyResetTime,
 		formsOf,
 		savedOf,
 		formById,

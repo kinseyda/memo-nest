@@ -10,7 +10,9 @@ RUN npm ci --workspace frontend
 COPY shared ./shared
 COPY frontend ./frontend
 RUN npm run build --workspace frontend
-RUN chown -R node:node /app
+# The dev compose stack mounts an anonymous volume here; seed it with node
+# ownership so the non-root dev server can write its Vite cache inside it.
+RUN mkdir -p frontend/node_modules && chown -R node:node /app
 
 # The unprivileged nginx image runs as a non-root user, so the port must be
 # above 1024. The entrypoint fills MEMONEST_PORT into the config template.
