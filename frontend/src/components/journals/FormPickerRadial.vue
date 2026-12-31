@@ -17,6 +17,7 @@ import {
 } from "@/lib/motion";
 import type { Transition } from "@/lib/motion";
 import type { FormConfiguration } from "@shared/types";
+import type { DailyFormProgress } from "./formSelection";
 import FormIcon from "@/components/FormIcon.vue";
 
 // A radial alternative to the form picker sheet, honouring the same registry
@@ -63,6 +64,12 @@ export default defineComponent({
 		filledFormIds: {
 			type: Array as PropType<string[]>,
 			default: () => [],
+		},
+		// Today's filled-field counts per daily form, spoken in the option
+		// label so screen readers hear the same progress the sheet shows.
+		dailyProgress: {
+			type: Object as PropType<Record<string, DailyFormProgress>>,
+			default: () => ({}),
 		},
 	},
 	emits: ["update:open", "select"],
@@ -165,7 +172,10 @@ export default defineComponent({
 			);
 		},
 		optionLabel(form: FormConfiguration): string {
-			return this.isFilled(form) ? `${form.name}, done today` : form.name;
+			if (!this.isFilled(form)) return form.name;
+			const progress = this.dailyProgress[form.id];
+			if (!progress) return form.name;
+			return `${form.name}, ${progress.filled} filled, ${progress.total - progress.filled} remaining`;
 		},
 		close() {
 			this.$emit("update:open", false);

@@ -4,6 +4,7 @@ import { toast } from "vue-sonner";
 import { errorMessage } from "@/lib/errors";
 import * as repository from "@/lib/repository";
 import { getPref, setPref } from "@/lib/preferences";
+import { submissionIsFilled } from "@/lib/formConfig";
 import { seedJournalDays } from "@/lib/seedDebugData";
 import { useDebugModeStore } from "@/stores/debugMode";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
 	FORM_SELECTION_PREF_KEY,
 	resolveFormSelection,
 } from "../journals/formSelection";
+import type { DailyFormProgress } from "../journals/formSelection";
 import { formsFor } from "@shared/forms";
 import type {
 	DayRecordListItem,
@@ -111,9 +113,11 @@ export default defineComponent({
 			pickerOpen: false,
 			pickerType: "daily" as "daily" | "quick",
 			pickerForms: [] as FormConfiguration[],
-			// Daily forms that already have an entry today, marked "Done today"
-			// in the chooser so selecting one edits it instead of starting blank.
+			// Daily forms that already have an entry today, so selecting one edits
+			// it instead of starting blank.
 			pickerFilledFormIds: [] as string[],
+			// Today's filled-field counts for each daily form in the chooser.
+			pickerDailyProgress: {} as Record<string, DailyFormProgress>,
 		};
 	},
 	computed: {
@@ -397,26 +401,48 @@ export default defineComponent({
 			this.pickerType = entryType;
 			this.pickerForms = forms;
 			this.pickerFilledFormIds = [];
+			this.pickerDailyProgress = {};
 			this.pickerOpen = true;
 			if (entryType === "daily") void this.loadTodayFilledForms();
 		},
-		// Filled badges are only needed by the chooser, and only for daily forms,
+		// Progress counts are only needed by the chooser, and only for daily forms,
 		// so this read happens when the chooser opens. A failed read just drops the
-		// badges: the rows still open the forms.
+		// counts: the rows still open the forms.
 		async loadTodayFilledForms() {
 			try {
 				const record = await repository.getDayRecord({
 					journalId: this.journalId,
 					date: this.todayDateString(),
 				});
-									// The chooser may have been dismissed or reopened for the other kind
+				// The chooser may have been dismissed or reopened for the other kind
 				// while the read was in flight.
 				if (!this.pickerOpen || this.pickerType !== "daily") return;
+				const entriesByForm = new Map(
+					record.dailyFormEntries.map((entry) => [entry.formId, entry]),
+				);
+				const progress: Record<string, DailyFormProgress> = {};
+				for (const form of this.pickerForms) {
+					const fields = form.groups.flatMap((group) => group.fields);
+					const entry = entriesByForm.get(form.id);
+					const filled = entry
+						? fields.filter((field) => {
+								const submission = entry.submissions.find(
+									(candidate) => candidate.fieldId === field.id,
+								);
+								return (
+									submission !== undefined &&
+									submissionIsFilled(field, submission.value)
+								);
+							}).length
+						: 0;
+					progress[form.id] = { filled, total: fields.length };
+				}
 				this.pickerFilledFormIds = record.dailyFormEntries.map(
 					(entry) => entry.formId,
 				);
+				this.pickerDailyProgress = progress;
 			} catch {
-				// Badges are an enhancement; an unreachable record leaves them off.
+				// Progress is an enhancement; an unreachable record leaves it off.
 			}
 		},
 		selectPickerForm(form: FormConfiguration) {
@@ -621,6 +647,7 @@ export default defineComponent({
 				:entry-type="pickerType"
 				:forms="pickerForms"
 				:filled-form-ids="pickerFilledFormIds"
+				:daily-progress="pickerDailyProgress"
 				@update:open="pickerOpen = $event"
 				@select="selectPickerForm"
 			/>

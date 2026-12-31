@@ -2,6 +2,7 @@ import { DEFAULT_FORM_ICON } from "@/lib/formIcons";
 import { answerSet, DEFAULT_SCALE_MAX, MIN_SCALE_MAX } from "@shared/answerSet";
 import {
 	normalizeWeatherSubFields,
+	parseWeatherReading,
 	weatherSubFieldDefinition,
 } from "@shared/weather";
 import {
@@ -295,6 +296,26 @@ export function serializeForm(form: FormConfiguration): FormConfiguration {
 
 // A detached copy of a form layout. Entries record one at submission time, and
 // the store is plain JSON, so a JSON round-trip is the copy.
+// Whether a stored answer counts as filled in for its field. Booleans count
+// only when checked, option lists when at least one item is picked, and
+// weather when any sub-field carries a reading.
+export function submissionIsFilled(
+	field: FormFieldConfiguration,
+	value: string | boolean | string[],
+): boolean {
+	if (field.type === FieldType.Weather) {
+		const reading = parseWeatherReading(value);
+		return Object.values(reading).some(
+			(entry) => typeof entry === "string" && entry.trim() !== "",
+		);
+	}
+	if (field.type === FieldType.Boolean) {
+		return value === true || value === "true";
+	}
+	if (Array.isArray(value)) return value.length > 0;
+	return String(value).trim() !== "";
+}
+
 export function snapshotFormConfiguration(
 	form: FormConfiguration,
 ): FormConfiguration {

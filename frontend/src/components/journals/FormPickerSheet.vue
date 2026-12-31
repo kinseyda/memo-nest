@@ -11,6 +11,7 @@ import {
 	SheetTitle,
 } from "@/components/ui/sheet";
 import type { FormConfiguration } from "@shared/types";
+import type { DailyFormProgress } from "./formSelection";
 import FormIcon from "@/components/FormIcon.vue";
 
 // The chooser shown only when a journal has more than one form of a kind. It
@@ -44,6 +45,12 @@ export default defineComponent({
 			type: Array as PropType<string[]>,
 			default: () => [],
 		},
+		// Today's filled-field counts per daily form, so each row shows how
+		// much is done and how much remains.
+		dailyProgress: {
+			type: Object as PropType<Record<string, DailyFormProgress>>,
+			default: () => ({}),
+		},
 	},
 	emits: ["update:open", "select"],
 	computed: {
@@ -61,6 +68,15 @@ export default defineComponent({
 			return (
 				this.entryType === "daily" && this.filledFormIds.includes(form.id)
 			);
+		},
+		progress(form: FormConfiguration): DailyFormProgress | null {
+			if (this.entryType !== "daily") return null;
+			return this.dailyProgress[form.id] ?? null;
+		},
+		progressText(form: FormConfiguration): string {
+			const progress = this.progress(form);
+			if (!progress) return "";
+			return `${progress.filled} filled · ${progress.total - progress.filled} remaining`;
 		},
 		choose(form: FormConfiguration) {
 			this.$emit("select", form);
@@ -92,11 +108,14 @@ export default defineComponent({
 						<span class="truncate">{{ form.name }}</span>
 					</span>
 					<span
-						v-if="isFilled(form)"
+						v-if="progress(form)"
 						class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
 					>
-						<Check class="size-4" />
-						Done today
+						<Check
+							v-if="progress(form)?.total === progress(form)?.filled"
+							class="size-4"
+						/>
+						{{ progressText(form) }}
 					</span>
 				</Button>
 			</div>

@@ -64,7 +64,7 @@ const JOURNALS_SPOTS: TourSpot[] = [
 		selector: null,
 		title: "Welcome to MemoNest",
 		description:
-			"MemoNest is a journal for any text you want to keep organized.<br>It is designed to make it easy to create personal data forms and fill them out every day, resulting in organized, structured data about you.",
+			"MemoNest is a journal for any text you want to keep organized on a daily basis.<br>It is designed to make it easy to create personal data forms and fill them out every day, resulting in organized, structured data about you.",
 	},
 	{
 		selector: null,
@@ -410,6 +410,9 @@ export async function startScreenTour(
 		// Leaves room for the animated ring around the spotlighted element.
 		stagePadding: 20,
 		allowClose: true,
+		// The spotlight hole lets pointer events reach the page; this makes the
+		// highlighted element non-clickable so only the tour controls respond.
+		disableActiveInteraction: true,
 		overlayClickBehavior: "none",
 		animate: true,
 		smoothScroll: true,

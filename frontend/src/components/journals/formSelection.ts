@@ -7,9 +7,17 @@ import FormPickerSheet from "./FormPickerSheet.vue";
 // (persisted in the user's preferences) to the component that presents the
 // choice; add new mechanisms here to surface them in the behaviour section of
 // settings. Every mechanism component must honour the FormPickerSheet
-// contract — props `open`, `entryType`, `forms` and `filledFormIds`, emitting
+// contract — props `open`, `entryType`, `forms`, `filledFormIds` and
+// `dailyProgress`, emitting
 // `update:open` and `select` — so the journal detail view can swap them
 // without touching its logic.
+// Today's fill state for one daily form: how many of its fields hold an answer
+// and how many still do not.
+export interface DailyFormProgress {
+	filled: number;
+	total: number;
+}
+
 export interface FormSelectionDefinition {
 	id: string;
 	label: string;
