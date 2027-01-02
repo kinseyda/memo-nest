@@ -593,12 +593,12 @@ export default defineComponent({
 									{{ field.label }}
 								</Label>
 								<!-- Marks the field that represents the day on the journal list and
-								     tiles, matching the preview badge in the form configurator. -->
+								     tiles, matching the day preview badge in the form configurator. -->
 								<span
 									v-if="field.summary"
 									class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent-foreground"
 								>
-									Preview
+									Day preview
 								</span>
 							</div>
 

@@ -21,7 +21,7 @@ const MARKED_OPTIONS = {
 // which the sanitizing pass below would then strip (see FORBID_TAGS), leaving
 // the item text with a stray leading space and no sign it was a to-do. The
 // marker is replaced with a glyph here so a task list reads the same in the
-// preview pane and the read-only row. The label is static text.
+// read pane and the read-only row. The label is static text.
 const TASK_MARKERS = { done: "☑", todo: "☐" } as const;
 
 const markdown = new Marked({

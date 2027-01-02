@@ -10,7 +10,7 @@ export interface SegmentedToggleOption {
 }
 
 // A two-button picker (e.g. "Via email" / "Recovery code", or an editor's
-// "Write" / "Preview"). A sliding highlight marks the active option instead of
+// "Write" / "Read"). A sliding highlight marks the active option instead of
 // styling the button itself, so switching modes reads as one control moving
 // rather than two buttons repainting. `compact` shrinks it to a
 // toolbar-sized control for use inside a form field, where the full-width

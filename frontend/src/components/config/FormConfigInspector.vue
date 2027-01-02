@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/select";
 import AnswersEditor from "@/components/config/AnswersEditor.vue";
 import WeatherConfigEditor from "@/components/config/WeatherConfigEditor.vue";
+import FormField from "@/components/fields/FormField.vue";
+import type { FieldModelValue } from "@/components/fields/types";
 import { FIELD_TYPE_OPTIONS, fieldTypeLabel } from "@/lib/formConfig";
 import type { FieldContext } from "@/stores/formConfig";
 import { DEFAULT_SCALE_MAX, hasAnswerSet } from "@shared/answerSet";
@@ -31,9 +33,10 @@ import type {
 	WeatherFieldConfiguration,
 } from "@shared/types";
 
-// Everything about one field. The desktop editor shows it in its own scrolling
-// column; the mobile editor renders the same controls as a full screen with the
-// group/form breadcrumb above them.
+// Everything about one field, with a live, interactive field sample above its
+// settings. The sample's answer stays local to this component. The desktop
+// editor shows it in its own scrolling column; the mobile editor renders the
+// same controls as a full screen with the group/form breadcrumb above them.
 export default defineComponent({
 	name: "FormConfigInspector",
 	components: {
@@ -42,6 +45,7 @@ export default defineComponent({
 		Button,
 		Checkbox,
 		CircleQuestionMark,
+		FormField,
 		Input,
 		Label,
 		Popover,
@@ -66,7 +70,11 @@ export default defineComponent({
 	},
 	emits: ["close", "remove"],
 	data() {
-		return { typeOptions: FIELD_TYPE_OPTIONS };
+		return {
+			typeOptions: FIELD_TYPE_OPTIONS,
+			// Local only, so trying the control never marks the form dirty.
+			sampleValue: "" as FieldModelValue,
+		};
 	},
 	computed: {
 		field(): FormFieldConfiguration {
@@ -94,6 +102,14 @@ export default defineComponent({
 		typeLabel(): string {
 			return fieldTypeLabel(this.field.type);
 		},
+		// Identifies what the sample shows, so a different field or a type
+		// change starts the sample answer empty again.
+		sampleKey(): string {
+			return `${this.field.id}:${this.field.type}`;
+		},
+		sampleId(): string {
+			return `field-sample-${this.field.id}-${this.variant}`;
+		},
 		nameId(): string {
 			return `field-name-${this.field.id}-${this.variant}`;
 		},
@@ -101,7 +117,17 @@ export default defineComponent({
 			return `field-type-${this.field.id}-${this.variant}`;
 		},
 	},
+	watch: {
+		// A different field or type starts the sample over from empty. A page
+		// reload remounts the inspector, which starts from the same empty value.
+		sampleKey() {
+			this.sampleValue = "";
+		},
+	},
 	methods: {
+		setSampleValue(value: FieldModelValue) {
+			this.sampleValue = value;
+		},
 		// The type is the field's discriminant, so a switch is an assignment.
 		// The properties a chosen type needs are filled in first; properties the
 		// new type does not carry are dropped by serialization.
@@ -168,6 +194,37 @@ export default defineComponent({
 			Part of "{{ groupLabel }}" in "{{ formLabel }}".
 		</p>
 
+		<!-- The field sample renders the real entry control from the live draft
+		     on its own dashed, tinted surface, so it reads as a sample and never
+		     as another configuration input. -->
+		<section
+			class="flex flex-col gap-2.5 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 p-3"
+			:aria-label="`Field sample: ${fieldLabel}`"
+		>
+			<div class="flex items-center gap-2">
+				<span class="eyebrow text-primary">Field sample</span>
+				<span
+					class="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary"
+				>
+					Entry form
+				</span>
+			</div>
+			<div class="rounded-lg border border-border bg-card p-4 shadow-sm">
+				<div class="flex flex-col gap-1.5">
+					<Label :for="sampleId" class="block">
+						{{ fieldLabel }}
+					</Label>
+					<FormField
+						:id="sampleId"
+						:key="sampleKey"
+						:field="field"
+						:model-value="sampleValue"
+						@update:model-value="setSampleValue"
+					/>
+				</div>
+			</div>
+		</section>
+
 		<div class="flex flex-col gap-1.5">
 			<Label
 				:for="nameId"
@@ -186,7 +243,7 @@ export default defineComponent({
 		<div class="flex flex-col gap-1.5">
 			<span
 				class="px-0.5 text-xs leading-none font-medium text-muted-foreground"
-				>Preview</span
+				>Day preview</span
 			>
 			<div class="flex items-center gap-2">
 				<label class="flex flex-1 items-center gap-2 text-sm">
@@ -202,7 +259,7 @@ export default defineComponent({
 							variant="ghost"
 							size="icon-sm"
 							class="shrink-0 text-muted-foreground"
-							aria-label="About preview"
+							aria-label="About day preview"
 						>
 							<CircleQuestionMark />
 						</Button>
@@ -213,12 +270,11 @@ export default defineComponent({
 						:side-offset="6"
 						class="w-80 max-w-[calc(100vw-2rem)] text-sm text-muted-foreground"
 					>
-						When checked, this field's value will be used on the journal
-						page as the day's preview. The effect this has depends on the
-						viewing mode (for example, using a "mood" field as a preview
-						will result in the mood's colour being used for the day's
-						square in grid/calendar mode). Only one field per form can be
-						the preview.
+						When checked, this field's value is used on the journal page
+						as the day preview. The effect depends on the viewing mode: a
+						mood field used as the day preview colours the day's square
+						in grid/calendar mode. Only one field per form can be the day
+						preview.
 					</PopoverContent>
 				</Popover>
 			</div>

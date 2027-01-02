@@ -6,9 +6,9 @@ import fieldMixin from "./fieldMixin";
 import { renderMarkdown } from "@/lib/markdown";
 import type { MarkdownFieldConfiguration } from "@shared/types";
 
-type MarkdownMode = "write" | "preview";
+type MarkdownMode = "write" | "read";
 
-// The rendered surface shared by the preview pane and the read-only row. The
+// The rendered surface shared by the read pane and the read-only row. The
 // prose modifier is what gives headings, lists and code blocks their spacing;
 // `max-w-none` stops the plugin capping the measure, since the field already
 // decides the width. Colors come from the app's own theme tokens via the
@@ -17,7 +17,7 @@ type MarkdownMode = "write" | "preview";
 const RENDERED_CLASS = "prose prose-sm max-w-none";
 
 // Long-form free text written as Markdown. The editable side is a plain
-// textarea with a Write/Preview switch, and the read-only side renders the
+// textarea with a Write/Read switch, and the read-only side renders the
 // stored source as HTML. The mode is local UI state rather than part of the
 // field, so it is deliberately not persisted: reopening an entry starts in
 // Write, where editing is expected to begin.
@@ -36,7 +36,7 @@ export default defineComponent({
 			mode: "write" as MarkdownMode,
 			modeOptions: [
 				{ value: "write", label: "Write" },
-				{ value: "preview", label: "Preview" },
+				{ value: "read", label: "Read" },
 			],
 		};
 	},
@@ -71,7 +71,7 @@ export default defineComponent({
 
 	<!-- The toggle floats over the surface it switches between, so it holds one
 	     position in both modes instead of sitting in a row above. The extra top
-	     padding on the textarea and the preview pane keeps the first line of
+	     padding on the textarea and the read pane keeps the first line of
 	     content clear of it — that also means nothing renders underneath the
 	     buttons, which matters because the active button's fill is translucent. -->
 	<div v-else class="relative w-full">
@@ -91,7 +91,7 @@ export default defineComponent({
 			placeholder="Write your notes…"
 			@update:model-value="updateValue"
 		/>
-		<!-- The field label points `for` at the textarea, which preview mode
+		<!-- The field label points `for` at the textarea, which read mode
 		     hides, so this pane is named as a group instead. -->
 		<div
 			v-else
@@ -102,7 +102,7 @@ export default defineComponent({
 			<!-- renderMarkdown sanitizes before this point. -->
 			<div v-if="html" :class="renderedClass" v-html="html"></div>
 			<p v-else class="text-sm text-muted-foreground">
-				Nothing to preview yet.
+				Nothing to read yet.
 			</p>
 		</div>
 	</div>
